@@ -24,7 +24,7 @@ export function palette() {
   </div>`;
   const units = [[1, 'the unit'], [2, 'the gutter · a glyph · a line'], [4, 'a row · a control'], [6, 'a head · the display line']]
     .map(([n, use]) => `<div class="spec-unit"><div class="spec-unit-box" style="width:${n * 8}px;height:${n * 8}px"></div><div>${n} · ${n * 8}px</div><div class="dr-muted">${use}</div></div>`).join('');
-  return section('palette', 'Colour, type, unit', `Black, white, one grey, and red for an error, each scheme's values measured: ${pairs} pairs, none under 4.5. Light value · dark value under each. One face at two sizes, and the 8px unit.`,
+  return section('palette', 'Colour, type, unit', `Black, white, one grey, and red for an error, each scheme's values measured: ${pairs} pairs, none under its floor: 4.5 for each on the ground, 3 for the ink beside the grey. Light value · dark value under each. One face at two sizes, and the 8px unit.`,
     `<div class="spec-swatches">${swatches}</div><pre class="spec-measured dr-text">${esc(block.split('\n').slice(1, -1).map((l) => l.slice(3)).join('\n'))}</pre>${sizes}<div class="spec-units">${units}</div>`);
 }
 
@@ -32,6 +32,6 @@ const cell = (name) => `<div class="spec-glyph">${glyph(name, 48)}<div class="sp
 
 export function glyphs() {
   const names = Object.keys(actions);
-  return section('glyphs', `Glyphs · ${names.length}`, 'The few a control needs, where a glyph is plainer than a word: search, back, close, more, add, and the map’s tools. Everything else is a word. Built from the bar: three units wide, on a 24-unit canvas ruled every 1.5; each at 48, 24 and 16px.',
+  return section('glyphs', `Glyphs · ${names.length}`, 'The few a control needs, where a glyph is plainer than a word: the library, close, and the map’s tools. Everything else is a word. Built from the bar: three units wide, on a 24-unit canvas ruled every 1.5; each at 48, 24 and 16px.',
     `<div class="spec-glyphs">${names.map(cell).join('')}</div>`);
 }
