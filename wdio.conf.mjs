@@ -36,7 +36,9 @@ export const config = {
     timeout: 60000,
     // A failed test is tried once more: one that fails twice is a failure, one
     // that passes only the second time is listed as flaky in the results.
-    retries: 1,
+    // WDIO_RETRIES=0 tries each once: a new or changed test is run so a few
+    // times before it is committed, to catch a flake before CI hides it.
+    retries: Number(process.env.WDIO_RETRIES ?? 1),
   },
   logLevel: 'warn',
   // Each spec's timings and errors, joined per version into the files the results step reads (tools/ci.mjs);

@@ -109,5 +109,6 @@ something away.
 - Commit locally; push only when the author asks, after a fetch and rebase.
   A push to main releases (the `release-ci` skill).
 - Keep usage down: grep before reading, read the lines needed, long output
-  through `tail`. A long task keeps `.claude-cache/checkpoint.md` current.
+  through `tail`. Two tries at the same failure, then stop and report what
+  was seen, not a third guess. A long task keeps `.claude-cache/checkpoint.md` current.
 - Replies to the author: short, plain.

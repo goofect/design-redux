@@ -64,8 +64,8 @@ function runSuite(suite) {
     console.log(`${r.ok ? 'pass' : 'FAIL'}  ${r.suite.padEnd(20)} ${secs}  ${last}`);
     if (r.ok) return;
     failed++;
-    // Everything but the passing lines: the failure and its whole stack.
-    console.log(lines.filter((l) => !/^\s+ok\s/.test(l)).join('\n'));
+    // Everything but the passing lines and Node's own stack frames: the failure and where in this code it was.
+    console.log(lines.filter((l) => !/^\s+ok\s/.test(l) && !/^\s+at .*(node:|node_modules)/.test(l)).join('\n'));
   });
   const total = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`\n${suites.length - failed} of ${suites.length} suites passed in ${total}s`);

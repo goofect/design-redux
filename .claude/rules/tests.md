@@ -17,3 +17,9 @@ paths:
   means: `tests/obsidian/guides.mjs` audits every guide and indent on
   screen against the outline's indentation alone, in each look, mode and
   cursor place; a list drawing change adds its shape to its notes.
+- A new or changed `it` in Obsidian is run three times with no retry before
+  it is committed: `for i in 1 2 3; do WDIO_RETRIES=0 npm run test:obsidian
+  -- --spec tests/obsidian/x.e2e.mjs || break; done`. CI's one retry hides a
+  flake; this finds it first.
+- A test that fails is read from its own lines (`tests/run.js` prints only
+  failures, without Node's frames); rerun only the suite or spec that failed.
