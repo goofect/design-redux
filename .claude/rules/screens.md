@@ -47,3 +47,11 @@ paths:
 - `tests/_specimen.html` (`npm run specimen`, not committed) shows every
   glyph, component and screen; `npm run screenshots` compares it with the
   approved images. A new screen is added to it (`tools/specimen/`).
+- Words the plugin writes (commands, menu entries, notices, a sheet's
+  buttons) name what the person gets, not how the code does it; a command
+  starts with its verb, and its notice uses the same word done ("Back up
+  now" → "Backed up"). An error says what failed and what to do, in
+  words, never a code. Anything a drag does has a command or a menu entry.
+- Every control of the plugin's has a name, is reached by the keys, and is
+  24 by 24 or 24 apart: `tests/obsidian/access.mjs` measures it on screen.
+  A new screen is added to that `it` in `app.e2e.mjs`.
