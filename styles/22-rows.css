@@ -65,21 +65,18 @@
   color: var(--dr-ink);
 }
 
-.dr-prop:focus-visible {
+/* The value's words are the row's button; its focus is drawn round the whole row, inside it. */
+.dr-prop-press:focus-visible {
+  outline: none;
+}
+
+.dr-prop:has(.dr-prop-press:focus-visible) {
+  outline: var(--dr-ring) solid var(--dr-ink);
   outline-offset: calc(-1 * var(--dr-ring));
 }
 
-.dr-prop[aria-selected="true"] > .dr-prop-value {
-  text-decoration: underline;
-  text-underline-offset: var(--dr-ring);
-}
-
-.dr-prop[aria-disabled="true"] {
-  color: var(--dr-muted);
-}
-
 /* Wrong: the value and the words saying why, red. */
-.dr-prop[aria-invalid="true"] > .dr-prop-value,
+.dr-prop-value[aria-invalid="true"],
 .dr-prop-why {
   color: var(--dr-error);
 }
@@ -119,7 +116,7 @@
 
 @media (any-hover: hover) {
   .dr-row:not([aria-disabled="true"]):hover > .dr-row-name,
-  .dr-prop[tabindex]:hover > .dr-prop-value,
+  .dr-prop:hover .dr-prop-press,
   .dr-group > summary.dr-section:hover > .dr-section-name {
     text-decoration: underline;
     text-underline-offset: var(--dr-ring);

@@ -176,7 +176,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { board = String(t); }, readText: async () => board } });
     const cmd = (node, k) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, cancelable: true }));
     const row = (k) => host.querySelector(`.dr-prop[data-key="${k}"]`);
-    cmd(row('status'), 'c');
+    cmd(row('status').querySelector('.dr-prop-press'), 'c');
     await settle();
     assert.strictEqual(board, 'status: draft\n');
     // Rows selected as text: those the selection touches.
@@ -194,7 +194,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual(dr.readProps(data['text/plain']), { status: 'draft', week: 4 });
     // ⌘V on a row: what is pasted is set, one Undo.
     board = 'status: done\nauthor: Frege\n';
-    cmd(row('week'), 'v');
+    cmd(row('week').querySelector('.dr-prop-press'), 'v');
     await settle();
     assert.deepStrictEqual([w.plugin.notes.get(file, 'status'), w.plugin.notes.get(file, 'author')], ['done', 'Frege']);
     await w.plugin.lastUndo.run();
@@ -633,7 +633,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(w.doc.activeElement, value, 'Enter in the name did not go to the value');
     key(value, 'Enter');
     await settle();
-    assert.deepStrictEqual([row.getAttribute('aria-invalid'), row.querySelector('.dr-prop-why').textContent, w.plugin.notes.get(w.file('Logic/A.md'), 'status')], ['true', 'This note already has it.', 'draft']);
+    assert.deepStrictEqual([name.getAttribute('aria-invalid'), row.querySelector('.dr-prop-why').textContent, w.plugin.notes.get(w.file('Logic/A.md'), 'status')], ['true', 'This note already has it.', 'draft']);
     typed(name, 'course');
     assert.ok(!row.hasAttribute('aria-invalid'), 'the red stayed once the name changed');
     typed(value, 'Logic');
@@ -669,17 +669,19 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(w.plugin.notes.get(w.file('Logic/C.md'), 'week'), '3');
   });
 
-  await check('a link in a property\'s value opens what it links to, Enter on it too; the rest of the row still edits the value', async () => {
+  await check('a link in a property\'s value opens what it links to, and Alt+Enter on the value its first; the rest of the row still edits the value', async () => {
     const w = await world({ 'Logic/A.md': '---\nrelated: "[[B]]"\nsee: ["[[Logic/C#Part|the part]]", plain]\n---\n', 'Logic/B.md': '', 'Logic/C.md': '' });
     const view = await open(w, 'Logic/A.md');
     const row = (k) => view.contentEl.querySelector(`.markdown-source-view .dr-prop[data-key="${k}"]`);
     const links = (k) => Array.from(row(k).querySelectorAll('.dr-prop-value .dr-link')).map((l) => [l.textContent, l.getAttribute('role'), l.getAttribute('tabindex')]);
-    assert.deepStrictEqual([links('related'), links('see'), row('see').querySelector('.dr-prop-value').textContent], [[['B', 'link', '0']], [['the part', 'link', '0']], 'the part, plain']);
+    // Inside the value's button, so no Tab stop or role of its own: a control in a control is none to the keys.
+    assert.deepStrictEqual([links('related'), links('see'), row('see').querySelector('.dr-prop-value').textContent], [[['B', null, null]], [['the part', null, null]], 'the part, plain']);
     const opened = [];
     const was = w.app.workspace.openLinkText;
     w.app.workspace.openLinkText = async (to, from, tab) => opened.push([to, from, tab]);
     row('related').querySelector('.dr-link').click();
-    row('see').querySelector('.dr-link').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
+    row('see').querySelector('.dr-prop-press').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', altKey: true, metaKey: true, bubbles: true, cancelable: true }));
+    assert.ok(!row('see').querySelector('input'), 'Alt+Enter opened the value for editing');
     w.app.workspace.openLinkText = was;
     assert.deepStrictEqual(opened, [['B', 'Logic/A.md', false], ['Logic/C#Part', 'Logic/A.md', true]]);
     assert.ok(!row('related').querySelector('input'), 'a link pressed opened the value for editing');

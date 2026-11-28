@@ -182,7 +182,7 @@ export function addRow(plugin, host, file) {
     if (!typed.key) return close();
     if (typed.key in has()) {
       if (leaving) return close();
-      node.setAttribute('aria-invalid', 'true');
+      name.setAttribute('aria-invalid', 'true');
       why.textContent = 'This note already has it.';
       return void name.focus();
     }
@@ -202,7 +202,7 @@ export function addRow(plugin, host, file) {
       e.stopPropagation();
     });
     input.addEventListener('input', () => {
-      node.removeAttribute('aria-invalid');
+      name.removeAttribute('aria-invalid');
       why.textContent = '';
     });
     onPastedProps(input, (props) => {
@@ -247,11 +247,14 @@ export function ledgerRow(plugin, host, file, key, value, redraw) {
   const datetime = (kind === 'date' || kind === 'datetime') && NATIVE[kind][1].test(String(value)) ? String(value) : null;
   const node = propRow(host, { name: key, value: valueShown(value), datetime, invalid: wrong, run: () => selecting(node) || flip() || editValue(plugin, node, file, key, value, redraw) });
   node.dataset.key = key;
-  // A link in the value is a link: pressed, or Enter on it, it opens what it links to (with Cmd, in a new tab); the
-  // rest of the row still edits the value.
+  // A link in the value is a link: pressed, it opens what it links to (with Cmd, in a new tab); the rest of the row
+  // still edits the value. It is inside the value's button, so it is no Tab stop of its own: from the keys, Alt+Enter
+  // on the value opens its first link.
+  const press = node.querySelector('.dr-prop-press');
   const parts = valuesOf(value);
-  if (parts.some(linkOf)) {
-    const cell = clear(node.querySelector('.dr-prop-value'));
+  const first = parts.map(linkOf).find(Boolean);
+  if (first) {
+    const cell = clear(press);
     parts.forEach((v, i) => {
       if (i) cell.appendChild(cell.ownerDocument.createTextNode(', '));
       const to = linkOf(v);
@@ -260,11 +263,19 @@ export function ledgerRow(plugin, host, file, key, value, redraw) {
         e.stopPropagation();
         plugin.app.workspace.openLinkText(to.to, file.path, Keymap.isModEvent(e));
       });
+      // A button's content is its words to a screen reader, so the link is only drawn as one there.
+      ['role', 'tabindex'].forEach((a) => cell.lastChild.removeAttribute(a));
     });
+    press.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      plugin.app.workspace.openLinkText(first.to, file.path, e.metaKey || e.ctrlKey);
+    }, true);
   }
   // As text is copied and pasted: on a row, ⌘C copies it, ⌘V pastes properties onto the note.
   node.addEventListener('keydown', async (e) => {
-    if (e.target !== node || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    if (e.target !== press || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     const k = e.key.toLowerCase();
     if (k !== 'c' && k !== 'v') return;
     e.preventDefault();

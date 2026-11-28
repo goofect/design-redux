@@ -148,7 +148,8 @@ const VAULT = {
     const host = w.doc.createElement('div');
     dr.drawLedger(w.plugin, host, w.file('Logic/G.md'), () => {});
     const row = host.querySelector('.dr-prop[data-key="status"]');
-    assert.deepStrictEqual([row.getAttribute('aria-invalid'), row.getAttribute('aria-label')], ['true', 'status: “drafty” is not one of draft, done']);
+    const value = row.querySelector('.dr-prop-value');
+    assert.deepStrictEqual([value.getAttribute('aria-invalid'), row.querySelector('.dr-prop-why').textContent], ['true', '“drafty” is not one of draft, done']);
   });
 
   await check('the rules sheet: each rule its sentence and a toggle beside it, no numbers; a new one written as a sentence with fields', async () => {

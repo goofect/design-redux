@@ -41,24 +41,28 @@ export function row(list, opts) {
 }
 
 /**
- * A property's row, in a termList. { name, value, datetime (a date's machine form, for a
- * time element), selected, invalid (the reason), disabled, run }. An empty value shows a dash.
+ * A property's row, in a termList: its name a `dt` and its value a `dd`, in a `div` with no role, as a
+ * description list allows. { name, value, datetime (a date's machine form, for a time element), invalid
+ * (the reason), run }. With `run`, the value's words are a button in the `dd` (`.dr-prop-press`), and a
+ * press anywhere on the row presses it. An empty value shows a dash.
  */
+let whys = 0;
 export function propRow(parent, opts) {
   const none = opts.value == null || opts.value === '';
   const node = el(parent, 'div', 'dr-prop');
-  if (opts.run) asButton(node, null, opts.run);
   el(node, 'dt', 'dr-prop-name dr-muted dr-clip', opts.name);
-  const value = el(node, 'dd', `dr-prop-value dr-text dr-clip${none ? ' dr-muted' : ''}`, opts.datetime && !none ? null : none ? '—' : String(opts.value));
-  if (opts.datetime && !none) el(value, 'time', null, String(opts.value)).setAttribute('datetime', opts.datetime);
+  const value = el(node, 'dd', `dr-prop-value dr-text dr-clip${none ? ' dr-muted' : ''}`);
+  const words = opts.run ? asButton(el(value, 'span', 'dr-prop-press'), null, opts.run) : value;
+  if (opts.datetime && !none) el(words, 'time', null, String(opts.value)).setAttribute('datetime', opts.datetime);
+  else words.textContent = none ? '—' : String(opts.value);
+  if (opts.run) node.addEventListener('click', (e) => { if (!words.contains(e.target)) words.click(); });
   if (opts.invalid) {
-    // Wrong: the value red, and the words saying why after it.
-    node.setAttribute('aria-invalid', 'true');
-    node.setAttribute('aria-label', `${opts.name}: ${opts.invalid}`);
-    el(node, 'dd', 'dr-prop-why', opts.invalid);
+    // Wrong: the value red, and the words saying why after it, read with it.
+    value.setAttribute('aria-invalid', 'true');
+    const why = el(node, 'dd', 'dr-prop-why', opts.invalid);
+    why.id = `dr-prop-why-${++whys}`;
+    words.setAttribute('aria-describedby', why.id);
   }
-  flag(node, 'aria-selected', opts.selected);
-  flag(node, 'aria-disabled', opts.disabled);
   return node;
 }
 

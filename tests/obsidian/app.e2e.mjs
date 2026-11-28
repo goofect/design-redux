@@ -1,7 +1,7 @@
 // The plugin in the real app: loading, the look on every window, and nothing left behind on unload.
 import { browser, expect } from '@wdio/globals';
 import { readUntil, shot, suite } from './helpers.mjs';
-import { auditAccess } from './access.mjs';
+import { auditAccess, auditAxe, loadAxe } from './access.mjs';
 
 suite('Design Redux in Obsidian: the app', function () {
   it('loads with its features, commands and views', async function () {
@@ -101,15 +101,25 @@ suite('Design Redux in Obsidian: the app', function () {
 
   it('gives every control of its own a name, the keys, and room for a finger: 24 by 24, or 24 apart (WCAG 2.2)', async function () {
     // The library sidebar, a folder's page and a note's head, all on screen at once, measured as drawn.
+    // A note made for it, with a link among its values and one wrong for its folder's schema, taken away after.
     await browser.executeObsidian(async ({ app }) => {
       app.commands.executeCommandById('design-redux:open-library');
-      const file = app.vault.getAbstractFileByPath('Politics/Anarchy.md');
+      const file = await app.vault.create('Politics/Access.md', '---\nrelated: "[[Anarchy]]"\nstatus: draft\n---\nMeasured.\n');
       await app.workspace.getLeaf('split').openFile(file, { state: { mode: 'source' } });
     });
     await browser.pause(800);
     const got = await browser.executeObsidian(auditAccess);
     expect(got.checked).toBeGreaterThan(0);
     expect(got.wrong).toEqual([]);
+    // And axe-core's rules (names, roles, ARIA, lists, keys) on the same screens, the plugin's own elements.
+    await loadAxe(browser);
+    const axe = await browser.execute(auditAxe);
+    expect(axe.rules).toBeGreaterThan(10);
+    await browser.executeObsidian(async ({ app }) => {
+      app.workspace.getLeavesOfType('markdown').forEach((l) => l.view.file?.path === 'Politics/Access.md' && l.detach());
+      await app.vault.delete(app.vault.getAbstractFileByPath('Politics/Access.md'));
+    });
+    expect(axe.wrong).toEqual([]);
   });
 
   it('drags a note from the library as Obsidian drags its own: a link for a note or another app, the library\'s own path for a move', async function () {

@@ -61,15 +61,22 @@ const glyphOf = (el) => { const svg = el.querySelector('svg.dr-glyph'); return s
     assert.ok(child.parentNode.className === 'dr-outline');
   });
 
-  await check('panel row and section: a dash for no value, the reason when wrong, selected, disabled', () => {
+  await check('panel row and section: a dash for no value, the reason when wrong, said with the value', () => {
     const p = dr.propRow(fresh(), { name: 'Status', value: 'Draft' });
     assert.deepStrictEqual([p.className, p.querySelector('.dr-prop-name').textContent, p.querySelector('.dr-prop-value').textContent], ['dr-prop', 'Status', 'Draft']);
     const none = dr.propRow(root, { name: 'Sources', value: '' });
     assert.ok(none.className === 'dr-prop' && none.querySelector('.dr-prop-value.dr-muted').textContent === '—');
     const bad = dr.propRow(root, { name: 'Week', value: 'six', invalid: 'not a number' });
-    assert.deepStrictEqual([bad.getAttribute('aria-invalid'), glyphOf(bad), bad.getAttribute('aria-label'), bad.querySelector('.dr-prop-why').textContent], ['true', null, 'Week: not a number', 'not a number']);
-    assert.strictEqual(dr.propRow(root, { name: 'a', value: 'b', selected: true }).getAttribute('aria-selected'), 'true');
-    assert.strictEqual(dr.propRow(root, { name: 'a', value: 'b', disabled: true }).getAttribute('aria-disabled'), 'true');
+    const value = bad.querySelector('.dr-prop-value');
+    assert.deepStrictEqual([value.getAttribute('aria-invalid'), glyphOf(bad), bad.getAttribute('role'), bad.querySelector('.dr-prop-why').textContent], ['true', null, null, 'not a number']);
+    // Pressed: the value is the button, and a press on the name presses it too; the row itself has no role.
+    let pressed = 0;
+    const live = dr.propRow(root, { name: 'a', value: 'b', run: () => pressed++ });
+    const press = live.querySelector('.dr-prop-value > .dr-prop-press');
+    assert.deepStrictEqual([live.getAttribute('role'), live.querySelector('.dr-prop-value').getAttribute('role'), press.getAttribute('role'), press.getAttribute('tabindex'), press.textContent], [null, null, 'button', '0', 'b']);
+    live.querySelector('.dr-prop-name').click();
+    press.click();
+    assert.strictEqual(pressed, 2);
     const sec = dr.sectionTitle(root, { title: 'Properties', buttons: [{ glyph: 'plus', label: 'Add a property' }] });
     assert.ok(sec.className === 'dr-section' && sec.querySelector('.dr-icon-button[aria-label="Add a property"]'));
   });

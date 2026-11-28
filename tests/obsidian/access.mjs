@@ -53,3 +53,36 @@ export function auditAccess() {
   });
   return { checked: controls.length, wrong };
 }
+
+/** Runs inside Obsidian, after axe-core is loaded into it (`loadAxe`): axe's findings on the plugin's own elements.
+ * Contrast is left to tests/contrast.js, which measures the palette itself; findings on Obsidian's own DOM
+ * (its landmarks, its page heading) are Obsidian's. */
+export async function auditAxe() {
+  const owned = (el) => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      if ([...n.classList].some((c) => c.startsWith('dr-') && !c.startsWith('dr-region-') && c !== 'dr-active')) return true;
+    }
+    return false;
+  };
+  const got = await window.axe.run(document, { rules: { 'color-contrast': { enabled: false } }, resultTypes: ['violations'] });
+  const wrong = [];
+  got.violations.forEach((v) => v.nodes.forEach((n) => {
+    const el = document.querySelector(n.target.join(' '));
+    if (el && owned(el)) wrong.push(`${v.id} (${v.impact}): ${n.target.join(' ')}: ${n.failureSummary.replace(/\s+/g, ' ').slice(0, 160)}`);
+  }));
+  return { rules: got.passes.length + got.violations.length, wrong };
+}
+
+/** Loads axe-core into the app's window once. */
+export async function loadAxe(browser) {
+  const { createRequire } = await import('node:module');
+  const fs = await import('node:fs');
+  const source = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+  await browser.execute((src) => {
+    if (window.axe) return;
+    const s = document.createElement('script');
+    s.textContent = src;
+    document.head.appendChild(s);
+    s.remove();
+  }, source);
+}
