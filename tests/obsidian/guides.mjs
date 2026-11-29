@@ -5,7 +5,7 @@
 export function auditGuides({ plugins }) {
   const check = plugins.designRedux.features.find((f) => f.constructor.name === 'GuideCheck');
   const got = check.audit();
-  return { offset: got.offset, violations: got.violations.map((v) => ({ ...v, text: v.text.replace(/\t/g, '→') })) };
+  return { step: got.step, violations: got.violations.map((v) => ({ ...v, text: v.text.replace(/\t/g, '→') })) };
 }
 
 // Notes shaped like the author's: lettered sections over Obsidian's own numbers, items written as text (2.1., i.)

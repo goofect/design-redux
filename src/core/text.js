@@ -14,6 +14,23 @@ export const depth = (ws) => { let d = 0; for (const c of ws) d += c === '\t' ? 
 
 /** A line's indent: its leading spaces, tabs and no-break spaces (as a rendered line has them). */
 export const indentOf = (text) => /^[ \t\u00a0]*/.exec(text)[0];
+/**
+ * A line's indent as Obsidian draws it: { levels, rest }, a level for each tab or each tab's width of
+ * spaces (`tab` spaces a tab), and the spaces left over, drawn as wide as they are.
+ */
+export function indentParts(text, tab = 4) {
+  let levels = 0;
+  let rest = 0;
+  for (const c of indentOf(text)) {
+    // A tab goes on to the next stop, the spaces before it with it.
+    if (c === '\t' || ++rest === tab) {
+      levels += 1;
+      rest = 0;
+    }
+  }
+  return { levels, rest };
+}
+
 /** How deep a line's indent reaches, in columns (see depth). */
 export const indentDepth = (text) => depth(indentOf(text));
 

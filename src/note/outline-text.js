@@ -16,9 +16,9 @@ import { Component, Keymap, MarkdownRenderChild, MarkdownRenderer } from 'obsidi
 import { syntaxTree } from '@codemirror/language';
 import { RangeSetBuilder, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { indentDepth } from '../core/text.js';
-import { indentSpan, layLine } from './lists-editor.js';
-import { OutlineLayout, placeCss } from './outline-layout.js';
+import { indentDepth, indentParts } from '../core/text.js';
+import { layLine, listIndent } from './lists-editor.js';
+import { hangCss, numberHead } from './outline-layout.js';
 
 // A list item of any kind: a dash, a number, an outline number, a letter or numeral.
 const LISTISH = /^[ \t\u00a0]*(?:[-*+]|\d+(?:\.\d+)*[.)]?|[a-z]+[.)])[ \t]/i;
@@ -81,7 +81,7 @@ export function codeRuns(state) {
 
 /** A run drawn as the note's text: clicking its words puts the cursor in it; a link opens. */
 class AsText extends WidgetType {
-  /** `place`: { start, words (CSS), head (an item's marker as typed, or ''), mark (its width, px), guides (CSS, a place each) }. */
+  /** `place`: { parts (its indent, indentParts), words (CSS), head (an item's marker as typed, or ''), mark (its width, px) }. */
   constructor(app, text, path, place) {
     super();
     this.app = app;
@@ -102,13 +102,13 @@ class AsText extends WidgetType {
     root.className = 'dr-as-text-block markdown-rendered';
     root.drComponent = new Component();
     root.drComponent.load();
-    // Laid out as the lines around it are: its indent as wide as the layout says, a marker held as wide as measured, the words hung after it.
-    const { start, words, head, mark, guides } = this.place;
+    // Laid out as a line of Obsidian's lists is: its indent Obsidian's, a marker held as wide as measured, the words hung after it.
+    const { parts, words, head, mark } = this.place;
     const part = root.appendChild(doc.createElement('div'));
     part.className = 'dr-as-text dr-as-text-line';
     part.style.setProperty('--dr-mark', `${mark}px`);
     part.style.setProperty('--dr-words', words);
-    indentSpan(part.appendChild(doc.createElement('span')), start, guides);
+    listIndent(part.appendChild(doc.createElement('span')), parts);
     if (head) {
       const marker = part.appendChild(doc.createElement('span'));
       marker.className = 'dr-list-prefix cm-formatting-list cm-formatting-list-ol';
@@ -146,31 +146,28 @@ class AsText extends WidgetType {
  * the note's path, `live(state)` whether live preview is on (source mode
  * shows the text as it is).
  */
-export function codeAsTextField(app, pathOf, live, widthOf, guidesOn) {
+export function codeAsTextField(app, pathOf, live, widthOf) {
   const build = (state, runs) => {
     const out = new RangeSetBuilder();
     const doc = state.doc;
     const isLive = live(state);
     const width = widthOf();
-    const layout = new OutlineLayout((i) => (i >= 0 && i < doc.lines ? doc.line(i + 1).text : ''), doc.lines, width);
+    const tab = state.tabSize || 4;
+    const lineOf = (i) => (i >= 0 && i < doc.lines ? doc.line(i + 1).text : '');
     runs.forEach(({ from, to }) => {
       // A line at a time, as live preview shows the rest of a note: the line the cursor is on as typed, the others as
-      // text. In source mode every line as typed, but where it stands in the outline, with its guides (not at
-      // Obsidian's tab stops, as code).
+      // text. In source mode every line as typed, but where a line of Obsidian's lists stands, not at its tab stops as code.
       for (let n = from; n <= to; n++) {
         const line = doc.line(n);
         if (!line.text.trim()) continue;
-        const start = placeCss(layout.start(n - 1));
-        const guides = guidesOn() ? layout.ancestors(n - 1).map((a) => placeCss(layout.start(a))) : [];
+        const head = numberHead(lineOf, n - 1);
         if (!isLive || state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from)) {
-          // As typed, laid out as every line of the list is (lists-editor.js): one way, so its marker and guides stand where theirs do.
-          // In source mode Obsidian draws code's text in an inline-code span padded .3em at its start (a fixed padding, no
-          // variable reaches it): the indent gives that back, so the marker stands where the line's guide expects it.
-          layLine(out, layout, line, n, width, state.tabSize || 4, guidesOn(), 'dr-as-text-raw', isLive ? '' : '0.3em');
+          // As typed, laid out as every line of the list is (lists-editor.js).
+          layLine(out, line, head, width, tab, { code: true, source: !isLive, extra: 'dr-as-text-raw' });
         } else {
-            const k = layout.kind(n - 1);
-            const head = k.kind === 'typed' ? k.head : '';
-            const place = { start, words: placeCss(layout.words(n - 1)), head, mark: head ? width(head) : 0, guides };
+          const parts = indentParts(line.text, tab);
+          const mark = head ? width(head) : 0;
+          const place = { parts, words: hangCss(parts, head ? mark : null, width, tab), head, mark };
           out.add(line.from, line.to, Decoration.replace({ widget: new AsText(app, line.text, pathOf(state), place), block: true }));
         }
       }

@@ -1,151 +1,49 @@
 /* ------------------------------------------------------------------ */
-/* Lists written as text: where each line starts                       */
+/* Lists written as text: which lines are items, where a line stands   */
 /*                                                                     */
-/* In a list written as text (3.1., i., a.), each line starts under    */
-/* the words of the item it belongs to: an item's marker, and the      */
-/* words written under it, where its parent's words begin, however     */
-/* wide that parent's marker. The parent is the nearest item above     */
-/* with less indent, Obsidian's own or one of these. A line belongs to */
-/* this layout when it is such an item, under one, or among one's      */
-/* siblings; a list of Obsidian's own with none of these is left to    */
-/* Obsidian. A place is CSS: pixels measured, Obsidian's list inset    */
-/* and its indent counted. Nothing here touches the editor.            */
+/* A list written as text (3.1., i., a.) stands exactly where one of   */
+/* Obsidian's own would: a line's indent is a --list-indent a level (a */
+/* tab, or a tab's width of spaces) and the spaces left over as wide   */
+/* as they are, as Obsidian draws it; an item's marker comes after     */
+/* Obsidian's list inset, and its words hang after the marker. A line  */
+/* under an item that is no item stands where its indent puts it, as   */
+/* in Obsidian's lists. A place is CSS. Nothing here touches the       */
+/* editor.                                                             */
 /* ------------------------------------------------------------------ */
 
-import { depth, indentDepth } from '../core/text.js';
+import { depth } from '../core/text.js';
 import { around, isMarker, LIST_ITEM } from './list-markers.js';
 
-// An item of Obsidian's own: a dash, a star, a plus, or a number and its stop.
-const OWN = /^[ \t\u00a0]*([-*+]|\d{1,9}[.)])([ \t]+)/;
-const REACH = 400;
-
-/** A place as CSS: pixels, then insets (Obsidian's list inset), then indents (a tab's width). */
-export function placeCss(place) {
-  return `calc(${Math.round(place.px * 10) / 10}px + ${place.insets} * var(--dr-inset) + ${place.indents} * var(--list-indent))`;
+/** The marker an item of a list written as text starts with, its stop and the space after ("ii. "); '' on any other line. `lineOf(i)` a line, from 0. */
+export function typedHead(lineOf, n) {
+  const line = lineOf(n);
+  const m = line.trim() ? LIST_ITEM.exec(line) : null;
+  if (!m) return '';
+  const near = around({ getLine: lineOf }, n, depth(m[1]));
+  return isMarker(m[2], near.sibling, m[3], near.parent) ? `${m[2]}${m[3]}${m[4]}` : '';
 }
 
-export class OutlineLayout {
-  /** `lineOf(i)` a line (from 0), `count` how many, `width(text)` text's width in the editor's font. */
-  constructor(lineOf, count, width) {
-    this.lineOf = lineOf;
-    this.count = count;
-    this.width = width;
-    this.kinds = new Map();
-    this.parents = new Map();
-    this.typedUnder = new Map();
-    this.places = new Map();
-  }
+// A number of Obsidian's own lists, its stop and the space after.
+const OWN_NUMBER = /^[ \t\u00a0]*(\d{1,9}[.)][ \t]+)/;
 
-  /** What line `n` is: { kind: 'typed' | 'own' | 'words' | 'blank', head } (head: the marker as drawn, its stop and the space after). */
-  kind(n) {
-    if (this.kinds.has(n)) return this.kinds.get(n);
-    const line = this.lineOf(n);
-    let k = { kind: 'words', head: '' };
-    if (!line.trim()) k = { kind: 'blank', head: '' };
-    else {
-      const m = LIST_ITEM.exec(line);
-      const near = m ? around({ getLine: this.lineOf }, n, depth(m[1])) : null;
-      if (m && isMarker(m[2], near.sibling, m[3], near.parent)) k = { kind: 'typed', head: `${m[2]}${m[3]}${m[4]}` };
-      else {
-        const o = OWN.exec(line);
-        if (o) k = { kind: 'own', head: `${o[1]}${o[2]}` };
-      }
-    }
-    this.kinds.set(n, k);
-    return k;
-  }
+/**
+ * The marker a line of a list starts with, as typed: one written as text (typedHead), or a number of
+ * Obsidian's own, where Markdown made the line code and Obsidian draws it no list line of its own.
+ */
+export function numberHead(lineOf, n) {
+  const own = OWN_NUMBER.exec(lineOf(n));
+  return typedHead(lineOf, n) || (own ? own[1] : '');
+}
 
-  isItem(n) {
-    const k = this.kind(n).kind;
-    return k === 'typed' || k === 'own';
-  }
+/** The level of Obsidian's list lines a line's indent puts it at, from 1: a level more for spaces left over. */
+export const levelOf = ({ levels, rest }) => levels + (rest ? 1 : 0) + 1;
 
-  /** The item line `n` belongs to: the nearest item above with less indent, past the words of items between; -1 at the margin. */
-  parent(n) {
-    if (this.parents.has(n)) return this.parents.get(n);
-    const d = indentDepth(this.lineOf(n));
-    let found = -1;
-    for (let i = n - 1; d > 0 && i >= 0 && n - i <= REACH; i--) {
-      const line = this.lineOf(i);
-      if (!line.trim()) continue;
-      const di = indentDepth(line);
-      if (di >= d) continue;
-      if (this.isItem(i)) {
-        found = i;
-        break;
-      }
-      if (!di) break;
-    }
-    this.parents.set(n, found);
-    return found;
-  }
-
-  /** Whether an item has one of these lists among what is under it. */
-  hasTyped(p) {
-    if (this.typedUnder.has(p)) return this.typedUnder.get(p);
-    const d = indentDepth(this.lineOf(p));
-    let found = false;
-    for (let i = p + 1; i < this.count && i - p <= REACH; i++) {
-      const line = this.lineOf(i);
-      if (!line.trim()) continue;
-      if (indentDepth(line) <= d) break;
-      if (this.kind(i).kind === 'typed') {
-        found = true;
-        break;
-      }
-    }
-    this.typedUnder.set(p, found);
-    return found;
-  }
-
-  /** Whether line `n` is laid out here: indented, and one of these items, under one, or under an item that has one. */
-  ours(n) {
-    if (!indentDepth(this.lineOf(n)) || this.kind(n).kind === 'blank') return false;
-    const p = this.parent(n);
-    if (p < 0) return false;
-    return this.kind(n).kind === 'typed' || this.kind(p).kind === 'typed' || this.hasTyped(p);
-  }
-
-  /**
-   * Where line `n` starts: for a line laid out here, its parent's words (an
-   * item's marker box one inset earlier, since Obsidian's inset is inside it,
-   * so its number stands right under them); otherwise where its indent puts it.
-   */
-  start(n) {
-    if (this.places.has(n)) return this.places.get(n).start;
-    const p = this.ours(n) ? this.parent(n) : -1;
-    let start = { px: 0, insets: 0, indents: Math.round(indentDepth(this.lineOf(n)) / 4) };
-    if (p >= 0) {
-      const under = this.words(p);
-      start = this.isItem(n) ? { ...under, insets: under.insets - 1 } : under;
-    }
-    this.places.set(n, { start });
-    return start;
-  }
-
-  /** Where line `n`'s words start: after its marker (and Obsidian's inset before it), for an item; where it starts, for words. */
-  words(n) {
-    const start = this.start(n);
-    const k = this.kind(n);
-    if (k.kind !== 'typed' && k.kind !== 'own') return start;
-    return { px: start.px + this.width(k.head), insets: start.insets + 1, indents: start.indents };
-  }
-
-  /** The items line `n` is under, outermost first: where an indentation guide stands for each. */
-  ancestors(n) {
-    const out = [];
-    for (let p = this.parent(n); p >= 0; p = this.parent(p)) out.unshift(p);
-    return out;
-  }
-
-  /**
-   * The items a blank line of spaces is under, by its own indent, outermost first, as a line of
-   * words there would be: so the guides follow the indent as Enter keeps it and Tab deepens it.
-   * None at the margin, or outside a list laid out here.
-   */
-  blankUnder(n) {
-    const p = this.parent(n);
-    if (p < 0 || !(this.kind(p).kind === 'typed' || this.ours(p) || this.hasTyped(p))) return [];
-    return this.ancestors(p).concat([p]);
-  }
+/**
+ * Where a line's words start, as CSS: its indent's levels of Obsidian's --list-indent and its spaces
+ * left over (`width(text)` measures in the editor's font), then, on an item, Obsidian's list inset and
+ * the marker (`mark` pixels).
+ */
+export function hangCss({ levels, rest }, mark, width, tab = 4) {
+  const indent = `${levels} * var(--list-indent, ${width(' '.repeat(tab))}px) + ${rest ? width(' '.repeat(rest)) : 0}px`;
+  return mark == null ? `calc(${indent})` : `calc(${indent} + var(--dr-inset) + ${mark}px)`;
 }

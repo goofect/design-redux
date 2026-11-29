@@ -298,7 +298,7 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
         guides: (() => {
           const own = Array.from(view.querySelectorAll('.cm-line')).find((l) => l.textContent.includes('is the doctrine'));
           const mark = (el) => { const s = getComputedStyle(el, el.matches('.cm-indent') ? '::before' : null); return [Math.round(el.getBoundingClientRect().left + (el.matches('.cm-indent') ? parseFloat(s.marginLeft) : 0)), s.borderRightColor, s.borderRightWidth]; };
-          return { own: Array.from(own.querySelectorAll('.cm-indent')).map(mark), ours: Array.from(view.querySelectorAll('.dr-as-text-guide')).slice(0, 2).map(mark) };
+          return { own: Array.from(own.querySelectorAll('.cm-indent')).map(mark), ours: Array.from(view.querySelector('.dr-as-text-block').querySelectorAll('.cm-indent')).map(mark) };
         })(),
       };
     });
@@ -383,52 +383,40 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(await readUntil(value, (t) => t.indexOf('four') < t.indexOf('one'))).toBe('3. Top\n\t3.1. four\n\t3.2. one\n\tthree\n\t3.3. five\n');
   });
 
-  it('lays a list written as text out under the words: every line under an item, drawn by Obsidian or as text, starts where that item\'s words do', async function () {
-    const text = '3. [[Responsible]]\n\ti. **SumA**\n\tWords A.\n\n\tii. **FunA**\n\n\t3.1. [[Accountability]]\n\t\ti. **SumB**\n\t\tWords B.\n\n\t\tii. **InternalB**\n\n\t\tiii. **UpstreamB**\n\t\tWords C.\n\n\t\t3.1.1. [[Oversight]]\n\t\t\ti. **SumC**\n\t\t\tWords D.\n';
+  it('lays a list written as text out as Obsidian lays out its own: every line, an item, the words under one or one after a blank line, stands where the same line of an Obsidian list does, its guides with it', async function () {
+    // The same list twice, Obsidian's numbers and markers written as text, each line at the same indent.
+    // (A number straight after a line of words Obsidian takes for the words' text, not an item: so the words come after it.)
+    const shape = (a, b, c) => `${a} One\n\t${b} Two\n\t\t${c} Three\n\t\tWords three.\n\tWords two.\n\n\t\t${b} After a gap\n`;
+    const text = `${shape('a.', 'i.', '1.1.')}\nPart\n\n${shape('1.', '1.', '1.')}`;
     await browser.executeObsidian(async ({ app }, text) => {
       const file = await app.vault.create(`Politics/Laid out ${Date.now()}.md`, text);
       await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source', source: false } });
-      // On a blank line, so every line around shows as it reads, its link's brackets hidden.
-      app.workspace.activeEditor.editor.setCursor({ line: 3, ch: 0 });
+      app.workspace.activeEditor.editor.setCursor({ line: 8, ch: 0 });
     }, text);
     const measure = () => browser.execute(() => {
       const root = document.querySelector('.workspace-leaf.mod-active .cm-content');
-      const nodes = () => {
-        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        const out = [];
-        for (let n = walk.nextNode(); n; n = walk.nextNode()) out.push(n);
-        return out;
-      };
-      const leftAt = (node, i) => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); return r.getBoundingClientRect().left; };
-      const words = (s) => { const n = nodes().find((t) => t.data.includes(s)); return n ? leftAt(n, n.data.indexOf(s)) : null; };
-      // Where a line's first character is drawn: its number, or its first word.
-      const first = (s) => {
-        const line = Array.from(root.querySelectorAll('.cm-line, .dr-as-text-line')).find((l) => l.textContent.includes(s));
-        if (!line) return null;
+      const leftAt = (node, i) => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); return Math.round(r.getBoundingClientRect().left); };
+      // Each line's first character drawn, and its guides, in the order the lines come.
+      return Array.from(root.querySelectorAll('.cm-line, .dr-as-text-line')).filter((l) => l.textContent.trim() && !l.textContent.includes('Part')).map((line) => {
         const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-          const i = n.data.search(/\S/);
-          if (i >= 0) return leftAt(n, i);
-        }
-        return null;
-      };
-      const under = (parent, kids) => kids.map((k) => [k, Math.round((first(k) - words(parent)) * 10) / 10]);
-      return {
-        three: under('Responsible', ['SumA', 'Words A', 'FunA', 'Accountability']),
-        threeOne: under('Accountability', ['SumB', 'Words B', 'InternalB', 'UpstreamB', 'Words C', 'Oversight']),
-        threeOneOne: under('Oversight', ['SumC', 'Words D']),
-      };
+        let first = null;
+        for (let n = walk.nextNode(); n && first === null; n = walk.nextNode()) { const i = n.data.search(/\S/); if (i >= 0) first = leftAt(n, i); }
+        const guides = Array.from(line.querySelectorAll('.cm-indent')).filter((s) => parseFloat(getComputedStyle(s, '::before').borderInlineEndWidth) > 0).map((s) => Math.round(s.getBoundingClientRect().left));
+        return [line.textContent.trim().slice(0, 12), first, guides];
+      });
     });
-    const got = await readUntil(measure, (v) => v.threeOneOne.every(([, d]) => !Number.isNaN(d)));
-    // Under Obsidian's own "3.", within its figures' widths (Obsidian sets them one width, which no canvas measures); under these, to a pixel.
-    got.three.forEach(([k, d]) => expect([k, Math.abs(d) <= 3]).toEqual([k, true]));
-    got.threeOne.concat(got.threeOneOne).forEach(([k, d]) => expect([k, Math.abs(d) <= 1]).toEqual([k, true]));
+    const got = await readUntil(measure, (v) => v.length >= 12);
+    const ours = got.slice(0, 6);
+    const own = got.slice(6, 12);
+    ours.forEach(([name, x, guides], i) => expect([name, Math.abs(x - own[i][1]) <= 1 || x - own[i][1], guides]).toEqual([name, true, own[i][2]]));
     await shot('laid-out');
   });
 
-  it('draws an outline\'s guides as the outline means them, in every look and mode: one under each item a line is under, all the same distance from their markers, none across a blank line', async function () {
+  it('draws an outline\'s guides as Obsidian draws its own, in every look and mode: one for each level of a line\'s indent, each where its level\'s stand, none on an empty line', async function () {
     const found = [];
-    for (const [name, text] of Object.entries({ ...GUIDE_NOTES, ...OLD_NOTES })) {
+    // A non-breaking space pasted in an indent is reported, below: Obsidian draws the guide after it that much further on.
+    const sound = Object.fromEntries(Object.entries(OLD_NOTES).filter(([name]) => name !== 'a non-breaking space'));
+    for (const [name, text] of Object.entries({ ...GUIDE_NOTES, ...sound })) {
       for (const look of OLD_NOTES[name] ? [['theme', 'plugin']] : [['redux', 'plugin'], ['redux', 'window'], ['theme', 'plugin']]) {
         for (const mode of [{ mode: 'source', source: false }, { mode: 'source', source: true }]) for (const cursorAt of ['', 'ii. **', '\te']) {
           await browser.executeObsidian(async ({ app, plugins }, text, look, mode, name, cursorAt) => {
@@ -484,6 +472,16 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     }
     if (found.length) console.log(JSON.stringify(found, null, 1));
     expect(found).toEqual([]);
+    // The note with a non-breaking space in an indent: that line reported, and no other.
+    const pasted = await browser.executeObsidian(async ({ app }, text) => {
+      const path = 'Politics/Audit pasted.md';
+      let file = app.vault.getAbstractFileByPath(path);
+      if (file) await app.vault.modify(file, text);
+      else file = await app.vault.create(path, text);
+      await app.workspace.getLeaf(false).setViewState({ type: 'markdown', state: { file: file.path, mode: 'source', source: false } });
+      await new Promise((r) => setTimeout(r, 500));
+    }, OLD_NOTES['a non-breaking space']).then(() => browser.executeObsidian(auditGuides));
+    expect([...new Set(pasted.violations.map((v) => v.text))]).toEqual(['→\u00a0→*Concurrent powers* are shared.']);
   });
 
   it('checks a note\'s indent guides by command: nothing to mend on a sound one; a broken one listed, with a report that shows each line\'s indent', async function () {
@@ -499,10 +497,10 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     const sound = await readUntil(() => browser.execute(() => { const d = document.querySelector('dialog.dr-sheet'); return d ? d.textContent : ''; }), (t) => t.includes('INDENT GUIDES') || t.includes('Indent guides'));
     expect(sound).toContain('Nothing to mend');
     await browser.keys(['Escape']);
-    // Broken on purpose: the plugin's guides hidden, as a theme or an old snippet might.
+    // Broken on purpose: the guides hidden, as a theme or an old snippet might.
     const broken = await browser.executeObsidian(async ({ app, plugins }) => {
       const style = document.head.appendChild(document.createElement('style'));
-      style.textContent = '.dr-indent-guide { display: none }';
+      style.textContent = '.markdown-source-view.mod-cm6 .cm-indent::before { display: none }';
       await new Promise((r) => setTimeout(r, 200));
       const got = plugins.designRedux.features.find((f) => f.constructor.name === 'GuideCheck').check();
       const sheet = document.querySelector('dialog.dr-sheet');
@@ -518,11 +516,11 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     });
     expect(broken.problems).toBeGreaterThan(5);
     expect(broken.rows).toBeGreaterThan(5);
-    expect(broken.report).toMatch(/Line \d+: \d guides? for the \d items? it is under\n  →/);
+    expect(broken.report).toMatch(/Line \d+: \d guides? for the \d levels? of its indent\n  →/);
     expect(broken.report).toContain('Indentation guides: on');
   });
 
-  it('gives a blank line of a list written as text the guides of its indent, an empty one none, Obsidian\'s at its own tab stops neither, and leaves the caret and typing Obsidian\'s', async function () {
+  it('leaves a blank line of a list written as text to Obsidian: the guides of its indent, an empty one none, the caret and typing Obsidian\'s', async function () {
     // As the person writes it: blank lines between an item's parts, some empty, some only the indent.
     const text = '2. [[Division]]\n\ti. **Summary**\n\tWords.\n\n\t2.1. [[Concurrent]]\n\t\ti. **Summary**\n\t\tMore words.\n\t\t\n\t\tii. **Internal**\n\t\t\n\t\tiii. **Upstream**\n\nAfter.\n';
     await browser.executeObsidian(async ({ app }, text) => {
@@ -532,14 +530,12 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     }, text);
     const seen = await readUntil(() => browser.execute(() => {
       const lines = Array.from(document.querySelectorAll('.workspace-leaf.mod-active .cm-content > .cm-line'));
-      const xs = (line) => Array.from(line.querySelectorAll('.dr-indent-guide')).map((g) => Math.round(g.getBoundingClientRect().right));
+      const xs = (line) => Array.from(line.querySelectorAll('.cm-indent')).filter((s) => parseFloat(getComputedStyle(s, '::before').borderInlineEndWidth) > 0).map((s) => Math.round(s.getBoundingClientRect().left));
       const blank = lines.filter((l) => !l.textContent.trim());
       return {
         lines: lines.length,
         items: lines.filter((l) => l.textContent.trim()).map(xs),
         blank: blank.map(xs),
-        // Obsidian's own guides on a blank line's spaces, drawn with any width (they stand at its tab stops, not where the items start).
-        obsidian: blank.map((l) => Array.from(l.querySelectorAll('.cm-indent')).filter((s) => parseFloat(getComputedStyle(s, '::before').borderInlineEndWidth) > 0).length),
         // A blank line keeps a line's height: it is the gap the person wrote.
         heights: blank.map((l) => Math.round(l.getBoundingClientRect().height)),
         line: Math.round(lines.find((l) => l.textContent.includes('Words')).getBoundingClientRect().height),
@@ -548,7 +544,6 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     // The item lines keep their guides; a blank line of tabs under 2.1. has its two (2. and 2.1.), an empty one none.
     expect(seen.items.some((g) => g.length)).toBe(true);
     expect(seen.blank.map((g) => g.length)).toEqual([0, 2, 2, 0, 0]);
-    expect(seen.obsidian.every((n) => n === 0)).toBe(true);
     seen.heights.forEach((h) => expect([h, h >= seen.line * 0.8]).toEqual([h, true]));
     await shot('guides-blank-gaps');
     // A gap made with Enter after a line of words: a blank line, the caret on it where the words typed there will stand, not at the margin.

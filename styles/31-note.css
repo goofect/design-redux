@@ -95,7 +95,7 @@
 }
 
 .dr-marked-item,
-.dr-outline-line,
+.dr-as-text-raw,
 .dr-numbered-line,
 .dr-as-text,
 .dr-as-text-block {
@@ -104,24 +104,6 @@
 
 .dr-marked-item {
   --dr-mark: 0px; /* measured by the script, in the line's style */
-}
-
-/* A line of a list written as text, its indent drawn as wide as the layout says (outline-layout.js): it starts under the words of the
-   item it belongs to. A guide under each item it is in, where and as Obsidian draws its own indentation guides. */
-.dr-indent {
-  --dr-x: 0px; /* the indent's width, set by the script */
-  display: inline-block;
-  width: var(--dr-x);
-}
-
-.dr-indent-guide {
-  --dr-at: 0px; /* where the item it stands for starts, set by the script */
-  --dr-guide-width: var(--indentation-guide-width); /* the editor's; set by the script on a line that gives Obsidian's guides none */
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  inset-inline-start: calc(var(--dr-at) + var(--indentation-guide-editing-indent));
-  border-inline-end: var(--dr-guide-width) solid var(--indentation-guide-color);
 }
 
 .dr-list-prefix {
@@ -213,6 +195,18 @@
 .dr-as-text-words > p {
   display: inline;
   margin: 0;
+}
+
+/* An indent the plugin draws where Obsidian draws none, a cm-indent a level as on Obsidian's list lines: Obsidian makes it an
+   inline block, which would take the hang's negative text-indent from the line it is in and stand that far out of it. */
+.dr-list-indent {
+  text-indent: 0;
+}
+
+/* In source mode Obsidian draws code's text in an inline-code span padded .3em at its start (a fixed padding, no variable
+   reaches it): the indent gives that back, so the line stands where a line of Obsidian's lists does. */
+.dr-code-indent {
+  margin-inline-end: -0.3em;
 }
 
 .dr-as-text-raw {

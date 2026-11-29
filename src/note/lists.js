@@ -52,10 +52,9 @@ export class MarkedLists extends Feature {
     };
     const numberingOf = (state) => this.numberingOf(fileOf(state));
     const pathOf = (state) => (fileOf(state) || { path: '' }).path;
-    // Obsidian's indentation guides, where its setting has them on; the editor's measure, kept for the part that has no view.
-    const guides = () => typeof this.app.vault.getConfig !== 'function' || this.app.vault.getConfig('showIndentGuide') !== false;
+    // The editor's measure, kept for the part that has no view.
     const measured = (view) => (this.width = measure(view));
-    this.useEditor(listLines(measured, guides), numberLines(numberingOf, live, measure), codeAsTextField(this.app, pathOf, live, () => this.width || ((t) => t.length * 8), guides));
+    this.useEditor(listLines(measured), numberLines(numberingOf, live, measure), codeAsTextField(this.app, pathOf, live, () => this.width || ((t) => t.length * 8)));
     // A note's numbering changed: its editors and reading views drawn again.
     this.known = new Map();
     this.listen(this.app.metadataCache, 'changed', (file) => {

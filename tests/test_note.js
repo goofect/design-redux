@@ -449,27 +449,22 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual([prose.textContent, prose.childNodes.length, one.textContent, one.childNodes.length], ['Mr. Smith\nDr. Who', 1, 'Intro\na. only one', 1], 'words with full stops, or a lone item, are no list');
   });
 
-  await check('lists in the editor: an item line hangs by its marker, held in a span as wide; a line under an item starts under its words, its indent drawn that wide with a guide under each item it is in; prose and Obsidian\'s own lists are left be', () => {
-    const at = (px, insets, indents = 0) => `calc(${px}px + ${insets} * var(--dr-inset) + ${indents} * var(--list-indent))`;
+  await check('lists in the editor: an item line is drawn as a line of Obsidian\'s numbered lists at its level, hung by its indent, the inset and its marker, held in a span as wide; its indent, the lines under it, prose and Obsidian\'s own lists are left to Obsidian', () => {
+    const hang = (levels, mark) => `calc(${levels} * var(--list-indent, 40px) + 0px + var(--dr-inset) + ${mark}px)`;
+    const style = (levels, mark) => `--dr-mark: ${mark}px; padding-inline-start: ${hang(levels, mark)}; text-indent: calc(-1 * ${hang(levels, mark)})`;
     const draw = (doc) => {
       const set = dr.itemLines(EditorState.create({ doc }), 0, doc.length, (t) => t.length * 10, 4);
       const got = [];
-      for (let it = set.iter(); it.value; it.next()) {
-        const spec = it.value.spec;
-        got.push(spec.widget ? [it.from, it.to, 'indent', spec.widget.width, spec.widget.guides] : [it.from, it.to, spec.class, (spec.attributes || {}).style]);
-      }
+      for (let it = set.iter(); it.value; it.next()) got.push(it.value.spec.widget ? [it.from, it.to, 'widget'] : [it.from, it.to, it.value.spec.class, (it.value.spec.attributes || {}).style]);
       return got;
     };
     const prefix = 'dr-list-prefix cm-formatting-list cm-formatting-list-ol';
     assert.deepStrictEqual(draw('a. one\n\ti) sub\n\twords\nMr. Smith\nplain'), [
-      [0, 0, 'dr-marked-item HyperMD-list-line HyperMD-list-line-1', '--dr-mark: 30px; --dr-hang: calc(0 * var(--list-indent, 40px) + var(--dr-inset) + 30px); padding-inline-start: var(--dr-hang); text-indent: calc(-1 * var(--dr-hang))'],
+      [0, 0, 'dr-marked-item HyperMD-list-line HyperMD-list-line-1', style(0, 30)],
       [0, 3, prefix, undefined],
-      // Under "a. ": its number stands where a.'s words start (its box an inset earlier, the inset being inside it), a guide under a.
-      [7, 7, 'dr-marked-item HyperMD-list-line HyperMD-list-line-2', `--dr-mark: 30px; padding-inline-start: ${at(60, 1)}; text-indent: calc(-1 * ${at(60, 1)})`],
-      [7, 8, 'indent', at(30, 0), [at(0, 0)]],
+      // A level in, as Obsidian's own "1." under "1." stands: one --list-indent, whatever the marker above it.
+      [7, 7, 'dr-marked-item HyperMD-list-line HyperMD-list-line-2', style(1, 30)],
       [8, 11, prefix, undefined],
-      [15, 15, 'dr-outline-line', `--dr-mark: 0px; padding-inline-start: ${at(30, 1)}; text-indent: calc(-1 * ${at(30, 1)})`],
-      [15, 16, 'indent', at(30, 1), [at(0, 0)]],
     ]);
     assert.deepStrictEqual(draw('1. one\n\t1. two\n\twords'), [], 'a list of Obsidian\'s own was laid out by the plugin');
   });
@@ -501,23 +496,14 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     for (let it = set.iter(); it.value; it.next()) got.push([it.from, it.to, it.value.spec.class]);
     assert.deepStrictEqual(got, [[0, 0, 'dr-marked-item HyperMD-list-line HyperMD-list-line-1'], [0, 5, 'dr-list-prefix cm-formatting-list cm-formatting-list-ol']]);
 
-    // A blank line of spaces in such a list has the guides a line of words with that indent would have, so Enter (which keeps
-    // the indent) and Tab (which deepens it) bring them; its spaces stay text, and the line gives Obsidian's guides on them no
-    // width. An empty line, at the margin, is a gap.
+    // In such a list only the items are drawn, each at its level; a blank line, a line of words and the indent stay Obsidian's.
     const outline = '2. Division\n\ti. Summary\n\tWords\n\n\t2.1. Enumerated\n\t\ti. Summary\n\t\t\n\t\tii. Internal\n\nAfter\n\t\t\t';
     const lines = outline.split('\n');
-    const layout = new dr.OutlineLayout((i) => lines[i] || '', lines.length, (t) => t.length * 10);
-    assert.deepStrictEqual([layout.blankUnder(3), layout.blankUnder(6), layout.blankUnder(8)], [[], [0, 4], []]);
     const at = (n) => lines.slice(0, n).reduce((sum, l) => sum + l.length + 1, 0);
-    const blankLines = [];
-    const guidesOnBlank = [];
-    for (let it = dr.itemLines(EditorState.create({ doc: outline }), 0, outline.length, (t) => t.length * 10, 4).iter(); it.value; it.next()) {
-      if (it.value.spec.class === 'dr-blank-line') blankLines.push(it.from);
-      const w = it.value.spec.widget;
-      if (w && w.guides && [3, 6, 8, 10].some((n) => it.from >= at(n) && it.from <= at(n) + lines[n].length)) guidesOnBlank.push([it.from, w.guides.length]);
-    }
-    assert.deepStrictEqual(blankLines, [at(6)]);
-    assert.deepStrictEqual(guidesOnBlank, [[at(6) + 2, 2]], 'a blank line of spaces lacks its guides, or another blank line has some');
+    const drawn = [];
+    for (let it = dr.itemLines(EditorState.create({ doc: outline }), 0, outline.length, (t) => t.length * 10, 4).iter(); it.value; it.next()) drawn.push([it.from, it.value.spec.widget ? 'widget' : it.value.spec.class]);
+    const item = (n, level) => [[at(n), `dr-marked-item HyperMD-list-line HyperMD-list-line-${level}`], [at(n) + level - 1, 'dr-list-prefix cm-formatting-list cm-formatting-list-ol']];
+    assert.deepStrictEqual(drawn, [...item(1, 2), ...item(4, 2), ...item(5, 3), ...item(7, 3)]);
   });
 
   await check('reading view: a code block Markdown made of lines indented under a list item is rendered as the note\'s text, a run at a time at its indent; fenced code stays code', async () => {
