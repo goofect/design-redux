@@ -10,6 +10,7 @@ const source = fs.readFileSync(path.join(here, '..', 'scripts', 'extract-live.js
 
 describe('Obsidian components', function () {
   it('extracts the live app', async function () {
+    await browser.setTimeout({ script: 600000 });         // the census scans the heap once per root class
     await browser.executeObsidian(({ app }) => new Promise((r) => app.workspace.onLayoutReady(r)));
     await browser.waitUntil(() => browser.executeObsidian(({ app }) => app.metadataCache.inProgressTaskCount === 0), { timeout: 60000 });
     // Every core plugin on (this is a throwaway vault), so each one's commands, views and events exist;
@@ -39,13 +40,23 @@ describe('Obsidian components', function () {
       if (md) await app.workspace.getLeaf('tab').openFile(md);
       await settle();
     });
+    // Settings open, every tab visited, so each tab's components exist for the census.
+    await browser.executeObsidian(async ({ app }) => {
+      const settle = () => new Promise((r) => setTimeout(r, 100));
+      if (typeof app.setting?.open !== 'function') return;
+      app.setting.open();
+      await settle();
+      for (const tab of [...(app.setting.settingTabs ?? []), ...(app.setting.pluginTabs ?? [])])
+        if (tab?.id) { try { app.setting.openTabById(tab.id); } catch { /* skip */ } await settle(); }
+    });
     // Returned as text: WebDriver's own serialisation drops some values of a graph this size.
     const graph = JSON.parse(await browser.executeObsidian(({ app, obsidian }, src, options) =>
-      JSON.stringify(new Function('app', 'obsidian', 'options', src)(app, obsidian, options)),
+      (async () => JSON.stringify(await new (async () => {}).constructor('app', 'obsidian', 'options', src)(app, obsidian, options)))(),
     source, { depth: Number(process.env.OBSIDIAN_GRAPH_DEPTH || 2), defaultEnabled }));
     fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, 'live.json'), JSON.stringify(graph, null, 1));
-    console.log(`live: ${graph.nodes.length} nodes, ${graph.links.length} links`, JSON.stringify(graph.inventory.counts));
+    const name = process.env.OBSIDIAN_GRAPH_MOBILE ? 'live-mobile.json' : 'live.json'; // the mobile pass: app.emulateMobile
+    fs.writeFileSync(path.join(out, name), JSON.stringify(graph, null, 1));
+    console.log(`${name}: ${graph.nodes.length} nodes, ${graph.links.length} links`, JSON.stringify(graph.inventory.census), JSON.stringify(graph.inventory.counts));
     expect(graph.nodes.length).toBeGreaterThan(500);
   });
 });

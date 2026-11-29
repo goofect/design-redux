@@ -1,7 +1,7 @@
-// Runs inside a live Obsidian as the body of `(app, obsidian, options) => { … }` and
+// Runs inside a live Obsidian as the body of `async (app, obsidian, options) => { … }` and
 // returns its components as graphify node-link JSON ({ nodes, links, inventory }).
 // ci/extract.e2e.mjs runs it through WebdriverIO; it also works pasted into
-// DevTools as `(function (app, obsidian, options) { … })(app, require('obsidian'), {})`.
+// DevTools as `await (async function (app, obsidian, options) { … })(app, require('obsidian'), {})`.
 //
 // Ids follow graphify's code ids for obsidian.d.ts (obsidian_d_<class>[_<method>]), so
 // public classes and methods merge with a code graph of the typings; everything only the
@@ -264,11 +264,116 @@ for (const side of ['leftRibbon', 'rightRibbon'])
   for (const item of app.workspace?.[side]?.items ?? [])
     if (item?.id) link(rtNode(`app.workspace.${side}`), node(id('obsidian_ribbon', item.id), `${item.title ?? item.id} (ribbon)`, 'ribbon-action', { icon: item.icon ?? null }), 'has_action');
 
+// --- 10. Developer mode: every live instance in memory (Chrome DevTools Protocol) ----------
+// The walk above reaches what `app` holds. The debugger Electron gives each window can ask V8
+// for every object whose prototype chain holds a class (Runtime.queryObjects): views in other
+// windows, a plugin's private components, modals made ahead of time, renderers, menus. Each
+// public class gets its live count; each class only the census found gets a node, named by
+// what it is (a view's type, its element's class), with the methods no typing declares.
+const census = { attached: false, classes: 0, instances: 0, resources: 0 };
+const dbg = options.census === false ? null : window.electron?.remote?.getCurrentWebContents?.()?.debugger;
+if (dbg) {
+  const KEY = '__obsidianGraphifyCensus';
+  const wasAttached = dbg.isAttached();
+  const send = (method, params = {}) => dbg.sendCommand(method, { objectGroup: 'graphify', ...params });
+  try {
+    if (!wasAttached) dbg.attach('1.3');
+    census.attached = true;
+    // One heap query per root class (one whose parent isn't public): a subclass's instances
+    // come back with its root's, and are sorted to their nearest public class below.
+    const isPublic = (c) => publicName.has(c);
+    const ctors = [...publicName.keys()].filter((c) => !isPublic(Object.getPrototypeOf(c)));
+    const started = performance.now();
+    window[KEY] = { protos: ctors.map((c) => c.prototype), found: [] };
+    for (let i = 0; i < ctors.length; i++) {
+      const proto = await send('Runtime.evaluate', { expression: `window.${KEY}.protos[${i}]` });
+      const found = await send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId });
+      await send('Runtime.callFunctionOn', { objectId: found.objects.objectId, functionDeclaration: `function () { window.${KEY}.found[${i}] = this; }` });
+    }
+    census.queries = ctors.length;
+    census.ms = Math.round(performance.now() - started);
+    const seen = new Set();
+    const instances = [];
+    for (let i = 0; i < ctors.length; i++)
+      for (const o of window[KEY].found[i] ?? [])
+        if (!seen.has(o) && !(obsidian.TAbstractFile && o instanceof obsidian.TAbstractFile) && !Object.prototype.hasOwnProperty.call(o, 'constructor')) { seen.add(o); instances.push(o); } // not a prototype; not the person's files
+    const live = new Map();                                 // each public class: its live instances, subclasses' included
+    for (const o of instances)
+      for (let p = Object.getPrototypeOf(o); p && p !== Object.prototype; p = Object.getPrototypeOf(p))
+        if (isPublic(p.constructor)) live.set(p.constructor, (live.get(p.constructor) ?? 0) + 1);
+    for (const [ctor, n] of live) node(id('obsidian_d', publicName.get(ctor)), publicName.get(ctor), 'public-class', { liveInstances: n });
+    census.instances = instances.length;
+
+    // What an instance is, in words: a view's type, a modal's or component's element class.
+    const hintOf = (o) => {
+      try { if (typeof o.getViewType === 'function') return `${o.getViewType()} view`; } catch { /* not yet a view */ }
+      for (const k of ['modalEl', 'containerEl', 'contentEl', 'el', 'dom']) {
+        const el = o[k];
+        const cls = el?.classList && [...el.classList].find((c) => !/^(is-|mod-|modal-container|workspace-leaf|view-content)/.test(c));
+        if (cls) return cls;
+      }
+      const input = o.inputEl ?? o.textInputEl;              // a suggester: the field it serves
+      const field = input?.closest?.('.setting-item')?.querySelector?.('.setting-item-name')?.textContent?.trim();
+      if (field || input?.placeholder) return `suggest for "${(field || input.placeholder).slice(0, 40)}"`;
+      try { const t = (o.view ?? o.owner ?? o.parent)?.getViewType?.(); if (t) return `${t} view part`; } catch { /* none */ }
+      if (typeof o.type === 'string') return o.type;
+      const keys = Object.keys(o).filter((k) => !k.startsWith('_') && typeof o[k] !== 'function').slice(0, 3);
+      return keys.length ? `{${keys.join(', ')}}` : null;      // what it holds, when nothing names it
+    };
+    const censusClass = new Map();                          // constructor → its node
+    const classNode = (o) => {
+      const ctor = o.constructor;
+      if (publicName.has(ctor)) return id('obsidian_d', publicName.get(ctor));
+      if (internalClass.has(ctor)) return internalClass.get(ctor);
+      if (censusClass.has(ctor)) return censusClass.get(ctor);
+      const { pub } = classOf(o);
+      const base = pub ? publicName.get(pub) : 'Object';
+      const hint = hintOf(o) ?? ctor.name ?? 'anonymous';
+      let nid = id('obsidian_internal', base, hint);
+      if (nodes.has(nid)) nid = id(nid, ctor.name || 'x');
+      node(nid, `${hint} (internal ${base})`, 'internal-class', { minified: ctor.name || null, extends: base, foundBy: 'census' });
+      if (pub) link(nid, id('obsidian_d', base), 'inherits');
+      for (let p = Object.getPrototypeOf(o); p && p !== Object.prototype && !publicName.has(p.constructor); p = Object.getPrototypeOf(p))
+        for (const m of methodsOf(p)) link(nid, node(id(nid, m), `.${m}()`, 'internal-method', { owner: hint }), 'method');
+      const type = hint.endsWith(' view') ? hint.slice(0, -5) : null;
+      if (type && nodes.has(id('obsidian_view', type))) link(nid, id('obsidian_view', type), 'implements_view');
+      censusClass.set(ctor, nid);
+      return nid;
+    };
+    const counts = new Map();
+    for (const o of instances) {
+      const nid = classNode(o);
+      counts.set(nid, (counts.get(nid) ?? 0) + 1);
+      for (const child of Array.isArray(o._children) ? o._children : []) // Component's own tree
+        if (child && typeof child === 'object') link(nid, classNode(child), 'contains_component');
+    }
+    for (const [nid, n] of counts) if (nodes.has(nid)) nodes.get(nid).metadata.liveInstances ??= n;
+    census.classes = counts.size;
+
+    // The scripts, stylesheets and fonts the page loaded (plugins' and themes' included).
+    const tree = await send('Page.getResourceTree');
+    const CENSUS = node('obsidian_census', 'Loaded resources', 'resource-group');
+    link('obsidian', CENSUS, 'has');
+    for (const r of (tree.frameTree?.resources ?? []).filter((x) => /Script|Stylesheet|Font/.test(x.type))) {
+      const name = decodeURIComponent(r.url.split(/[?#]/)[0].split('/').pop() || r.url);
+      link(CENSUS, node(id('obsidian_resource', r.type, name), name, 'loaded-resource', { type: r.type.toLowerCase(), url: r.url.replace(/^app:\/\/[^/]+\//, 'app://…/').slice(0, 160), size: r.contentSize ?? null }), 'loads');
+      census.resources++;
+    }
+  } catch (e) {
+    census.error = String(e?.message ?? e).slice(0, 200);
+  } finally {
+    try { await send('Runtime.releaseObjectGroup'); } catch { /* gone */ }
+    if (!wasAttached) try { dbg.detach(); } catch { /* gone */ }
+    delete window[KEY];
+  }
+}
+
 // --- done ---------------------------------------------------------------------------------
 const inventory = {
   version: obsidian.apiVersion ?? null,
   exports: exportsOf.length,
   appId: app.appId,
+  census,
   counts: [...nodes.values()].reduce((m, n) => ((m[n.type] = (m[n.type] || 0) + 1), m), {}),
 };
 node('obsidian', `Obsidian ${inventory.version ?? ''}`.trim(), 'app', inventory);

@@ -52,6 +52,10 @@ jobs:
       - name: Extract the live app
         run: xvfb-run -a -s "-screen 0 1280x1024x24" npx wdio run $SKILL/ci/wdio.conf.mjs
 
+      - name: Extract the mobile interface (emulated)
+        env: { OBSIDIAN_GRAPH_MOBILE: 1 }
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" npx wdio run $SKILL/ci/wdio.conf.mjs
+
       - name: Build the graph (app code, typings, clusters)
         env: { GRAPHIFY_BACKEND: none }
         run: node $SKILL/scripts/build-graph.mjs --dts node_modules/obsidian --out obsidian-graph

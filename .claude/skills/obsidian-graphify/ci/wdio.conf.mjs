@@ -18,12 +18,15 @@ export const config = {
     browserName: 'obsidian',
     browserVersion: process.env.OBSIDIAN_APP || 'latest',
     'goog:chromeOptions': { args: ['--disable-dev-shm-usage'] },
-    'wdio:obsidianOptions': { installerVersion: process.env.OBSIDIAN_INSTALLER || 'latest', vault },
+    'wdio:obsidianOptions': {
+      installerVersion: process.env.OBSIDIAN_INSTALLER || 'latest', vault,
+      emulateMobile: !!process.env.OBSIDIAN_GRAPH_MOBILE,  // a second pass, for the mobile interface
+    },
   }],
   services: ['obsidian'],
   reporters: ['obsidian'],
   cacheDir: path.resolve(process.env.OBSIDIAN_CACHE || '.obsidian-cache'),
-  mochaOpts: { ui: 'bdd', timeout: 120000 },
+  mochaOpts: { ui: 'bdd', timeout: 600000 },
   logLevel: 'warn',
   // A small vault with every kind of file, so every view and parser has something to hold.
   onPrepare() {

@@ -21,11 +21,13 @@ format. With that graph, an AI can answer questions with `graphify query`, `expl
 It needs no model at any step: extraction is code, and graphify's clustering and community
 names run with `GRAPHIFY_BACKEND=none`.
 
-## What it captures (Obsidian 1.15.1: 9,479 nodes, 20,203 links)
+## What it captures (Obsidian 1.15.1: 11,100 nodes, 22,138 links)
 
 | Source | Node kinds | Relations |
 | --- | --- | --- |
-| **The live app** (`scripts/extract-live.js`, run inside Obsidian) | every export of `obsidian` (101 classes with 1,238 methods, 36 static methods and 15 getters, 51 functions, 7 objects); the `app` object and what it holds, lists and maps included (372 runtime objects: `app.workspace`, `app.vault.adapter`, `app.internalPlugins`, …); 105 internal classes with their 1,051 methods; all 30 core plugins (each turned on, which were on by default recorded) and the community plugins; 23 view types and 25 file extensions; 227 commands by owner; 80 events with live listeners, on every emitter; 116 CLI handlers; 48 DOM regions; body classes; 60 globals; 1,979 icons; property types, settings tabs, ribbon actions, embeds, code block languages | `exports`, `method`, `static_method`, `property`, `inherits`, `has`, `instance_of`, `extends_internally`, `contains`, `registers_view`, `opens_in`, `embeds`, `provides_command`, `emits`, `provides_cli`, `contains_dom`, `has_class`, `defines_global`, `has_icon`, `registers_type`, `has_tab`, `has_action`, `renders_code_block` |
+| **The live app** (`scripts/extract-live.js`, run inside Obsidian) | every export of `obsidian` (101 classes with 1,238 methods, 36 static methods and 15 getters, 51 functions, 7 objects); the `app` object and what it holds, lists and maps included (454 runtime objects: `app.workspace`, `app.vault.adapter`, `app.internalPlugins`, …); 180 internal classes with their 2,083 methods; all 30 core plugins (each turned on, which were on by default recorded) and the community plugins; 23 view types and 25 file extensions; 227 commands by owner; 84 events with live listeners, on every emitter; 116 CLI handlers; 48 DOM regions; body classes; 60 globals; 1,979 icons; property types, settings tabs, ribbon actions, embeds, code block languages | `exports`, `method`, `static_method`, `property`, `inherits`, `has`, `instance_of`, `extends_internally`, `contains`, `registers_view`, `opens_in`, `embeds`, `provides_command`, `emits`, `provides_cli`, `contains_dom`, `has_class`, `defines_global`, `has_icon`, `registers_type`, `has_tab`, `has_action`, `renders_code_block` |
+| **Developer mode** (section 10 of `extract-live.js`: the Chrome DevTools Protocol through Electron's debugger) | every live instance in memory of each public class (1,146 instances of 133 classes), so classes no path from `app` reaches are found too: the views (backlink, outline, search, tag, file explorer, …), the editor, embeds, canvas nodes, the Bases toolbar and table, suggesters named by their field (38 classes found only this way); `metadata.liveInstances` on each public class (`Setting` 353, `View` 40); the scripts, stylesheets and fonts the app loaded | `inherits`, `method`, `implements_view`, `contains_component` (a component's `_children`), `loads` |
+| **The mobile interface** (a second run with `OBSIDIAN_GRAPH_MOBILE=1`) | what only the phone interface builds: `app.mobileToolbar`, `mobileNavbar`, `mobileTabSwitcher`, `mobileQuickActions`, the floating sidebars, mobile commands, events and DOM (489 nodes) | the same; every live node carries `metadata.platform`: `both`, `desktop` or `mobile` |
 | **The app's code** (`scripts/build-graph.mjs`, from the `.asar` the CI downloads) | 69 triggered event names; 54 settings with defaults; startup stages; URI actions; modules a plugin can `require`; 54 IPC channels; config files; storage; libraries; 1,227 CSS variables in 131 families; every class `app.css` styles (1,634 beyond the live DOM's), with the variables each uses and sets | `triggers`, `is_event`, `has_setting`, `contains`, `handles_uri`, `provides_to_plugins`, `handles_ipc`, `uses_file`, `stores_in`, `bundles`, `defines`, `styles`, `uses_css_var`, `sets_css_var` |
 | **The typings** (graphify's own code graph of `obsidian.d.ts`) | every declared class, interface and member | graphify's `contains`, `method`, `inherits`, `implements` |
 
@@ -60,7 +62,7 @@ GRAPHIFY_BACKEND=none node <skill>/scripts/build-graph.mjs --dts node_modules/ob
 
 `wdio-obsidian-service` downloads Obsidian into `.obsidian-cache/`. That folder also holds
 the `.asar` the builder reads. The outputs, in `obsidian-graph/`:
-- `live.json`: the live extraction;
+- `live.json`, `live-mobile.json`: the live extractions (desktop, emulated mobile);
 - `graph.json`: the full graph, which validates with 0 errors;
 - `graphify-out/`: `GRAPH_REPORT.md`, `graph.html` and the clustered `graph.json`, with
   communities named after their hubs (`app.workspace`, `Workspace`, `--tab-*`,
@@ -71,13 +73,17 @@ Choose versions with environment variables:
   `OBSIDIAN_EMAIL` and `OBSIDIAN_PASSWORD` of an Insiders account with 2FA off.
 - `OBSIDIAN_INSTALLER`: `latest`, `earliest` or `1.x.y`.
 - `OBSIDIAN_GRAPH_DEPTH`: how deep the runtime object walk goes (default 2).
+- `OBSIDIAN_GRAPH_MOBILE=1`: run the extraction with Obsidian's mobile emulation and write
+  `live-mobile.json`. Run it after the desktop pass; `build-graph.mjs` merges it when it is
+  next to `live.json`.
 
 The steps:
 - `ci/wdio.conf.mjs` makes a fresh vault: notes with properties, tasks and links, a
   canvas and a base, so their views and parsers exist.
 - `ci/extract.e2e.mjs` waits for layout-ready and an empty indexing queue, turns on every
   core plugin (the vault is thrown away), opens a note, a canvas, a base and every view that
-  needs no file, runs the extractor inside the app, and writes `live.json`.
+  needs no file, opens Settings and visits every tab (core and plugin), runs the extractor
+  inside the app, and writes `live.json`.
 
 In CI: `ci/obsidian-graph.yml` is a GitHub Actions workflow.
 - It runs every Monday and on demand, caches Obsidian's downloads and uploads
@@ -89,7 +95,8 @@ In CI: `ci/obsidian-graph.yml` is a GitHub Actions workflow.
 Without a CI, `build-graph.mjs` alone still makes the app-code and typings parts from an
 installed Obsidian's `.asar`, found automatically on macOS and Linux or given with
 `--asar`. `extract-live.js` also runs pasted into DevTools:
-`(function (app, obsidian, options) { …file… })(app, require('obsidian'), {})`.
+`await (async function (app, obsidian, options) { …file… })(app, require('obsidian'), {})`.
+Pass `{ census: false }` to skip developer mode.
 
 ## Join a plugin
 
@@ -145,6 +152,14 @@ How to read the answers:
 
 - **The live part holds what this vault and session created.** Every core plugin is on, but
   a community plugin's views and commands, or an event no one listens to yet, aren't live. The app's code fills in events, settings and the CLI.
+- **Developer mode needs Electron's debugger** (`electron.remote`'s web contents). Without
+  it, or with `census: false`, section 10 is skipped and `inventory.census.attached` is false.
+  It queries only the root public classes (29 heap queries, about 16 s), skips the person's
+  files and prototypes, and detaches and releases what it held when done. An instance no
+  path reaches is named by what it shows: its view type, its element's class, the field a
+  suggester serves, or its first fields (`{collapseAll, extraContext, sortOrder}`).
+- **The mobile pass is an emulation** (`app.emulateMobile`): the phone interface's classes
+  and DOM, not the iOS or Android app's native parts (Capacitor plugins, the file system).
 - **Internal classes are named by path** (`app.commands`, built on `Events`), because their
   own names are minified (`Mw`, `ci`). Methods and fields keep their real names.
 - **The runtime walk stops at depth 2**, and two levels deeper for the main services
@@ -163,6 +178,8 @@ How to read the answers:
 
 ## Pitfalls already solved here, in case you change the scripts
 
+- **WebDriver's script timeout is 30 s by default**; the census takes longer, so
+  `extract.e2e.mjs` sets it to 10 minutes, and the mocha timeout matches.
 - **WebDriver's result serialisation loses values in a large object.** The extractor
   returns a JSON string, parsed in Node.
 - **Every `Events` object keeps its listeners in `_`.** The path `app.commands._`
