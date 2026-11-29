@@ -92,10 +92,6 @@ export const RETIRED = {
   ...RETIRED_SINCE_4,
 };
 
-
-/** Old keys that live on under another name. */
-export const RENAMED = {};
-
 /**
  * The new settings from what data.json held. Returns { settings, converted }:
  * `converted` when the file was written by an older version (to be saved
@@ -107,12 +103,11 @@ export function migrateSettings(saved) {
   const version = saved.settingsVersion || 1;
   const old = version < REWRITE_VERSION;
   Object.keys(saved).forEach((key) => {
-    const to = RENAMED[key] || key;
-    if (key === 'settingsVersion' || !(to in DEFAULTS)) return;
-    const [value, fallback] = [saved[key], DEFAULTS[to]];
+    if (key === 'settingsVersion' || !(key in DEFAULTS)) return;
+    const [value, fallback] = [saved[key], DEFAULTS[key]];
     // A value of the wrong kind (a hand-edited file) gives way to the default.
     const fits = fallback === null || value === null ? value !== undefined : Array.isArray(fallback) === Array.isArray(value) && typeof fallback === typeof value;
-    if (fits) settings[to] = copyValue(value);
+    if (fits) settings[key] = copyValue(value);
   });
   if (old) {
     // The old looks (classic, editorial and the rest) all become the one new look; lookScope is kept as it was.

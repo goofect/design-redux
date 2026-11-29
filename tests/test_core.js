@@ -15,7 +15,7 @@ const lifecycle = JSON.parse(fs.readFileSync(path.join(__dirname, 'snapshots', '
 
 (async () => {
   await check('every key the old plugin kept is kept, renamed, or retired with a reason', () => {
-    const lost = lifecycle.settings.filter((k) => !(k in dr.DEFAULTS) && !(k in dr.RENAMED) && !(k in dr.RETIRED));
+    const lost = lifecycle.settings.filter((k) => !(k in dr.DEFAULTS) && !(k in dr.RETIRED));
     assert.deepStrictEqual(lost, []);
     const both = Object.keys(dr.RETIRED).filter((k) => k in dr.DEFAULTS);
     assert.deepStrictEqual(both, [], 'retired and kept at once');
