@@ -3,13 +3,15 @@
 // one symbol it needs, never the whole file to find it.
 //
 //   outline      { file }        each top-level symbol and class member, with its lines
-//   read_symbol  { file, name }  one symbol's text with line numbers; a member as Class.name
+//   read_symbol  { name, file? } one symbol's text with line numbers; a member as Class.name;
+//                                without a file, the one module that defines it
 //   modules      { dir }         each module under dir (default src) with its header's title line
 //
 // Files are the repository's .js and .mjs, parsed with acorn.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import * as acorn from 'acorn';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -92,7 +94,28 @@ function outline({ file }) {
   return `${file} (${parsed.lines.length} lines)\n${rows.join('\n')}`;
 }
 
+/** The repository's modules that define a symbol by this name (src, tools, tests). */
+function whereIs(name) {
+  const files = spawnSync('git', ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', 'src', 'tools', 'tests'], { encoding: 'utf8' }).stdout.split('\n').filter((f) => /\.m?js$/.test(f));
+  return files.filter((f) => {
+    const text = fs.readFileSync(path.join(root, f), 'utf8');
+    return text.includes(name.split('.').pop()) && symbolsIn(text).some((s) => s.name === name || s.name.endsWith(`.${name}`));
+  });
+}
+
 function readSymbol({ file, name }) {
+  if (!file && name.includes('::')) [file, name] = name.split('::');
+  if (!file) {
+    const found = whereIs(name);
+    if (!found.length) throw new Error(`no module defines ${name}`);
+    if (found.length > 1) throw new Error(`${name} is in ${found.length} modules: ${found.join(', ')}; give the file`);
+    file = found[0];
+  }
+  if (!fs.existsSync(path.resolve(root, file))) {
+    const like = whereIs(name).filter((f) => f === file || f.endsWith(`/${file}`));
+    if (like.length !== 1) throw new Error(like.length ? `${file} could be ${like.join(', ')}` : `no ${file} defines ${name}`);
+    file = like[0];
+  }
   const parsed = parse(file);
   const list = symbols(parsed);
   const found = list.filter((s) => s.name === name || s.name.endsWith(`.${name}`));
@@ -145,8 +168,8 @@ const TOOLS = [
     description: 'One function, class, class member (Class.method, or just method) or constant from a JS module, with the comment above it and line numbers.',
     inputSchema: {
       type: 'object',
-      properties: { file: { type: 'string', description: 'Path from the repository root' }, name: { type: 'string', description: 'The symbol, e.g. addRow or Ledger.render' } },
-      required: ['file', 'name'],
+      properties: { file: { type: 'string', description: 'Path from the repository root; left out, the module that defines the name is found' }, name: { type: 'string', description: 'The symbol, e.g. addRow, Ledger.render or src/note/ledger.js::addRow' } },
+      required: ['name'],
     },
     run: readSymbol,
   },
@@ -205,7 +228,7 @@ function serve() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [, , cmd, file, name] = process.argv;
   if (cmd === 'outline') console.log(outline({ file }));
-  else if (cmd === 'read') console.log(readSymbol({ file, name }));
+  else if (cmd === 'read') console.log(name ? readSymbol({ file, name }) : readSymbol({ name: file }));
   else if (cmd === 'modules') console.log(modules({ dir: file }));
   else serve();
 }

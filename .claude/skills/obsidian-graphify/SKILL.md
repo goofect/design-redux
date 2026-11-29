@@ -145,10 +145,6 @@ files change while it runs. graphify-mcp reloads the file when it changes.
 - **Not clustered:** graphify's clustering merges methods that share a name across classes
   (335 nodes on 1.15.1), and these questions don't need communities.
 - **Ask by file path** (`src/note/ledger.js`) when two files share a name.
-- **One symbol's code:** `scripts/symbols.mjs` is a second server, with one tool,
-  `read_symbol`: a function, method or class by name (`path::name` when the name is in
-  several files), from where the graph says it starts to its closing brace.
-  117 chars for `pages.js::drawAll`, against 8,075 for the file.
 
 On Design Redux, against grep for the same questions:
 
@@ -240,7 +236,6 @@ How to read the answers:
 - `scripts/link-plugin.mjs`: joins a plugin's code graph to Obsidian's.
 - `scripts/graph.mjs`: what the Node scripts share: graphify's ids, the graph, clustering.
 - `scripts/serve.mjs`: serves a plugin's joined graph over MCP and keeps it current.
-- `scripts/symbols.mjs`: `read_symbol`, one symbol's lines over MCP (no dependencies).
 - `ci/wdio.conf.mjs`, `ci/extract.e2e.mjs`: the real Obsidian, and the run (each step that
   makes components exist is a named function).
 - `ci/obsidian-graph.yml`: the GitHub Actions workflow.
