@@ -105,3 +105,24 @@ export function changesBetween(was, now) {
   close();
   return out;
 }
+
+/** Which of a note's lines are code in fences, or its properties, read as Markdown reads them: what looks like Markdown in them is not. */
+export function codeLines(lines) {
+  const out = new Set();
+  let fence = null;
+  if (lines[0] === '---') {
+    const end = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l));
+    for (let i = 0; i <= end; i++) out.add(i);
+  }
+  lines.forEach((line, i) => {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line.replace(/^[ \t]*/, ''));
+    if (fence) {
+      out.add(i);
+      if (f && f[1].startsWith(fence)) fence = null;
+    } else if (f) {
+      out.add(i);
+      fence = f[1].slice(0, 3);
+    }
+  });
+  return out;
+}

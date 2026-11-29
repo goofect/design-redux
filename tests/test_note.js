@@ -791,5 +791,61 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.ok((await w.app.vault.read(w.file('A.md'))).includes('value="5"'), 'End did not fill the bar');
   });
 
+  await check('HTML that holds Markdown is found as on GitHub: a blank line round the Markdown, the closing tag alone on its line, the ones inside it too; code, the properties and words about a tag passed over', () => {
+    const note = [
+      '---', 'a: <div>', '---',
+      '<details>', '<summary>Proof</summary>', '', 'By **induction**.', '', '<div style="columns: 2">', '', 'Inner', '', '</div>', '', '</details>',
+      '', '<div>tight</div>',
+      '<div>', 'closed before a blank line', '</div>',
+      '', '<aside>', '', '```', '</aside>', '```', 'Use `</aside>` here', '', '</aside>',
+      '<section>', '', 'text</section>',
+    ];
+    const found = dr.htmlBlocks(note);
+    assert.deepStrictEqual(found.map((b) => [b.name, b.from, b.to, b.head, b.inner.map((i) => [i.name, i.from, i.to, i.head])]), [
+      ['details', 3, 14, 4, [['div', 8, 12, 8]]],
+      ['aside', 21, 28, 21, []],
+    ]);
+    assert.strictEqual(dr.inHtmlBlock(note.join('\n'), 15, 20), false);
+    assert.strictEqual(dr.inHtmlBlock(note.join('\n'), 10, 10), true);
+  });
+
+  await check('Add HTML… names each part in plain words with the markup it writes, and writes it round the selection or the cursor\'s line, a block on lines of its own; what to type over, or the value to change, left selected', async () => {
+    const part = (name) => dr.HTML_PARTS.find((p) => p.name === name);
+    assert.deepStrictEqual(dr.writeHtml(part('Coloured text').markup, 'Warning'), { text: '<span style="color: red">Warning</span>', select: [20, 23] });
+    assert.deepStrictEqual(dr.writeHtml(part('Coloured text').markup), { text: '<span style="color: red">Text</span>', select: [25, 29] });
+    assert.deepStrictEqual(dr.writeHtml(part('A line break inside a line').markup, 'one'), { text: 'one<br>', select: null });
+    assert.strictEqual(dr.shownHtml(part('Text that folds under a summary').markup), '<details> <summary>Summary</summary> Text that folds </details>');
+    // Every part is named, shown without its marks, and a block that holds Markdown is found as one.
+    dr.HTML_PARTS.forEach((p) => {
+      assert.ok(p.name && !/[⟦⟧⟨⟩]/.test(dr.shownHtml(p.markup)), p.name);
+      const { text } = dr.writeHtml(p.markup);
+      if (/^<(details|div|figure)/.test(text)) assert.strictEqual(dr.htmlBlocks(text.split('\n')).length, 1, `${p.name} is not found as HTML holding Markdown`);
+    });
+
+    const w = await world({ 'A.md': 'x' });
+    const html = feature(w, 'NoteHtml');
+    const add = async (ed, name) => {
+      const done = html.actions().find((a) => a.id === 'add-html').run({ editor: ed });
+      await settle();
+      const m = front();
+      assert.deepStrictEqual(m.getItems().map((i) => m.getItemText(i)), dr.HTML_PARTS.map((p) => p.name));
+      m.pick(part(name));
+      await done;
+    };
+    const ed = editor('Intro\nA line to fold\nAfter', { line: 1, ch: 3 });
+    await add(ed, 'Text in columns');
+    assert.strictEqual(ed.getValue(), 'Intro\n\n<div style="columns: 2">\n\nA line to fold\n\n</div>\n\nAfter');
+    assert.strictEqual(ed.getSelection(), '2');
+    const empty = editor('', { line: 0, ch: 0 });
+    await add(empty, 'Text that folds under a summary');
+    assert.strictEqual(empty.getValue(), '<details>\n<summary>Summary</summary>\n\nText that folds\n\n</details>');
+    assert.strictEqual(empty.getSelection(), 'Text that folds');
+    const word = editor('Press Ctrl now', { line: 0, ch: 6 });
+    word.setSelection({ line: 0, ch: 6 }, { line: 0, ch: 10 });
+    await add(word, 'A key on the keyboard');
+    assert.strictEqual(word.getValue(), 'Press <kbd>Ctrl</kbd> now');
+    assert.deepStrictEqual(word.getCursor(), { line: 0, ch: 21 });
+  });
+
   check.done();
 })();

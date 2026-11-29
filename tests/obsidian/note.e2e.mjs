@@ -1020,6 +1020,103 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     });
   });
 
+  it('draws HTML that holds Markdown whole, as on GitHub, in reading view: the Markdown inside the element, folded under its summary or set in columns, and drawn again when what is inside changes', async function () {
+    const text = 'Top.\n\n<details>\n<summary>Proof</summary>\n\nBy **induction**.\n\n- one\n- two\n\n<div style="columns: 2">\n\nInner [[Home]]\n\n</div>\n\n</details>\n\nAfter.\n';
+    const look = () => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const details = root && root.querySelector('details');
+      const cols = details && details.querySelector('div[style]');
+      return {
+        inside: details ? Array.from(details.children).map((c) => c.tagName + (c.querySelector('strong') ? ' ' + c.querySelector('strong').textContent : '')) : null,
+        columns: cols ? getComputedStyle(cols).columnCount : null,
+        link: !!(cols && cols.querySelector('a.internal-link')),
+        outside: root ? Array.from(root.querySelectorAll('.markdown-preview-section p')).filter((p) => !p.closest('details')).map((p) => p.textContent) : null,
+      };
+    });
+    await browser.executeObsidian(async ({ app }, text) => {
+      let file = app.vault.getAbstractFileByPath('Politics/Holds.md');
+      if (file) await app.vault.modify(file, text);
+      else file = await app.vault.create('Politics/Holds.md', text);
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'preview' } });
+    }, text);
+    const seen = await readUntil(look, (s) => s.inside && s.inside.length === 4);
+    expect(seen).toEqual({ inside: ['SUMMARY', 'P induction', 'UL', 'DIV'], columns: '2', link: true, outside: ['Top.', 'After.'] });
+    await browser.execute(() => { document.querySelector('.workspace-leaf.mod-active .markdown-reading-view details').open = true; });
+    await shot('note-html-holds-reading');
+    // Only the block inside is drawn again by Obsidian: the element above it is drawn again from the new text.
+    await browser.executeObsidian(async ({ app }) => {
+      const file = app.vault.getAbstractFileByPath('Politics/Holds.md');
+      await app.vault.modify(file, (await app.vault.read(file)).replace('**induction**', '**cases**'));
+    });
+    const again = await readUntil(look, (s) => s.inside && s.inside[1] === 'P cases');
+    expect(again.inside).toEqual(['SUMMARY', 'P cases', 'UL', 'DIV']);
+    expect(again.outside).toEqual(['Top.', 'After.']);
+  });
+
+  it('draws HTML that holds Markdown whole in live preview, one block over Obsidian\'s own: its summary folds, and pressed elsewhere it shows its source, as long as the cursor is in it in the editor in focus', async function () {
+    const blocks = () => browser.execute(() => {
+      const content = document.querySelector('.workspace-leaf.mod-active .markdown-source-view .cm-content');
+      const ours = content ? Array.from(content.querySelectorAll(':scope > .dr-html-block')) : [];
+      const details = ours[0] && ours[0].querySelector('details');
+      return {
+        ours: ours.length,
+        embeds: content ? content.querySelectorAll(':scope > .cm-html-embed').length : null,
+        inside: details ? Array.from(details.children).map((c) => c.tagName) : null,
+        open: details ? details.open : null,
+        source: content ? Array.from(content.querySelectorAll(':scope > .cm-line')).some((l) => l.textContent.includes('<summary>')) : null,
+      };
+    });
+    await browser.executeObsidian(async ({ app }) => {
+      const leaf = app.workspace.getLeaf(false);
+      await leaf.openFile(app.vault.getAbstractFileByPath('Politics/Holds.md'), { state: { mode: 'source', source: false } });
+      const editor = leaf.view.editor;
+      editor.focus();
+      editor.setCursor({ line: editor.lastLine(), ch: 0 });
+    });
+    const drawn = await readUntil(blocks, (b) => b.inside && b.inside.length === 4);
+    expect(drawn).toEqual({ ours: 1, embeds: 1, inside: ['SUMMARY', 'P', 'UL', 'DIV'], open: false, source: false });
+    await $('.workspace-leaf.mod-active .dr-html-block summary').click();
+    const opened = await readUntil(blocks, (b) => b.open === true);
+    expect([opened.ours, opened.open, opened.source]).toEqual([1, true, false]);
+    await shot('note-html-holds-live');
+    await $('.workspace-leaf.mod-active .dr-html-block details > p').click();
+    expect((await readUntil(blocks, (b) => b.source === true)).ours).toBe(0);
+    // The cursor left in it, the editor out of focus: drawn again.
+    await browser.execute(() => document.activeElement && document.activeElement.blur());
+    expect((await readUntil(blocks, (b) => b.ours === 1)).source).toBe(false);
+  });
+
+  it('offers Add HTML… in the command palette and the text\'s menu: what HTML can add, named in plain words with the markup each writes; the one chosen written in, what to change left selected', async function () {
+    const offered = await browser.executeObsidian(async ({ app, obsidian }) => {
+      let file = app.vault.getAbstractFileByPath('Politics/Add html.md');
+      if (file) await app.vault.modify(file, 'Intro\n\nA line in columns\n');
+      else file = await app.vault.create('Politics/Add html.md', 'Intro\n\nA line in columns\n');
+      const leaf = app.workspace.getLeaf(false);
+      await leaf.openFile(file, { state: { mode: 'source', source: false } });
+      const editor = leaf.view.editor;
+      editor.focus();
+      editor.setCursor({ line: 2, ch: 4 });
+      const menu = new obsidian.Menu();
+      app.workspace.trigger('editor-menu', menu, editor, leaf.view);
+      const inMenu = (menu.items || []).some((i) => i.titleEl && i.titleEl.textContent === 'Add HTML…');
+      menu.hide && menu.hide();
+      app.commands.executeCommandById('design-redux:add-html');
+      await new Promise((r) => setTimeout(r, 300));
+      const first = document.querySelector('.prompt .suggestion-item');
+      const grey = first && getComputedStyle(first.querySelector('.suggestion-note')).color !== getComputedStyle(first.querySelector('.suggestion-title')).color;
+      return { inMenu, grey, first: first ? [first.querySelector('.suggestion-title').textContent, first.querySelector('.suggestion-note').textContent] : null };
+    });
+    expect(offered).toEqual({ inMenu: true, grey: true, first: ['Text that folds under a summary', '<details> <summary>Summary</summary> Text that folds </details>'] });
+    await shot('note-html-add');
+    await $('.prompt-input').setValue('columns');
+    await browser.keys(['Enter']);
+    const written = await readUntil(
+      () => browser.executeObsidian(({ app }) => ({ text: app.workspace.activeEditor.editor.getValue(), selected: app.workspace.activeEditor.editor.getSelection() })),
+      (w) => w.text.includes('columns: 2')
+    );
+    expect(written).toEqual({ text: 'Intro\n\n<div style="columns: 2">\n\nA line in columns\n\n</div>\n', selected: '2' });
+  });
+
   it('opens what a link in a property\'s value links to when it is pressed', async function () {
     await browser.executeObsidian(async ({ app }) => {
       const make = async (path, text) => app.vault.getAbstractFileByPath(path) || app.vault.create(path, text);

@@ -5,8 +5,8 @@
 import { AbstractInputSuggest, FuzzySuggestModal } from 'obsidian';
 
 /**
- * Offers `items` in Obsidian's suggester. { placeholder, name(item) }.
- * Resolves the item chosen, or null when it is closed without one.
+ * Offers `items` in Obsidian's suggester. { placeholder, name(item), note(item) (a line under the name, in
+ * Obsidian's own place for one) }. Resolves the item chosen, or null when it is closed without one.
  */
 export function choose(app, items, opts = {}) {
   return new Promise((resolve) => {
@@ -14,6 +14,20 @@ export function choose(app, items, opts = {}) {
     const modal = new (class extends FuzzySuggestModal {
       getItems() { return items; }
       getItemText(item) { return opts.name ? opts.name(item) : String(item); }
+      renderSuggestion(match, el) {
+        if (!opts.note) return void super.renderSuggestion(match, el);
+        // Obsidian's own shape for a suggestion with a line under it.
+        const doc = el.ownerDocument;
+        const content = el.appendChild(doc.createElement('div'));
+        const title = content.appendChild(doc.createElement('div'));
+        const note = content.appendChild(doc.createElement('div'));
+        el.classList.add('mod-complex');
+        content.className = 'suggestion-content';
+        title.className = 'suggestion-title';
+        note.className = 'suggestion-note';
+        super.renderSuggestion(match, title);
+        note.textContent = opts.note(match.item);
+      }
       onChooseItem(item) { chosen = item; resolve(item); }
       onClose() { setTimeout(() => { if (chosen === null) resolve(null); }, 0); }
     })(app);

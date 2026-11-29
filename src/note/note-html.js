@@ -5,6 +5,12 @@
 /* with the tags, and the commands write them, round the selection or  */
 /* at the cursor, and take them off again. Nothing is drawn but what   */
 /* the note says.                                                      */
+/*   Add HTML…: what HTML can add, named in plain words with the       */
+/*     markup it writes, written readably round the selection, the     */
+/*     words to type over or the value to change left selected.        */
+/*   An element holding Markdown, a blank line round it, as on GitHub: */
+/*     drawn whole in both views, the Markdown inside it               */
+/*     (html-blocks.js, html-draw.js).                                 */
 /*   Superscript and subscript: x^2^ and H~2~O (Pandoc's spelling) or  */
 /*     <sup> and <sub>; in reading view the short spelling is raised    */
 /*     and lowered.                                                    */
@@ -16,15 +22,64 @@
 /* ------------------------------------------------------------------ */
 
 import { Feature } from '../core/feature.js';
-import { SCRIPT_MARKS, clampProgress, findScripts, progressBars, progressStep, progressTag, setProgress, toggleDetails, toggleHeadingGroup, toggleScript } from './html-text.js';
+import { choose } from '../ui/choose.js';
+import { fileOfState, isLive } from './editor-state.js';
+import { htmlBlocksField, renderHtmlBlocks } from './html-draw.js';
+import { HTML_PARTS, SCRIPT_MARKS, clampProgress, findScripts, isBlockHtml, progressBars, progressStep, progressTag, setProgress, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
+import { redrawSoon } from './reading-runs.js';
 
 export class NoteHtml extends Feature {
   register() {
+    this.registerEditor();
     this.plugin.registerMarkdownPostProcessor((el, ctx) => {
       if (!this.on) return;
+      const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(el) : null;
+      if (info && renderHtmlBlocks(this.app, el, ctx, info, () => redrawSoon(this.app))) return;
       this.render(el);
       this.controlBars(el, ctx);
     });
+  }
+
+  enable() {
+    this.useEditor(htmlBlocksField(this.app, (state) => (fileOfState(state) || { path: '' }).path, isLive));
+    // In the note's text, its menu offers what Add HTML… offers.
+    this.listen(this.app.workspace, 'editor-menu', (menu, editor) => menu.addItem((i) => i.setTitle('Add HTML…').setSection('selection').onClick(() => this.addHtml(editor))));
+  }
+
+  /** The editor: one of the parts HTML can add, chosen, and written in. */
+  async addHtml(editor) {
+    const part = await choose(this.app, HTML_PARTS, { placeholder: 'Add HTML…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
+    if (!part) return;
+    // On a heading, a heading group is made of it and the line under it.
+    if (part.markup.startsWith('<hgroup>') && this.groupHeading(editor) !== false) return;
+    this.putHtml(editor, part.markup);
+  }
+
+  /**
+   * The editor: a part's markup written round the selection; a block round the whole lines selected or the
+   * cursor's line (none where it is empty), on lines of its own. What to type over, or the value to change, is
+   * left selected.
+   */
+  putHtml(editor, markup) {
+    const at = (base, i) => editor.offsetToPos(base + i);
+    let start = editor.getCursor('from');
+    let end = editor.getCursor('to');
+    let before = '';
+    let after = '';
+    if (isBlockHtml(markup)) {
+      const last = end.ch === 0 && end.line > start.line ? end.line - 1 : end.line;
+      start = { line: start.line, ch: 0 };
+      end = { line: last, ch: editor.getLine(last).length };
+      // A blank line from the lines round it: Markdown reads it as a block of its own.
+      before = start.line > 0 && editor.getLine(start.line - 1).trim() ? '\n' : '';
+      after = last < editor.lastLine() && editor.getLine(last + 1).trim() ? '\n' : '';
+    }
+    const base = editor.posToOffset(start) + before.length;
+    const selected = editor.getValue().slice(editor.posToOffset(start), editor.posToOffset(end));
+    const { text, select } = writeHtml(markup, selected.trim() ? selected : '');
+    editor.replaceRange(before + text + after, start, end);
+    if (select) editor.setSelection(at(base, select[0]), at(base, select[1]));
+    else editor.setCursor(at(base, text.length));
   }
 
   apply(editor, kind) {
@@ -182,6 +237,7 @@ export class NoteHtml extends Feature {
     const onHeading = (ctx) => /^#{1,6}\s+\S|<hgroup>|<\/h[1-6]>|<\/?p>/.test(lineAt(ctx));
     const onBar = (ctx) => /<progress\b/i.test(lineAt(ctx));
     return [
+      { id: 'add-html', name: 'Add HTML…', on: 'editor', menu: false, run: (ctx) => this.addHtml(ctx.editor) },
       { id: 'superscript', name: 'Superscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sup') },
       { id: 'subscript', name: 'Subscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sub') },
       { id: 'disclose-selection', name: 'Fold the selection under a summary, or open it again', on: 'editor', menu: false, run: (ctx) => this.disclose(ctx.editor) },
@@ -194,4 +250,4 @@ export class NoteHtml extends Feature {
 }
 NoteHtml.title = 'HTML in a note';
 NoteHtml.section = 'Notes';
-NoteHtml.about = 'Superscript and subscript, a disclosure, a heading group and a progress bar the person sets.';
+NoteHtml.about = 'HTML added in plain words, an element holding Markdown drawn whole, superscript and subscript, a disclosure, a heading group and a progress bar the person sets.';

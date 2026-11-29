@@ -1,6 +1,7 @@
 {
   "commands": [
     "add-footnote",
+    "add-html",
     "add-page",
     "add-properties-to-folders",
     "add-property",

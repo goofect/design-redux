@@ -15,8 +15,10 @@
 
 import { MarkdownRenderChild, MarkdownRenderer } from 'obsidian';
 import { clear } from '../core/dom.js';
+import { codeLines } from '../core/text.js';
 import { LIST_ITEM } from './list-markers.js';
 import { typedHead } from './outline-layout.js';
+import { drawsRun } from './reading-runs.js';
 
 // An item's label rides inside it between two of these, found and taken out once rendered.
 const LABEL = '⁣';
@@ -26,27 +28,6 @@ const LEAD = /^(?:#{1,6}[ \t]+|>[ \t]?)*/;
 const ITEM = /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ENDS = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|>)/;
-
-/** Which lines are code in fences or the note's properties, read as Markdown reads them: their items are text. */
-function codeLines(lines) {
-  const out = new Set();
-  let fence = null;
-  if (lines[0] === '---') {
-    const end = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l));
-    for (let i = 0; i <= end; i++) out.add(i);
-  }
-  lines.forEach((line, i) => {
-    const f = FENCE.exec(line.replace(/^[ \t]*/, ''));
-    if (fence) {
-      out.add(i);
-      if (f && f[1].startsWith(fence)) fence = null;
-    } else if (f) {
-      out.add(i);
-      fence = f[1].slice(0, 3);
-    }
-  });
-  return out;
-}
 
 /**
  * The note's lines with each item written as text made an item of Obsidian's own, "1." with its stop,
@@ -138,9 +119,6 @@ function labelItems(holder) {
   });
 }
 
-// What each list drawn whole was drawn from, by note and first line: a block further down knows from it whether that is current.
-const drawn = new Map();
-
 /**
  * Renders the block `root` (its place in the note `info`, from the post-processor's context) as the lists of
  * Obsidian's own its items written as text make, if it holds any: the block where such a list starts draws
@@ -156,14 +134,8 @@ export function renderOwnLists(app, root, ctx, info, stale) {
   const from = Math.min(info.lineStart, ...hits.map((e) => e.from));
   const to = Math.max(info.lineEnd, ...hits.map((e) => e.to));
   const text = lines.slice(from, to + 1).join('\n');
-  const key = `${ctx.sourcePath}\n${from}`;
   clear(root);
-  if (from < info.lineStart) {
-    // Drawn above from other text: the whole drawn again. Not drawn yet (above, out of view): it draws it when it is.
-    if (drawn.has(key) && drawn.get(key) !== text) stale();
-    return true;
-  }
-  drawn.set(key, text);
+  if (!drawsRun(ctx.sourcePath, from, text, info.lineStart, stale)) return true;
   const holder = root.ownerDocument.createElement('div');
   const child = new MarkdownRenderChild(holder);
   ctx.addChild(child);

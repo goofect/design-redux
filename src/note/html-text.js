@@ -85,3 +85,58 @@ export function setProgress(text, index, value) {
   const next = /\bvalue\s*=/.test(tag) ? tag.replace(/\bvalue\s*=\s*["']?[\d.]*["']?/i, `value="${v}"`) : tag.replace(/^<progress\b/i, `<progress value="${v}"`);
   return text.slice(0, bar.from) + next + text.slice(bar.to);
 }
+
+/*
+ * What HTML can add to a note, for "Add HTML…": each part's name, and its markup. In the markup, ⟦words⟧ is where
+ * the selection goes (the words where nothing is selected, left selected to type over), and ⟨value⟩ the value a
+ * person may change, left selected once the selection is put in. Markup on lines of its own is a block, written
+ * round whole lines; a blank line round the Markdown it holds keeps it Markdown (html-blocks.js).
+ */
+export const HTML_PARTS = [
+  { name: 'Text that folds under a summary', markup: '<details>\n<summary>⟨Summary⟩</summary>\n\n⟦Text that folds⟧\n\n</details>' },
+  { name: 'Text in columns', markup: '<div style="columns: ⟨2⟩">\n\n⟦Text⟧\n\n</div>' },
+  { name: 'Centred text', markup: '<div style="text-align: ⟨center⟩">\n\n⟦Text⟧\n\n</div>' },
+  { name: 'A figure with a caption', markup: '<figure>\n\n⟦![[Image]]⟧\n\n<figcaption>⟨Caption⟩</figcaption>\n\n</figure>' },
+  { name: 'A heading with a line under it', markup: '<hgroup>\n<h2>⟦Heading⟧</h2>\n<p>⟨A line under it⟩</p>\n</hgroup>' },
+  { name: 'Terms and what they mean', markup: '<dl>\n<dt>⟦Term⟧</dt>\n<dd>⟨What it means⟩</dd>\n</dl>' },
+  { name: 'Coloured text', markup: '<span style="color: ⟨red⟩">⟦Text⟧</span>' },
+  { name: 'Underlined text', markup: '<u>⟦Text⟧</u>' },
+  { name: 'Superscript', markup: '<sup>⟦2⟧</sup>' },
+  { name: 'Subscript', markup: '<sub>⟦2⟧</sub>' },
+  { name: 'A key on the keyboard', markup: '<kbd>⟦Ctrl⟧</kbd>' },
+  { name: 'An abbreviation and what it stands for', markup: '<abbr title="⟨What it stands for⟩">⟦Abbreviation⟧</abbr>' },
+  { name: 'Small print', markup: '<small>⟦Text⟧</small>' },
+  { name: 'A line break inside a line', markup: '<br>' },
+  { name: 'A progress bar', markup: '<progress value="⟨0⟩" max="10"></progress>' },
+];
+
+const SLOT = /⟦([^⟧]*)⟧|⟨([^⟩]*)⟩/g;
+
+/** Whether a part's markup is a block, written on lines of its own. */
+export const isBlockHtml = (markup) => markup.includes('\n');
+
+/** A part's markup as the person reads it in the chooser: on one line, its words in place. */
+export const shownHtml = (markup) => markup.replace(SLOT, (m, words, value) => (words !== undefined ? words : value)).replace(/\n+/g, ' ');
+
+/**
+ * A part's markup written round `selected` (or round its own words where it is ''): { text, select }, `select` the
+ * [from, to] in `text` to leave selected, or null for the cursor after it. Markup that holds no words is written
+ * after the selection.
+ */
+export function writeHtml(markup, selected = '') {
+  let text = '';
+  let words = null;
+  let value = null;
+  let at = 0;
+  if (selected && !markup.includes('⟦')) text = selected;
+  for (const m of markup.matchAll(SLOT)) {
+    text += markup.slice(at, m.index);
+    const put = m[1] !== undefined ? (selected || m[1]) : m[2];
+    if (m[1] !== undefined) words = [text.length, text.length + put.length];
+    else value = value || [text.length, text.length + put.length];
+    text += put;
+    at = m.index + m[0].length;
+  }
+  text += markup.slice(at);
+  return { text, select: selected ? value : words || value };
+}
