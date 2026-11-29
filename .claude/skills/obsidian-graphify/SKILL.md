@@ -124,7 +124,7 @@ The files are git's (tracked and untracked, not ignored), so copies in worktrees
 and build output stay out; any folder starting with a dot is left out too, and so are the
 plugin graph's nodes from such copies. Tests and tools join only with `--all`: a test's
 stand-in for Obsidian is not a use of it. Tests anywhere, and a top-level `tools/` or `scripts/`, count as tooling; `src/tools/` is code.
-On Design Redux: 227 uses from 56 of its 95 files.
+On Design Redux: 234 uses from 59 of its 99 files.
 
 ## Serve it while you work (MCP)
 
