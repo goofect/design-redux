@@ -359,6 +359,38 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     await shot('as-text-reading');
   });
 
+  it('keeps a line Markdown takes for code still as the cursor goes into it: drawn as text or as typed, an item stands in the same place and is as tall', async function () {
+    const text = '3. [[Responsible]]\n\ti. **Summary**\n\n\t3.1. [[Accountability]]\n\t\ti. **Summary**\n\n\t\tii. **Function**\n\t\tWords.\n\n\t\t3.1.1. [[Oversight]]\n';
+    await browser.executeObsidian(async ({ app }, text) => {
+      const file = await app.vault.create(`Politics/Still ${Date.now()}.md`, text);
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source', source: false } });
+      app.workspace.activeEditor.editor.setCursor({ line: 0, ch: 0 });
+    }, text);
+    const where = () => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .cm-content');
+      const at = (s) => {
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const i = n.data.indexOf(s);
+          if (i < 0) continue;
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 1);
+          const b = r.getBoundingClientRect();
+          return [Math.round(b.left), Math.round(b.top)];
+        }
+        return null;
+      };
+      return { item: at('ii.'), below: at('3.1.1') };
+    });
+    const away = await readUntil(where, (v) => v.item && v.below);
+    for (const line of [6, 7]) {
+      await browser.executeObsidian(({ app }, line) => app.workspace.activeEditor.editor.setCursor({ line, ch: 4 }), line);
+      await browser.pause(300);
+      expect([line, await where()]).toEqual([line, away]);
+    }
+  });
+
   it('leaves typing in a list written as text to Obsidian (Enter splits no item into a new one, nothing is counted on), and moves an item with what is under it from the palette', async function () {
     const value = () => browser.executeObsidian(({ app }) => app.workspace.activeEditor.editor.getValue());
     const at = (line, ch) => browser.executeObsidian(({ app }, line, ch) => { const e = app.workspace.activeEditor.editor; e.focus(); e.setCursor({ line, ch }); }, line, ch);

@@ -192,6 +192,11 @@
   text-indent: calc(-1 * var(--dr-words));
 }
 
+/* An item drawn as text is as tall as the list line it becomes under the cursor: Obsidian's list spacing above and below it. */
+.dr-as-text-item {
+  padding-block: var(--list-spacing);
+}
+
 .dr-as-text-words > p {
   display: inline;
   margin: 0;
@@ -203,8 +208,8 @@
   text-indent: 0;
 }
 
-/* In source mode Obsidian draws code's text in an inline-code span padded .3em at its start (a fixed padding, no variable
-   reaches it): the indent gives that back, so the line stands where a line of Obsidian's lists does. */
+/* Obsidian draws code's text in an inline-code span padded .3em at its start (a fixed padding, no variable reaches it), in
+   both modes: the indent gives that back, so the line stands where a line of Obsidian's lists does, and where it is drawn as text. */
 .dr-code-indent {
   margin-inline-end: -0.3em;
 }

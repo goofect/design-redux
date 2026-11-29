@@ -105,7 +105,7 @@ class AsText extends WidgetType {
     // Laid out as a line of Obsidian's lists is: its indent Obsidian's, a marker held as wide as measured, the words hung after it.
     const { parts, words, head, mark } = this.place;
     const part = root.appendChild(doc.createElement('div'));
-    part.className = 'dr-as-text dr-as-text-line';
+    part.className = head ? 'dr-as-text dr-as-text-line dr-as-text-item' : 'dr-as-text dr-as-text-line';
     part.style.setProperty('--dr-mark', `${mark}px`);
     part.style.setProperty('--dr-words', words);
     listIndent(part.appendChild(doc.createElement('span')), parts);
@@ -163,7 +163,7 @@ export function codeAsTextField(app, pathOf, live, widthOf) {
         const head = numberHead(lineOf, n - 1);
         if (!isLive || state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from)) {
           // As typed, laid out as every line of the list is (lists-editor.js).
-          layLine(out, line, head, width, tab, { code: true, source: !isLive, extra: 'dr-as-text-raw' });
+          layLine(out, line, head, width, tab, { code: true, extra: 'dr-as-text-raw' });
         } else {
           const parts = indentParts(line.text, tab);
           const mark = head ? width(head) : 0;

@@ -58,22 +58,21 @@ export function listIndent(span, { levels, rest }) {
 
 /**
  * An indent where Obsidian draws none, on a line it takes for code: Obsidian's own, as listIndent draws
- * it. In source mode (`source`) Obsidian pads code's text .3em at its start, which the indent gives back.
+ * it. Obsidian pads code's text .3em at its start, which the indent gives back (dr-code-indent).
  */
 class ListIndent extends WidgetType {
-  constructor(parts, source) {
+  constructor(parts) {
     super();
     this.parts = parts;
-    this.source = source;
   }
 
   eq(other) {
-    return other.parts.levels === this.parts.levels && other.parts.rest === this.parts.rest && other.source === this.source;
+    return other.parts.levels === this.parts.levels && other.parts.rest === this.parts.rest;
   }
 
   toDOM(view) {
     const span = listIndent(view.dom.ownerDocument.createElement('span'), this.parts);
-    if (this.source) span.classList.add('dr-code-indent');
+    span.classList.add('dr-code-indent');
     return span;
   }
 
@@ -86,17 +85,17 @@ class ListIndent extends WidgetType {
  * Draws one line of a list written as text as Obsidian draws its own (outline-layout.js): an item
  * (`head`, its marker as typed) with Obsidian's list-line classes for its level and its marker's
  * class, hung by its indent, the inset and the marker; a line of words hung by its indent. On a line
- * Obsidian takes for code (`code`), its indent drawn as Obsidian's (`source`: in source mode); on
- * any other, the indent is Obsidian's own. `extra`: a class more.
+ * Obsidian takes for code (`code`), its indent drawn as Obsidian's; on any other, the indent is
+ * Obsidian's own. `extra`: a class more.
  */
-export function layLine(out, line, head, width, tab, { code = false, source = false, extra = '' } = {}) {
+export function layLine(out, line, head, width, tab, { code = false, extra = '' } = {}) {
   const ws = indentOf(line.text);
   const parts = indentParts(line.text, tab);
   const mark = head ? width(head) : null;
   const hang = hangCss(parts, mark, width, tab);
   const cls = [head ? `dr-marked-item HyperMD-list-line HyperMD-list-line-${levelOf(parts)}` : '', extra].filter(Boolean).join(' ');
   out.add(line.from, line.from, Decoration.line({ class: cls, attributes: { style: `--dr-mark: ${mark || 0}px; padding-inline-start: ${hang}; text-indent: calc(-1 * ${hang})` } }));
-  if (code && ws.length) out.add(line.from, line.from + ws.length, Decoration.replace({ widget: new ListIndent(parts, source) }));
+  if (code && ws.length) out.add(line.from, line.from + ws.length, Decoration.replace({ widget: new ListIndent(parts) }));
   if (head) out.add(line.from + ws.length, line.from + ws.length + head.length, PREFIX);
 }
 
