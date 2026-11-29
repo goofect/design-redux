@@ -123,10 +123,6 @@ export function fitView(pos, w, h, look = { yaw: 0.6, pitch: 0.35 }) {
   return { zoom, panX: -((x0 + x1) / 2) * zoom, panY: -((y0 + y1) / 2) * zoom };
 }
 
-/** The zoom alone at which the cloud fits (see fitView). */
-export function fitZoom(pos, w, h, look) {
-  return fitView(pos, w, h, look).zoom;
-}
 
 /**
  * Where each note lands on the screen, seen in perspective from a camera turned by `yaw` and

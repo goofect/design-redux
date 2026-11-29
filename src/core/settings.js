@@ -73,65 +73,56 @@ export function movedPath(path, from, to) {
   return String(path).startsWith(`${from}/`) ? to + String(path).slice(from.length) : path;
 }
 
+/** The folder a path is in, '/' at the vault's root (the key of `albumOrders`). */
+const folderOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '/');
+
 /**
- * The settings after a file or folder moved from `from` to `to`. Changes
- * `settings` in place; returns whether anything changed.
+ * Every path the settings hold, put through `to`: a path it returns is kept there, null drops it.
+ * Changes `settings` in place; returns whether anything changed.
  */
-export function followRename(settings, from, to, isFolder) {
+function remapPaths(settings, to) {
   let changed = false;
   PATH_KEYED.forEach((key) => {
     const kept = settings[key] || {};
-    if (!Object.keys(kept).some((p) => movedPath(p, from, to) !== p)) return;
-    settings[key] = Object.fromEntries(Object.keys(kept).map((p) => [movedPath(p, from, to), kept[p]]));
+    const entries = Object.keys(kept).map((p) => [p, to(p)]);
+    if (entries.every(([p, q]) => p === q)) return;
+    settings[key] = Object.fromEntries(entries.filter(([, q]) => q !== null).map(([p, q]) => [q, kept[p]]));
     changed = true;
   });
   const lists = [[settings, 'pinOrder']].concat(Object.values(settings.albums || {}).flatMap((a) => ['includes', 'related', 'featured'].map((f) => [a, f])));
   lists.forEach(([holder, field]) => {
     const list = holder && holder[field];
     if (!Array.isArray(list)) return;
-    const moved = list.map((p) => movedPath(p, from, to));
-    if (moved.some((p, i) => p !== list[i])) {
-      holder[field] = moved;
-      changed = true;
-    }
+    const moved = list.map(to);
+    if (moved.every((p, i) => p === list[i])) return;
+    holder[field] = moved.filter((p) => p !== null);
+    changed = true;
   });
-  if (!isFolder) {
-    // A note keeps its place in its folder's own order when renamed there, and leaves it when moved away.
-    const parent = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '/');
-    const [oldName, newName] = [from.split('/').pop(), to.split('/').pop()];
-    const order = (settings.albumOrders || {})[parent(from)];
-    if (order && Array.isArray(order.names) && order.names.includes(oldName)) {
-      order.names = parent(from) === parent(to) ? order.names.map((n) => (n === oldName ? newName : n)) : order.names.filter((n) => n !== oldName);
-      changed = true;
-    }
-  }
+  return changed;
+}
+
+/** A note's name in its folder's own order, renamed (`newName`) or taken out (none). Returns whether it was there. */
+function reorderName(settings, path, newName) {
+  const order = (settings.albumOrders || {})[folderOf(path)];
+  const name = path.split('/').pop();
+  if (!order || !Array.isArray(order.names) || !order.names.includes(name)) return false;
+  order.names = newName ? order.names.map((n) => (n === name ? newName : n)) : order.names.filter((n) => n !== name);
+  return true;
+}
+
+/**
+ * The settings after a file or folder moved from `from` to `to`. Changes
+ * `settings` in place; returns whether anything changed.
+ */
+export function followRename(settings, from, to, isFolder) {
+  let changed = remapPaths(settings, (p) => movedPath(p, from, to));
+  // A note keeps its place in its folder's own order when renamed there, and leaves it when moved away.
+  if (!isFolder) changed = reorderName(settings, from, folderOf(from) === folderOf(to) && to.split('/').pop()) || changed;
   return changed;
 }
 
 /** The settings after a file or folder at `gone` was deleted. Changes `settings` in place; returns whether anything changed. */
 export function followDelete(settings, gone) {
-  let changed = false;
-  const under = (p) => p === gone || String(p).startsWith(`${gone}/`);
-  PATH_KEYED.forEach((key) => {
-    const kept = settings[key] || {};
-    Object.keys(kept).filter(under).forEach((p) => {
-      delete kept[p];
-      changed = true;
-    });
-  });
-  const lists = [[settings, 'pinOrder']].concat(Object.values(settings.albums || {}).flatMap((a) => ['includes', 'related', 'featured'].map((f) => [a, f])));
-  lists.forEach(([holder, field]) => {
-    const list = holder && holder[field];
-    if (!Array.isArray(list) || !list.some(under)) return;
-    holder[field] = list.filter((p) => !under(p));
-    changed = true;
-  });
-  const parent = gone.includes('/') ? gone.slice(0, gone.lastIndexOf('/')) : '/';
-  const order = (settings.albumOrders || {})[parent];
-  const name = gone.split('/').pop();
-  if (order && Array.isArray(order.names) && order.names.includes(name)) {
-    order.names = order.names.filter((n) => n !== name);
-    changed = true;
-  }
-  return changed;
+  const changed = remapPaths(settings, (p) => (p === gone || String(p).startsWith(`${gone}/`) ? null : p));
+  return reorderName(settings, gone) || changed;
 }

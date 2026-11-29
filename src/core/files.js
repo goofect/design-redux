@@ -15,6 +15,20 @@ export function cleanName(name) {
   return /^\.*$/.test(clean) ? '' : clean;
 }
 
+/**
+ * Runs a change to the vault. When it fails: the console says what could not be done, the
+ * person is told `notice` (when there is one), and `failed` comes back in place of the result.
+ */
+async function attempt(what, notice, failed, change) {
+  try {
+    return await change();
+  } catch (err) {
+    console.error(`Design Redux: could not ${what}`, err);
+    if (notice) new Notice(notice);
+    return failed;
+  }
+}
+
 export class Files {
   constructor(plugin) {
     this.plugin = plugin;
@@ -36,26 +50,16 @@ export class Files {
   }
 
   /** A new, empty note in a folder, opened to be named. */
-  async newNote(folder, name) {
-    try {
+  newNote(folder, name) {
+    return attempt('create the note', 'Could not create the note.', null, async () => {
       const file = await this.app.vault.create(this.freePath(folder, name || 'Untitled', 'md'), '');
       await this.app.workspace.getLeaf(false).openFile(file, name ? { active: true } : { active: true, eState: { rename: 'all' } });
       return file;
-    } catch (err) {
-      console.error('Design Redux: could not create the note', err);
-      new Notice('Could not create the note.');
-      return null;
-    }
+    });
   }
 
-  async newFolder(folder, name) {
-    try {
-      return await this.app.vault.createFolder(this.freePath(folder, name || 'Untitled', ''));
-    } catch (err) {
-      console.error('Design Redux: could not create the folder', err);
-      new Notice('Could not create the folder.');
-      return null;
-    }
+  newFolder(folder, name) {
+    return attempt('create the folder', 'Could not create the folder.', null, () => this.app.vault.createFolder(this.freePath(folder, name || 'Untitled', '')));
   }
 
   /** A folder's own note, or null. */
@@ -76,11 +80,7 @@ export class Files {
     const note = this.app.vault.getFileByPath(`${folder.path}/${oldName}.md`);
     const target = normalizePath(`${folder.path}/${folder.name}.md`);
     if (!note || this.app.vault.getAbstractFileByPath(target)) return;
-    try {
-      await this.app.fileManager.renameFile(note, target);
-    } catch (err) {
-      console.error('Design Redux: could not rename the folder note', err);
-    }
+    await attempt('rename the folder note', null, undefined, () => this.app.fileManager.renameFile(note, target));
   }
 
   /**
@@ -95,13 +95,12 @@ export class Files {
     const isFolder = file instanceof TFolder;
     if (isFolder && (dir === file.path || dir.startsWith(`${file.path}/`))) return false;
     const from = file.path;
-    try {
-      await this.app.fileManager.renameFile(file, this.freePath(dir, isFolder ? file.name : file.basename, isFolder ? '' : file.extension));
-    } catch (err) {
-      console.error('Design Redux: could not move the file', err);
-      new Notice(`Could not move “${file.name}”.`);
-      return false;
-    }
+    const target = this.freePath(dir, isFolder ? file.name : file.basename, isFolder ? '' : file.extension);
+    const moved = await attempt('move the file', `Could not move “${file.name}”.`, false, async () => {
+      await this.app.fileManager.renameFile(file, target);
+      return true;
+    });
+    if (!moved) return false;
     if (opts.announce) {
       const name = file instanceof TFile ? file.basename : file.name;
       offerUndo(this.plugin, `Moved “${name}” to ${dir ? dir.split('/').pop() : 'the vault'}.`, () => this.putBack(file, from));
@@ -119,13 +118,10 @@ export class Files {
       new Notice(`Something else is at ${oldPath} now.`);
       return false;
     }
-    try {
+    return attempt('put the file back', null, false, async () => {
       await this.app.fileManager.renameFile(entry, oldPath);
       return true;
-    } catch (err) {
-      console.error('Design Redux: could not put the file back', err);
-      return false;
-    }
+    });
   }
 
   /** Renames a file or folder in place. Returns whether it did. */
@@ -139,26 +135,18 @@ export class Files {
       new Notice(`There is already a “${clean}” here.`);
       return false;
     }
-    try {
+    return attempt('rename', `Could not rename “${entry.name}”.`, false, async () => {
       await this.app.fileManager.renameFile(entry, target);
       return true;
-    } catch (err) {
-      console.error('Design Redux: could not rename', err);
-      new Notice(`Could not rename “${entry.name}”.`);
-      return false;
-    }
+    });
   }
 
   /** Sends a file or folder to the bin the person chose in Obsidian's settings. */
-  async trash(entry) {
-    try {
+  trash(entry) {
+    return attempt('delete', `Could not delete “${entry.name}”.`, false, async () => {
       if (typeof this.app.fileManager.trashFile === 'function') await this.app.fileManager.trashFile(entry);
       else await this.app.vault.trash(entry, true);
       return true;
-    } catch (err) {
-      console.error('Design Redux: could not delete', err);
-      new Notice(`Could not delete “${entry.name}”.`);
-      return false;
-    }
+    });
   }
 }

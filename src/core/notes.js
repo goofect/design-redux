@@ -192,9 +192,7 @@ export class Notes {
             // A property that comes back goes where it was, not to the end.
             const keys = Object.keys(fm).filter((k) => k !== 'position');
             const sorted = r.order.filter((k) => keys.includes(k)).concat(keys.filter((k) => !r.order.includes(k)));
-            const entries = sorted.map((k) => [k, fm[k]]);
-            keys.forEach((k) => delete fm[k]);
-            entries.forEach(([k, v]) => (fm[k] = v));
+            setInOrder(fm, sorted.map((k) => [k, fm[k]]));
           }
         });
       } catch (err) {

@@ -7,6 +7,8 @@
 /* the library's page.                                                 */
 /* ------------------------------------------------------------------ */
 
+import { movedPath } from './settings.js';
+
 export class Selection {
   constructor(plugin) {
     this.plugin = plugin;
@@ -45,8 +47,7 @@ export class Selection {
 
   /** The pick follows a rename and is dropped by a delete. */
   followRename(oldPath, newPath) {
-    if (this.path === oldPath) this.path = newPath;
-    else if (this.path && this.path.startsWith(`${oldPath}/`)) this.path = newPath + this.path.slice(oldPath.length);
+    if (this.path) this.path = movedPath(this.path, oldPath, newPath);
   }
 
   followDelete(path) {

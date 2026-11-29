@@ -9,6 +9,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Notice, setIcon } from 'obsidian';
+import { iconId } from './icons.js';
 
 /** A new element, appended to `parent` (or made in a document, when one is given). */
 export function el(parent, tag, cls, text) {
@@ -59,7 +60,7 @@ export function asButton(node, label, run) {
 /** One of the plugin's glyphs, appended to `parent`. */
 export function glyph(parent, name) {
   const holder = parent.ownerDocument.createElement('span');
-  setIcon(holder, `dr-${name}`);
+  setIcon(holder, iconId(name));
   const svg = holder.firstElementChild;
   if (!svg) return null;
   svg.classList.add('dr-glyph');

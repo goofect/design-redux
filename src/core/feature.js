@@ -113,9 +113,9 @@ export class Feature {
 
   /**
    * Runs `fn` on every window's document while the feature is on: the main
-   * one, the popouts already open, and each one opened after.
+   * one, the popouts already open, and each one opened after; `gone` on each one that closes.
    */
-  eachWindow(fn) {
+  eachWindow(fn, gone) {
     const seen = new Set();
     const visit = (doc) => {
       if (!doc || seen.has(doc)) return;
@@ -126,8 +126,13 @@ export class Feature {
     visit(activeDocument);
     if (typeof document !== 'undefined') visit(document);
     if (typeof ws.iterateAllLeaves === 'function') ws.iterateAllLeaves((leaf) => visit(leaf.view && leaf.view.containerEl && leaf.view.containerEl.ownerDocument));
-    this.listen(ws, 'window-open', (win) => visit(win && (win.doc || (win.win && win.win.document))));
-    this.listen(ws, 'window-close', (win) => seen.delete(win && (win.doc || (win.win && win.win.document))));
+    const docOf = (win) => win && (win.doc || (win.win && win.win.document));
+    this.listen(ws, 'window-open', (win) => visit(docOf(win)));
+    this.listen(ws, 'window-close', (win) => {
+      const doc = docOf(win);
+      if (!seen.delete(doc)) return;
+      if (gone) gone(doc);
+    });
   }
 
   /** Brings the feature to what its setting says. Safe to call on every save. */

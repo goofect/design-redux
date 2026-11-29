@@ -78,10 +78,14 @@ const lifecycle = JSON.parse(fs.readFileSync(path.join(__dirname, 'snapshots', '
     assert.deepStrictEqual(s.pagesOpen, { 'University/Logic/A.md': 'Two' });
     await w.app.vault.rename(w.file('University/Logic/A.md'), 'University/Logic/Alpha.md');
     assert.deepStrictEqual(s.albumOrders['University/Logic'].names, ['B.md', 'Alpha.md']);
+    await w.app.vault.rename(w.file('University/Logic/B.md'), 'Other/B.md');
+    assert.deepStrictEqual([s.albumOrders['University/Logic'].names, s.albums.Other.includes], [['Alpha.md'], ['Other/B.md']], 'a note moved away leaves its old folder\'s order');
+    s.pinOrder.push('Other/B.md');
+    await w.app.vault.delete(w.file('Other/B.md'));
+    assert.deepStrictEqual([s.pinOrder, s.albums.Other.includes], [['University/Logic/Alpha.md'], []]);
     await w.app.vault.delete(w.file('University/Logic'));
     assert.deepStrictEqual([s.folderDefaults.University, 'University/Logic' in s.folderDefaults], ['moss', false]);
     assert.deepStrictEqual(s.pinOrder, []);
-    assert.deepStrictEqual(s.albums.Other.includes, []);
   });
 
   await check('a write is recorded, and undoing it keeps what was edited since', async () => {

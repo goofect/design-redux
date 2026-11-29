@@ -30,8 +30,7 @@ export class Appearance extends Feature {
   }
 
   enable() {
-    this.eachWindow((doc) => this.dress(doc));
-    this.listen(this.app.workspace, 'window-close', (win) => this.undress(win && (win.doc || (win.win && win.win.document))));
+    this.eachWindow((doc) => this.dress(doc), (doc) => this.undress(doc));
   }
 
   disable() {
