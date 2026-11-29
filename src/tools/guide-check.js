@@ -28,11 +28,11 @@ export function auditGuides(view) {
   const doc = view.state.doc;
   const tab = view.state.tabSize || 4;
   const text = (i) => doc.line(i + 1).text;
-  // The element a line is drawn in: its .cm-line, or the block the plugin draws it as.
+  // The element a line is drawn in: its .cm-line (the plugin draws every line of a list in its own).
   const lineEl = (i) => {
     const { node, offset } = view.domAtPos(doc.line(i + 1).from);
     if (node === view.contentDOM) return node.childNodes[offset] || null;
-    return (node.nodeType === 1 ? node : node.parentElement).closest('.cm-line, .dr-as-text-line, .dr-as-text-block') || null;
+    return (node.nodeType === 1 ? node : node.parentElement).closest('.cm-line') || null;
   };
   const win = view.dom.ownerDocument.defaultView;
   // Every guide drawn on a line: Obsidian's, on each level of its indent. Only what can be seen: a guide hidden (by a theme,

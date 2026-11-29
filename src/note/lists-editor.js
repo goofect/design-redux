@@ -48,7 +48,7 @@ function ignored(state, line, indent) {
  * Makes `span` an indent (indentParts) as Obsidian draws a line of its lists: a cm-indent a level, so
  * Obsidian's own styles give it its width and its guides (as its setting has them), then the spaces left over.
  */
-export function listIndent(span, { levels, rest }) {
+function listIndent(span, { levels, rest }) {
   const doc = span.ownerDocument;
   span.className = `dr-list-indent cm-hmd-list-indent cm-hmd-list-indent-${levels}`;
   for (let i = 0; i < levels; i++) span.appendChild(doc.createElement('span')).className = 'cm-indent';
@@ -58,21 +58,23 @@ export function listIndent(span, { levels, rest }) {
 
 /**
  * An indent where Obsidian draws none, on a line it takes for code: Obsidian's own, as listIndent draws
- * it. Obsidian pads code's text .3em at its start, which the indent gives back (dr-code-indent).
+ * it. Where the code's text follows (`back`), Obsidian pads it .3em at its start, which the indent gives
+ * back (dr-code-indent).
  */
 class ListIndent extends WidgetType {
-  constructor(parts) {
+  constructor(parts, back) {
     super();
     this.parts = parts;
+    this.back = back;
   }
 
   eq(other) {
-    return other.parts.levels === this.parts.levels && other.parts.rest === this.parts.rest;
+    return other.parts.levels === this.parts.levels && other.parts.rest === this.parts.rest && other.back === this.back;
   }
 
   toDOM(view) {
     const span = listIndent(view.dom.ownerDocument.createElement('span'), this.parts);
-    span.classList.add('dr-code-indent');
+    if (this.back) span.classList.add('dr-code-indent');
     return span;
   }
 
@@ -143,17 +145,21 @@ function matchActive(dom) {
  * (`head`, its marker as typed) with Obsidian's list-line classes for its level and its marker's
  * class, hung by its indent, the inset and the marker; a line of words hung by its indent. On a line
  * Obsidian takes for code (`code`), its indent drawn as Obsidian's; on any other, the indent is
- * Obsidian's own. `extra`: a class more.
+ * Obsidian's own. `drawn`: what follows the indent is drawn by the caller (its marker too), so no code
+ * follows it. `extra`: a class more.
  */
-export function layLine(out, line, head, width, tab, { code = false, extra = '' } = {}) {
+export function layLine(out, line, head, width, tab, { code = false, drawn = false, extra = '' } = {}) {
   const ws = indentOf(line.text);
   const parts = indentParts(line.text, tab);
   const mark = head ? width(head) : null;
   const hang = hangCss(parts, mark, width, tab);
   const cls = [head ? `dr-marked-item HyperMD-list-line HyperMD-list-line-${levelOf(parts)}` : '', extra].filter(Boolean).join(' ');
-  out.add(line.from, line.from, Decoration.line({ class: cls, attributes: { style: `--dr-mark: ${mark || 0}px; padding-inline-start: ${hang}; text-indent: calc(-1 * ${hang})` } }));
-  if (code && ws.length) out.add(line.from, line.from + ws.length, Decoration.replace({ widget: new ListIndent(parts) }));
-  if (head) out.add(line.from + ws.length, line.from + ws.length + head.length, PREFIX);
+  // An item has a list line's spacing above and below, as each of Obsidian's does, though Obsidian takes a line of code for
+  // a list's bulletless continuation and leaves it none above.
+  const spacing = head ? '; padding-block: var(--list-spacing)' : '';
+  out.add(line.from, line.from, Decoration.line({ class: cls, attributes: { style: `--dr-mark: ${mark || 0}px; padding-inline-start: ${hang}; text-indent: calc(-1 * ${hang})${spacing}` } }));
+  if (code && ws.length) out.add(line.from, line.from + ws.length, Decoration.replace({ widget: new ListIndent(parts, !drawn) }));
+  if (head && !drawn) out.add(line.from + ws.length, line.from + ws.length + head.length, PREFIX);
 }
 
 /**

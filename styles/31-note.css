@@ -185,19 +185,8 @@
   margin-block: 0;
 }
 
-/* In the editor, a line drawn as text: hung where its words start, which run on after its marker, as on a line Obsidian draws. */
-.dr-as-text-line {
-  --dr-words: 0px; /* where its words start, set by the script */
-  padding-inline-start: var(--dr-words);
-  text-indent: calc(-1 * var(--dr-words));
-}
-
-/* An item drawn as text is as tall as the list line it becomes under the cursor: Obsidian's list spacing above and below it. */
-.dr-as-text-item {
-  padding-block: var(--list-spacing);
-}
-
-.dr-as-text-words > p {
+/* In the editor, the words of a line Markdown takes for code, drawn as text in their place in the line (outline-text.js). */
+.dr-as-text-words p {
   display: inline;
   margin: 0;
 }

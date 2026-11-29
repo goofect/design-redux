@@ -5,9 +5,10 @@
 /* Markdown. Under a list, and above all under an outline written as   */
 /* text (2.1., i.), that is the note's own words and items, indented   */
 /* to sit under them: they are drawn as the text they are, each run of */
-/* lines rendered as Markdown at its indent. In live preview a line at */
-/* a time, the one the cursor is on as typed, without the code's look, */
-/* hung by its indent, as live preview shows the rest of a note.       */
+/* lines rendered as Markdown at its indent. In the editor each stays  */
+/* a line of its own, laid out as a line of Obsidian's lists, its      */
+/* words drawn as text but where the cursor is, as live preview shows  */
+/* the rest of a note.                                                 */
 /* The note's text is left as written. Fenced code, and indented code  */
 /* after words at the margin, stay code.                               */
 /* ------------------------------------------------------------------ */
@@ -16,9 +17,9 @@ import { Component, Keymap, MarkdownRenderChild, MarkdownRenderer } from 'obsidi
 import { syntaxTree } from '@codemirror/language';
 import { RangeSetBuilder, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { indentDepth, indentParts } from '../core/text.js';
-import { layLine, listIndent } from './lists-editor.js';
-import { hangCss, numberHead } from './outline-layout.js';
+import { indentDepth, indentOf } from '../core/text.js';
+import { layLine } from './lists-editor.js';
+import { numberHead } from './outline-layout.js';
 
 // A list item of any kind: a dash, a number, an outline number, a letter or numeral.
 const LISTISH = /^[ \t\u00a0]*(?:[-*+]|\d+(?:\.\d+)*[.)]?|[a-z]+[.)])[ \t]/i;
@@ -79,72 +80,67 @@ export function codeRuns(state) {
   return runs.filter((r) => underList((i) => doc.line(i + 1).text, r.from - 1));
 }
 
-/** A run drawn as the note's text: clicking its words puts the cursor in it; a link opens. */
-class AsText extends WidgetType {
-  /** `place`: { parts (its indent, indentParts), words (CSS), head (an item's marker as typed, or ''), mark (its width, px) }. */
-  constructor(app, text, path, place) {
+// Words that open a block of their own (a list, a quote, a heading, a table, a fence) stay as typed: drawn in the line, they would not be a line.
+const BLOCKISH = /^(?:[-*+](?:[ \t]|$)|>|#{1,6}(?:[ \t]|$)|\||`{3}|~{3})/;
+
+/**
+ * What follows the indent of a line Markdown takes for code, drawn as the note's text in its place in the line: an
+ * item's marker (`head`) as the marker of a line of Obsidian's lists, and the words rendered as Markdown (Obsidian's
+ * own renderer), a link opening what it links to. The line itself stays the editor's, as every line of Obsidian's own
+ * lists is: a block in its place would be painted on a pixel grid of its own (Obsidian contains the paint of every
+ * block in the editor), and its guides would stand a pixel off the lines' at a fractional size.
+ */
+class Words extends WidgetType {
+  constructor(app, head, text, path) {
     super();
     this.app = app;
+    this.head = head;
     this.text = text;
     this.path = path;
-    this.place = place;
-    this.key = JSON.stringify([text, path, place]);
   }
 
   eq(other) {
-    return other.key === this.key;
+    return other.head === this.head && other.text === this.text && other.path === this.path;
   }
 
   toDOM(view) {
     const doc = view.dom.ownerDocument;
-    const root = doc.createElement('div');
-    // Obsidian's class for rendered Markdown, so the words are drawn as its own are.
-    root.className = 'dr-as-text-block markdown-rendered';
-    root.drComponent = new Component();
-    root.drComponent.load();
-    // Laid out as a line of Obsidian's lists is: its indent Obsidian's, a marker held as wide as measured, the words hung after it.
-    const { parts, words, head, mark } = this.place;
-    const part = root.appendChild(doc.createElement('div'));
-    part.className = head ? 'dr-as-text dr-as-text-line dr-as-text-item' : 'dr-as-text dr-as-text-line';
-    part.style.setProperty('--dr-mark', `${mark}px`);
-    part.style.setProperty('--dr-words', words);
-    listIndent(part.appendChild(doc.createElement('span')), parts);
-    if (head) {
-      const marker = part.appendChild(doc.createElement('span'));
+    const span = doc.createElement('span');
+    span.className = 'dr-as-text-words';
+    if (this.head) {
+      const marker = span.appendChild(doc.createElement('span'));
       marker.className = 'dr-list-prefix cm-formatting-list cm-formatting-list-ol';
-      marker.textContent = head;
+      marker.textContent = this.head;
     }
-    const said = part.appendChild(doc.createElement('span'));
-    said.className = 'dr-as-text-words';
-    MarkdownRenderer.render(this.app, this.text.replace(/^[ \t\u00a0]+/, '').slice(head.length), said, this.path, root.drComponent);
-    root.addEventListener('mousedown', (e) => {
+    // Obsidian's class for rendered Markdown, so the words are drawn as its own are.
+    const words = span.appendChild(doc.createElement('span'));
+    words.className = 'markdown-rendered';
+    span.drComponent = new Component();
+    span.drComponent.load();
+    if (this.text.trim()) MarkdownRenderer.render(this.app, this.text, words, this.path, span.drComponent).then(() => view.requestMeasure());
+    span.addEventListener('mousedown', (e) => {
       const link = e.target.closest && e.target.closest('a.internal-link');
-      if (link) {
-        e.preventDefault();
-        this.app.workspace.openLinkText(link.getAttribute('data-href') || link.textContent, this.path, Keymap.isModEvent(e));
-        return;
-      }
-      if (e.target.closest && e.target.closest('a')) return;
+      if (!link) return;
       e.preventDefault();
-      view.dispatch({ selection: { anchor: view.posAtDOM(root) } });
-      view.focus();
+      this.app.workspace.openLinkText(link.getAttribute('data-href') || link.textContent, this.path, Keymap.isModEvent(e));
     });
-    return root;
+    return span;
   }
 
   destroy(dom) {
     if (dom.drComponent) dom.drComponent.unload();
   }
 
-  ignoreEvent() {
-    return true;
+  // A press on a link is the link's; anywhere else the editor puts the cursor there, and the line shows as typed.
+  ignoreEvent(event) {
+    return !!(event.target && event.target.closest && event.target.closest('a'));
   }
 }
 
 /**
- * The editor's part, a state field (a run is a block): `pathOf(state)`
- * the note's path, `live(state)` whether live preview is on (source mode
- * shows the text as it is).
+ * The editor's part, a state field: `pathOf(state)` the note's path,
+ * `live(state)` whether live preview is on (source mode shows the text as
+ * it is).
  */
 export function codeAsTextField(app, pathOf, live, widthOf) {
   const build = (state, runs) => {
@@ -155,21 +151,19 @@ export function codeAsTextField(app, pathOf, live, widthOf) {
     const tab = state.tabSize || 4;
     const lineOf = (i) => (i >= 0 && i < doc.lines ? doc.line(i + 1).text : '');
     runs.forEach(({ from, to }) => {
-      // A line at a time, as live preview shows the rest of a note: the line the cursor is on as typed, the others as
-      // text. In source mode every line as typed, but where a line of Obsidian's lists stands, not at its tab stops as code.
+      // Every line a line of the editor's, laid out as every line of the list is (lists-editor.js), not at its tab stops
+      // as code. In live preview its words are drawn as the note's text but on the line the cursor is on, as live preview
+      // shows the rest of a note; in source mode every line as typed.
       for (let n = from; n <= to; n++) {
         const line = doc.line(n);
         if (!line.text.trim()) continue;
         const head = numberHead(lineOf, n - 1);
-        if (!isLive || state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from)) {
-          // As typed, laid out as every line of the list is (lists-editor.js).
-          layLine(out, line, head, width, tab, { code: true, extra: 'dr-as-text-raw' });
-        } else {
-          const parts = indentParts(line.text, tab);
-          const mark = head ? width(head) : 0;
-          const place = { parts, words: hangCss(parts, head ? mark : null, width, tab), head, mark };
-          out.add(line.from, line.to, Decoration.replace({ widget: new AsText(app, line.text, pathOf(state), place), block: true }));
-        }
+        const after = line.from + indentOf(line.text).length;
+        const words = doc.sliceString(after + head.length, line.to);
+        const typing = state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from);
+        const drawn = isLive && !typing && !BLOCKISH.test(words);
+        layLine(out, line, head, width, tab, { code: true, drawn, extra: 'dr-as-text-raw' });
+        if (drawn) out.add(after, line.to, Decoration.replace({ widget: new Words(app, head, words, pathOf(state)) }));
       }
     });
     return { runs, live: isLive, deco: out.finish() };

@@ -451,7 +451,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
 
   await check('lists in the editor: an item line is drawn as a line of Obsidian\'s numbered lists at its level, hung by its indent, the inset and its marker, held in a span as wide; its indent, the lines under it, prose and Obsidian\'s own lists are left to Obsidian', () => {
     const hang = (levels, mark) => `calc(${levels} * var(--list-indent, 40px) + 0px + var(--dr-inset) + ${mark}px)`;
-    const style = (levels, mark) => `--dr-mark: ${mark}px; padding-inline-start: ${hang(levels, mark)}; text-indent: calc(-1 * ${hang(levels, mark)})`;
+    const style = (levels, mark) => `--dr-mark: ${mark}px; padding-inline-start: ${hang(levels, mark)}; text-indent: calc(-1 * ${hang(levels, mark)}); padding-block: var(--list-spacing)`;
     const draw = (doc) => {
       const set = dr.itemLines(EditorState.create({ doc }), 0, doc.length, (t) => t.length * 10, 4);
       const got = [];
