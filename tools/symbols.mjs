@@ -4,6 +4,7 @@
 //
 //   outline      { file }        each top-level symbol and class member, with its lines
 //   read_symbol  { file, name }  one symbol's text with line numbers; a member as Class.name
+//   modules      { dir }         each module under dir (default src) with its header's title line
 //
 // Files are the repository's .js and .mjs, parsed with acorn.
 import fs from 'node:fs';
@@ -103,7 +104,36 @@ function readSymbol({ file, name }) {
   return parsed.lines.slice(from - 1, to).map((l, i) => `${String(from + i).padStart(5)}\t${l}`).join('\n');
 }
 
+/** A module's title: the first words of its opening comment, its rules and frames taken off. */
+function title(text) {
+  for (const line of text.split('\n')) {
+    if (!/^\s*(\/\*|\*|\/\/|#!)/.test(line)) return '';
+    const words = line.replace(/^\s*(#!.*|\/\*+|\*+\/?|\/\/+)/, '').replace(/\*+\/\s*$/, '').trim();
+    if (words && !/^[-=*\s]+$/.test(words)) return words;
+  }
+  return '';
+}
+
+function modules({ dir = 'src' } = {}) {
+  const base = path.resolve(root, dir);
+  if (path.relative(root, base).startsWith('..')) throw new Error(`${dir} is outside the repository`);
+  const files = [];
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).forEach((e) => {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (/\.m?js$/.test(e.name)) files.push(p);
+  });
+  walk(base);
+  return files.map((f) => `${path.relative(root, f)}: ${title(fs.readFileSync(f, 'utf8')) || '(no header)'}`).join('\n');
+}
+
 const TOOLS = [
+  {
+    name: 'modules',
+    description: 'Each JS module under a folder (default src) with its one-line title, to find a file by what it does before reading any.',
+    inputSchema: { type: 'object', properties: { dir: { type: 'string', description: 'Folder from the repository root, e.g. src/note' } } },
+    run: modules,
+  },
   {
     name: 'outline',
     description: "A JS module's top-level functions, classes (with their members) and constants, each with its line range. Read this before reading a file to find something in it.",
@@ -131,7 +161,7 @@ function symbolsIn(text) {
   }
 }
 
-export { outline, readSymbol, symbolsIn };
+export { outline, readSymbol, symbolsIn, modules };
 
 function serve() {
   const send = (msg) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
@@ -176,5 +206,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [, , cmd, file, name] = process.argv;
   if (cmd === 'outline') console.log(outline({ file }));
   else if (cmd === 'read') console.log(readSymbol({ file, name }));
+  else if (cmd === 'modules') console.log(modules({ dir: file }));
   else serve();
 }

@@ -49,6 +49,8 @@ paths:
   `relation_filter: "uses"`), who uses an Obsidian part (`get_neighbors "app.workspace"`)
   and the path between two (`shortest_path`). It rebuilds itself as files change.
   Literal text is still grep's; its free-text `query_graph` returns too much.
+- Finding a module: `modules` (the `symbols` server, or `node tools/symbols.mjs
+  modules src/note`) lists each with its header's title.
 - Reading a module: the `symbols` MCP server (`tools/symbols.mjs`) gives its
   `outline` (each function, class member and constant with its lines), then
   `read_symbol` reads one. A whole read of a `src/` module over 80 lines is
