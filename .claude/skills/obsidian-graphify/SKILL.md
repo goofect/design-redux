@@ -92,7 +92,8 @@ Without a CI, `build-graph.mjs` alone still makes the app-code and typings parts
 installed Obsidian's `.asar`, found automatically on macOS and Linux or given with
 `--asar`. `extract-live.js` also runs pasted into DevTools:
 `await (async function (app, obsidian, options) { …file… })(app, require('obsidian'), {})`.
-Pass `{ census: false }` to skip developer mode.
+Its options: `depth` (default 2), `domDepth` (default 7), `census: false` to skip developer
+mode.
 
 ## Join a plugin
 
@@ -122,7 +123,7 @@ graphify gives everything a plugin imports from `obsidian` one node, `ref_obsidi
 The files are git's (tracked and untracked, not ignored), so copies in worktrees, test vaults
 and build output stay out; any folder starting with a dot is left out too, and so are the
 plugin graph's nodes from such copies. Tests and tools join only with `--all`: a test's
-stand-in for Obsidian is not a use of it. On Design Redux: 182 uses from 43 of its 80 files.
+stand-in for Obsidian is not a use of it. On Design Redux: 196 uses from 46 of its 81 files.
 
 ## Ask the graph
 
@@ -172,6 +173,10 @@ How to read the answers:
 
 ## Pitfalls already solved here, in case you change the scripts
 
+- **The heap returns instances in a different order each run.** Classes the census names by
+  what an instance shows can read alike (several suggesters are `{isOpen, win, app}`), and
+  the first met took the plain id. The census sorts instances by minified class name, methods
+  and that name first, so two runs give the same graph, byte for byte.
 - **WebDriver's script timeout is 30 s by default**; the census takes longer, so
   `extract.e2e.mjs` sets it to 10 minutes, and the mocha timeout matches.
 - **WebDriver's result serialisation loses values in a large object.** The extractor
@@ -188,10 +193,14 @@ How to read the answers:
 
 ## Files
 
-- `scripts/extract-live.js`: the live extractor (runs inside Obsidian).
-- `scripts/build-graph.mjs`: live + app code + typings into `graph.json`, then clusters it.
+- `scripts/extract-live.js`: the live extractor (runs inside Obsidian, so it stands alone):
+  one function per section, run in order at the bottom; section 10 is developer mode.
+- `scripts/build-graph.mjs`: live + app code + typings into `graph.json`, then clusters it;
+  one function per part of the app's code.
 - `scripts/link-plugin.mjs`: joins a plugin's code graph to Obsidian's.
-- `ci/wdio.conf.mjs`, `ci/extract.e2e.mjs`: the real Obsidian, and the run.
+- `scripts/graph.mjs`: what the two Node scripts share: graphify's ids, the graph, clustering.
+- `ci/wdio.conf.mjs`, `ci/extract.e2e.mjs`: the real Obsidian, and the run (each step that
+  makes components exist is a named function).
 - `ci/obsidian-graph.yml`: the GitHub Actions workflow.
 
 The full skill folder is in the Design Redux repository at
