@@ -1,10 +1,12 @@
 // The bans in AGENTS.md that a machine can hold, as Claude Code hooks.
+// `start`: where things stand, at a session's start (from git alone, no network).
 // `pre`: before an edit or a command. `post`: after an edit, the same line
 // checks as tests/test_design.js and tests/test_tokens.js, on that file only.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
-const input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+const input = process.argv[2] === 'start' ? {} : JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const tool = input.tool_input || {};
 const file = tool.file_path || tool.notebook_path || '';
@@ -13,7 +15,18 @@ const out = (o) => process.stdout.write(JSON.stringify(o));
 const decide = (permissionDecision, permissionDecisionReason) =>
   out({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } });
 
-if (process.argv[2] === 'pre') {
+if (process.argv[2] === 'start') {
+  const git = (...a) => spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }).stdout.trim();
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
+  const [behind, ahead] = git('rev-list', '--left-right', '--count', 'origin/main...HEAD').split(/\s+/).map(Number);
+  const dirty = git('status', '--porcelain').split('\n').filter(Boolean).length;
+  const ci = git('show', 'origin/ci-results:summary.txt').split('\n')[0] || 'none read';
+  process.stdout.write([
+    `branch ${branch}: ${ahead || 0} commits not pushed, ${behind || 0} on origin not here (as of the last fetch)${dirty ? `, ${dirty} files changed` : ''}`,
+    `last commit: ${git('log', '-1', '--format=%h %s').slice(0, 120)}`,
+    `last CI: ${ci}`,
+  ].join('\n') + '\n');
+} else if (process.argv[2] === 'pre') {
   if (input.tool_name === 'Bash') {
     if (/(^|[;&|]\s*)git\s+push\b|work\.mjs\s+push\b|npm\s+run\s+push\b/.test(tool.command || '')) decide('ask', 'A push to main releases. Push only when the author asked.');
   } else if (input.tool_name === 'Read') {
