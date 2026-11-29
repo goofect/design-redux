@@ -166,22 +166,68 @@ function cssVariables(css, CSS) {
   }
 }
 
-// Every class app.css styles (the live DOM's regions are among them), and the variables
-// each one uses and sets: so "where is --tab-* used" reaches the elements.
+// A selector list's selectors; in each, the classes of what the rule styles apart from those it
+// is only scoped by (ancestors, and :not(), :has(), :is()). What it styles is the last compound
+// with a class of its own (`.controls > *`: .controls), else the classes inside the last
+// compound (`.x :is(.a, .b)`: .a and .b).
+const CLASS = /\.([a-zA-Z][\w-]*)/g;
+const classes = (s) => [...s.matchAll(CLASS)].map((c) => c[1]);
+function selectors(list) {
+  let depth = 0;                                            // what is inside () and [] is blanked
+  const flat = list.split('').map((c) => {
+    if (c === '(' || c === '[') { depth++; return '_'; }
+    if (c === ')' || c === ']') { depth--; return '_'; }
+    return depth > 0 ? '_' : c;
+  }).join('');
+  const out = [];
+  let start = 0;
+  for (const piece of flat.split(',')) {
+    const raw = list.slice(start, start + piece.length);    // the same selector, unblanked
+    start += piece.length + 1;
+    const text = raw.trim().replace(/\s+/g, ' ');
+    const compounds = [...piece.matchAll(/[^\s>+~]+/g)].reverse();
+    const own = compounds.find((c) => classes(c[0]).length);
+    const last = compounds[0];
+    const target = new Set(own ? classes(own[0]) : last ? classes(raw.slice(last.index, last.index + last[0].length)) : []);
+    const scope = [...new Set(classes(text))].filter((c) => !target.has(c));
+    if (target.size) out.push({ text, target: [...target], scope });
+  }
+  return out;
+}
+
+// Every class app.css styles (the live DOM's regions are among them), the variables each one
+// uses and sets, and the classes it is styled under (`.is-mobile .x`: .x scoped_by .is-mobile):
+// so "where is --tab-* used" reaches the elements, and "what does .is-mobile change" its rules.
+// A link's source_location is the selector it was found in, an unscoped one first; a variable
+// set only under a scope keeps every selector in `selectors`.
 function cssClasses(css, CSS) {
   const before = nodes.size;
   const known = (v) => nodes.has(id('obsidian_css', v));
+  const cls = (c) => node(id('obsidian_dom', c), `.${c}`, 'css-class', 'app.css');
+  const vars = new Map();                                   // class|relation|variable → where it was found
   for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-    const classes = [...new Set([...m[1].matchAll(/\.([a-zA-Z][\w-]*)/g)].map((c) => c[1]))];
-    if (!classes.length) continue;
-    const uses = [...new Set([...m[2].matchAll(/var\(\s*(--[\w-]+)/g)].map((v) => v[1]))];
-    const sets = [...new Set([...m[2].matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)].map((v) => v[1]))];
-    for (const cls of classes) {
-      const cid = node(id('obsidian_dom', cls), `.${cls}`, 'css-class', 'app.css');
-      link(CSS, cid, 'styles', 'app.css');
-      for (const v of uses) if (known(v)) link(cid, id('obsidian_css', v), 'uses_css_var', 'app.css');
-      for (const v of sets) if (known(v)) link(cid, id('obsidian_css', v), 'sets_css_var', 'app.css');
+    const uses = [...new Set([...m[2].matchAll(/var\(\s*(--[\w-]+)/g)].map((v) => v[1]))].filter(known);
+    const sets = [...new Set([...m[2].matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)].map((v) => v[1]))].filter(known);
+    for (const { text, target, scope } of selectors(m[1])) {
+      const where = { source_location: text.slice(0, 100) };
+      for (const s of scope) cls(s);
+      for (const t of target) {
+        link(CSS, cls(t), 'styles', 'app.css');
+        for (const s of scope) link(id('obsidian_dom', t), id('obsidian_dom', s), 'scoped_by', 'app.css', 'EXTRACTED', where);
+        for (const [relation, list] of [['uses_css_var', uses], ['sets_css_var', sets]])
+          for (const v of list) {
+            const k = `${t}|${relation}|${v}`;
+            if (!vars.has(k)) vars.set(k, { t, v, relation, found: [] });
+            vars.get(k).found.push({ text, scoped: scope.length > 0 });
+          }
+      }
     }
+  }
+  for (const { t, v, relation, found } of vars.values()) {
+    const plain = found.find((f) => !f.scoped);
+    const extra = { source_location: (plain ?? found[0]).text.slice(0, 100) };
+    if (!plain) extra.selectors = [...new Set(found.map((f) => f.text))].slice(0, 8);
+    link(id('obsidian_dom', t), id('obsidian_css', v), relation, 'app.css', 'EXTRACTED', extra);
   }
   console.log(`app.css   ${nodes.size - before} classes beyond the live DOM's`);
 }

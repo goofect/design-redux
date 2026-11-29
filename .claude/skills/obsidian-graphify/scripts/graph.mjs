@@ -24,17 +24,19 @@ export function createGraph() {
     else Object.assign(nodes.get(nid).metadata, metadata);
     return nid;
   };
-  // One link per source, relation and target; true when it is new.
-  const link = (source, target, relation, source_file, confidence = 'EXTRACTED') => {
+  // One link per source, relation and target; true when it is new. `extra` holds the rest of
+  // the link: source_location (where it was found; graphify prints it as at=file:location).
+  const link = (source, target, relation, source_file, confidence = 'EXTRACTED', extra = {}) => {
     if (source === target || seen.has(key(source, relation, target))) return false;
     seen.add(key(source, relation, target));
-    links.push({ source, target, relation, confidence, source_file, weight: 1 });
+    links.push({ source, target, relation, confidence, source_file, weight: 1, ...extra });
     return true;
   };
-  // Another graph's nodes (metadata merged) and links (deduplicated).
+  // Another graph's nodes (metadata merged) and links (deduplicated, with what else they hold).
   const absorb = (g) => {
     for (const n of g.nodes) nodes.has(n.id) ? Object.assign(nodes.get(n.id).metadata ??= {}, n.metadata ?? {}) : nodes.set(n.id, { ...n });
-    for (const e of g.links ?? g.edges ?? []) link(e.source, e.target, e.relation, e.source_file, e.confidence);
+    for (const { source, target, relation, source_file, confidence, weight, ...extra } of g.links ?? g.edges ?? [])
+      link(source, target, relation, source_file, confidence, extra);
   };
   // Another graph's nodes (the first of an id kept as is) and links (as they are).
   const add = (g) => {

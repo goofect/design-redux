@@ -43,8 +43,9 @@ const graph = createGraph();
 const { nodes } = graph;
 graph.add(og);
 graph.add({ nodes: pgNodes, links: (pg.links ?? pg.edges ?? []).filter((e) => kept.has(e.source) && kept.has(e.target)) });
-// A use links to a component Obsidian's graph has; true when it is new.
-const use = (s, t, relation, file) => nodes.has(t) && graph.link(s, t, relation, file);
+// A use links to a component Obsidian's graph has; true when it is new. `at` is its line.
+const use = (s, t, relation, file, confidence = 'EXTRACTED', at = null) =>
+  nodes.has(t) && graph.link(s, t, relation, file, confidence, at ? { source_location: at } : {});
 if (nodes.has('ref_obsidian')) use('ref_obsidian', 'obsidian_module', 'same_as', 'obsidian');
 
 // The plugin's file nodes, by path; a file graphify didn't index (CSS) gets one.
@@ -82,44 +83,96 @@ function sourceFiles() {
   return listed.filter((rel) => source.test(rel) && !skip.test(rel) && (flag('--all') || !notRuntime.test(rel)) && fs.existsSync(path.join(plugin, rel))).sort();
 }
 
-// Event name → the live listeners' nodes, so a file listening to 'x' reaches each emitter of it.
-const liveEvents = new Map();
-for (const n of og.nodes) if (n.type === 'event') {
-  const ev = n.label.match(/on\('(.+)'\)/)?.[1];
-  if (ev) liveEvents.set(ev, [...(liveEvents.get(ev) ?? []), n.id]);
+// A file's line at an offset ("L12"), so each link says where it was found.
+function lines(src) {
+  const starts = [0];
+  for (let i = src.indexOf('\n'); i !== -1; i = src.indexOf('\n', i + 1)) starts.push(i + 1);
+  return (at) => {
+    let lo = 0;
+    for (let hi = starts.length - 1; lo < hi;) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= at) lo = mid; else hi = mid - 1; }
+    return `L${lo + 1}`;
+  };
 }
 
 // A stylesheet: Obsidian's variables it reads, and Obsidian's elements it styles.
 function linkCss(src, me, rel, count) {
-  for (const m of src.matchAll(/var\((--[\w-]+)/g)) count(use(me(), id('obsidian_css', m[1]), 'uses_css_var', rel));
-  for (const m of src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-z][\w-]+)/g)) count(use(me(), id('obsidian_dom', m[1]), 'styles_region', rel));
-  for (const m of src.matchAll(/body\.([\w-]+)/g)) count(use(me(), id('obsidian_body_class', m[1]), 'styles_region', rel));
+  const line = lines(src);
+  const hit = (t, relation, at) => count(use(me(), t, relation, rel, 'EXTRACTED', line(at)));
+  for (const m of src.matchAll(/var\((--[\w-]+)/g)) hit(id('obsidian_css', m[1]), 'uses_css_var', m.index);
+  const bare = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')); // comments out, lines kept
+  for (const m of bare.matchAll(/\.([a-z][\w-]+)/g)) hit(id('obsidian_dom', m[1]), 'styles_region', m.index);
+  for (const m of src.matchAll(/body\.([\w-]+)/g)) hit(id('obsidian_body_class', m[1]), 'styles_region', m.index);
+}
+
+// The Obsidian object a chain of names reaches: `this.app.workspace` and `plugin.app.workspace`
+// are app.workspace; `ws.x` is app.workspace.x when the file gave ws app.workspace. Null when
+// the chain doesn't start from app. `aliased` says the answer came through a name.
+function appPath(chain, alias) {
+  const parts = chain.split('.');
+  const at = parts.indexOf('app');
+  if (at !== -1) return { path: parts.slice(at).join('.'), aliased: false };
+  return alias.has(parts[0]) ? { path: [alias.get(parts[0]), ...parts.slice(1)].join('.'), aliased: true } : null;
+}
+
+// The names a file gives app objects: const { workspace, vault: v } = this.app,
+// const ws = this.app.workspace, const ws: Workspace = app.workspace.
+function appAliases(src) {
+  const alias = new Map();
+  const chain = String.raw`((?:[\w$]+\.)*app(?:\.[\w$]+)*)`;
+  for (const m of src.matchAll(new RegExp(String.raw`(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*${chain}\s*[;\n)]`, 'g'))) {
+    const base = appPath(m[2], alias)?.path;
+    for (const part of m[1].split(',')) {
+      const [key, name = key] = part.split(':').map((s) => s.split('=')[0].trim());
+      if (base && /^[\w$]+$/.test(key) && /^[\w$]+$/.test(name)) alias.set(name, `${base}.${key}`);
+    }
+  }
+  for (const m of src.matchAll(new RegExp(String.raw`(?:const|let|var)\s+([\w$]+)\s*(?::\s*[\w$.<>\[\]]+\s*)?=\s*${chain}\s*[;\n]`, 'g'))) {
+    const p = appPath(m[2], alias)?.path;
+    if (p && m[1] !== 'app') alias.set(m[1], p);
+  }
+  return alias;
 }
 
 // A script: the API it imports, the live objects, events, commands, views, icons, code blocks,
-// settings and core plugins it names.
+// settings and core plugins it names. A use the text states (an import, a call with the name)
+// is EXTRACTED; one read from a name (an alias, `type: 'x'`, `icon: 'x'`, an event on an
+// emitter it can't tell) is INFERRED.
 function linkScript(src, me, rel, count) {
+  const line = lines(src);
+  const hit = (t, relation, at, confidence = 'EXTRACTED') => count(use(me(), t, relation, rel, confidence, line(at)));
   // import { A, B as C } from 'obsidian', const { A } = require('obsidian'), obsidian.A / import * as obsidian
   for (const m of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"]obsidian['"]|(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*['"]obsidian['"]\s*\)/g))
-    for (const name of (m[1] ?? m[2]).split(',').map((s) => s.trim().replace(/^type\s+/, '').split(/\s+as\s+|\s*:\s*/)[0]).filter(Boolean)) count(use(me(), id('obsidian_d', name), 'uses_api', rel));
+    for (const name of (m[1] ?? m[2]).split(',').map((s) => s.trim().replace(/^type\s+/, '').split(/\s+as\s+|\s*:\s*/)[0]).filter(Boolean)) hit(id('obsidian_d', name), 'uses_api', m.index);
   const ns = src.match(/import\s*\*\s*as\s*(\w+)\s*from\s*['"]obsidian['"]|(?:const|let|var)\s+(\w+)\s*=\s*require\(\s*['"]obsidian['"]\s*\)/);
-  if (ns) for (const m of src.matchAll(new RegExp(`\\b${ns[1] ?? ns[2]}\\.(\\w+)`, 'g'))) count(use(me(), id('obsidian_d', m[1]), 'uses_api', rel));
-  // app.x, app.x.y, app.x.y.z: the deepest live object it names.
-  for (const m of src.matchAll(/\bapp\.(\w+)(?:\.(\w+))?(?:\.(\w+))?/g)) {
-    const parts = [m[1], m[2], m[3]].filter(Boolean);
+  if (ns) for (const m of src.matchAll(new RegExp(`\\b${ns[1] ?? ns[2]}\\.(\\w+)`, 'g'))) hit(id('obsidian_d', m[1]), 'uses_api', m.index);
+  // app.x, app.x.y, app.x.y.z, directly or through a name: the deepest live object it names.
+  const alias = appAliases(src);
+  for (const m of src.matchAll(/(^|[^\w$.])([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)/g)) {
+    const found = appPath(m[2], alias);
+    if (!found) continue;
+    const parts = found.path.split('.').slice(1, 4);
     while (parts.length && !nodes.has(id('obsidian_rt', `app.${parts.join('.')}`))) parts.pop();
-    if (parts.length) count(use(me(), id('obsidian_rt', `app.${parts.join('.')}`), 'uses', rel));
+    if (parts.length) hit(id('obsidian_rt', `app.${parts.join('.')}`), 'uses', m.index + m[1].length, found.aliased ? 'INFERRED' : 'EXTRACTED');
   }
-  for (const m of src.matchAll(/\.(?:on|off|trigger|tryTrigger)\(\s*['"]([\w:-]+)['"]/g)) {
-    count(use(me(), id('obsidian_event_name', m[1]), 'listens_to', rel));
-    for (const ev of liveEvents.get(m[1]) ?? []) use(me(), ev, 'listens_to', rel);
+  // Events, on the emitter the call names: app.metadataCache.on('changed') is metadataCache's
+  // 'changed', not every emitter's. An emitter it can't tell links the name alone, INFERRED.
+  for (const m of src.matchAll(/([\w$.]*)\.(on|off|trigger|tryTrigger)\(\s*['"]([\w:-]+)['"]/g)) {
+    const relation = /trigger/i.test(m[2]) ? 'triggers' : 'listens_to';
+    const at = m.index + m[0].indexOf(`.${m[2]}(`);
+    const found = m[1] ? appPath(m[1].replace(/^\.+/, ''), alias) : null;
+    const emitter = found && (found.path.replace(/^app\.?/, '') || 'app');
+    const confidence = !found ? 'INFERRED' : found.aliased ? 'INFERRED' : 'EXTRACTED';
+    if (emitter) use(me(), id('obsidian_event', emitter, m[3]), relation, rel, confidence, line(at));
+    hit(id('obsidian_event_name', m[3]), relation, at, confidence);
   }
-  for (const m of src.matchAll(/executeCommandById\(\s*['"]([\w:-]+)['"]/g)) count(use(me(), id('obsidian_command', m[1]), 'runs_command', rel));
-  for (const m of src.matchAll(/(?:getLeavesOfType|detachLeavesOfType)\(\s*['"]([\w-]+)['"]|(?:getViewType\(\)|viewType)\s*[!=]==?\s*['"]([\w-]+)['"]|type:\s*['"]([\w-]+)['"]/g)) count(use(me(), id('obsidian_view', m[1] ?? m[2] ?? m[3]), 'uses_view', rel));
-  for (const m of src.matchAll(/(?:setIcon\([^,()]*,\s*|addRibbonIcon\(\s*|setIcon\(\s*|icon:\s*)['"]([\w-]+)['"]/g)) count(use(me(), id('obsidian_icon', m[1]), 'uses_icon', rel));
-  for (const m of src.matchAll(/registerMarkdownCodeBlockProcessor\(\s*['"]([\w-]+)['"]/g)) count(use(me(), id('obsidian_code_block', m[1]), 'renders_code_block', rel));
-  for (const m of src.matchAll(/getConfig\(\s*['"](\w+)['"]/g)) count(use(me(), id('obsidian_setting', m[1]), 'reads_setting', rel));
-  for (const m of src.matchAll(/getPluginById\(\s*['"]([\w-]+)['"]/g)) count(use(me(), id('obsidian_core_plugin', m[1]), 'uses_core_plugin', rel));
+  for (const m of src.matchAll(/executeCommandById\(\s*['"]([\w:-]+)['"]/g)) hit(id('obsidian_command', m[1]), 'runs_command', m.index);
+  for (const m of src.matchAll(/(?:getLeavesOfType|detachLeavesOfType)\(\s*['"]([\w-]+)['"]|(?:getViewType\(\)|viewType)\s*[!=]==?\s*['"]([\w-]+)['"]|type:\s*['"]([\w-]+)['"]/g))
+    hit(id('obsidian_view', m[1] ?? m[2] ?? m[3]), 'uses_view', m.index, m[3] ? 'INFERRED' : 'EXTRACTED');
+  for (const m of src.matchAll(/(?:(setIcon\([^,()]*,\s*|addRibbonIcon\(\s*|setIcon\(\s*)|icon:\s*)['"]([\w-]+)['"]/g))
+    hit(id('obsidian_icon', m[2]), 'uses_icon', m.index, m[1] ? 'EXTRACTED' : 'INFERRED');
+  for (const m of src.matchAll(/registerMarkdownCodeBlockProcessor\(\s*['"]([\w-]+)['"]/g)) hit(id('obsidian_code_block', m[1]), 'renders_code_block', m.index);
+  for (const m of src.matchAll(/getConfig\(\s*['"](\w+)['"]/g)) hit(id('obsidian_setting', m[1]), 'reads_setting', m.index);
+  for (const m of src.matchAll(/getPluginById\(\s*['"]([\w-]+)['"]/g)) hit(id('obsidian_core_plugin', m[1]), 'uses_core_plugin', m.index);
 }
 
 // ---- link, write, cluster ------------------------------------------------------------------
