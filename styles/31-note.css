@@ -208,6 +208,22 @@
   text-indent: 0;
 }
 
+/* The guides that run on through a blank line of a list (lists-editor.js): Obsidian's own cm-indent a level, out of the line's
+   flow, from its start and as tall as it; a level's room kept empty where Obsidian draws that guide itself. */
+.dr-blank-guides {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.dr-guide-room {
+  width: var(--list-indent);
+  flex: none;
+}
+
 /* Obsidian draws code's text in an inline-code span padded .3em at its start (a fixed padding, no variable reaches it), in
    both modes: the indent gives that back, so the line stands where a line of Obsidian's lists does, and where it is drawn as text. */
 .dr-code-indent {

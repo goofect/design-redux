@@ -6,8 +6,8 @@
 /* on its own lists, and every guide drawn is checked against it, on   */
 /* Obsidian's lines and on those the plugin draws:                     */
 /*   1. a line has one guide for each level of its indent (a tab, or a */
-/*      tab's width of spaces), a blank line of only its indent too,   */
-/*      an empty line none;                                            */
+/*      tab's width of spaces); a blank line those that run on through */
+/*      it, as many as the lines either side share;                    */
 /*   2. every guide of a level stands where that level's guides do,    */
 /*      one list indent from the level before.                         */
 /* A command runs it on the person's own note, in their theme and      */
@@ -18,7 +18,7 @@
 import { MarkdownView, Notice } from 'obsidian';
 import { copyText } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
-import { indentOf, indentParts } from '../core/text.js';
+import { guidesThrough, indentOf, indentParts } from '../core/text.js';
 import { row, rows } from '../ui/row.js';
 import { Sheet } from '../ui/sheet.js';
 import { sayso } from '../ui/state.js';
@@ -51,7 +51,7 @@ export function auditGuides(view) {
   const seen = [];
   for (let i = 0; i < doc.lines; i++) {
     const el = lineEl(i);
-    if (el) seen.push({ i, want: indentParts(text(i), tab).levels, xs: guides(el) });
+    if (el) seen.push({ i, want: text(i).trim() ? indentParts(text(i), tab).levels : guidesThrough(text, i, doc.lines, tab).want, xs: guides(el) });
   }
   // Where the guides stand, as most lines have them: the first level's, and the step from one level to the next.
   const most = (values) => {

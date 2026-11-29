@@ -31,6 +31,20 @@ export function indentParts(text, tab = 4) {
   return { levels, rest };
 }
 
+/**
+ * The guides a blank line carries, as levels of indent: `have`, those of its own indent (Obsidian
+ * draws them); `want`, those that run on through it, as many as the lines either side share, so a
+ * list's guides go unbroken past its gaps (none where it ends). `lineOf(i)` a line from 0, of `count`.
+ */
+export function guidesThrough(lineOf, n, count, tab = 4, reach = 200) {
+  const near = (step) => {
+    for (let i = n + step; i >= 0 && i < count && Math.abs(i - n) <= reach; i += step) if (lineOf(i).trim()) return indentParts(lineOf(i), tab).levels;
+    return 0;
+  };
+  const have = indentParts(lineOf(n), tab).levels;
+  return { have, want: Math.max(have, Math.min(near(-1), near(1))) };
+}
+
 /** How deep a line's indent reaches, in columns (see depth). */
 export const indentDepth = (text) => depth(indentOf(text));
 

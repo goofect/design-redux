@@ -19,7 +19,7 @@
 import { syntaxTree } from '@codemirror/language';
 import { RangeSetBuilder } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
-import { depth, indentOf, indentParts } from '../core/text.js';
+import { depth, guidesThrough, indentOf, indentParts } from '../core/text.js';
 import { labelOf, ORDERED, pathAt } from './numbering.js';
 import { hangCss, levelOf, typedHead } from './outline-layout.js';
 
@@ -82,6 +82,63 @@ class ListIndent extends WidgetType {
 }
 
 /**
+ * The guides that run on through a blank line (guidesThrough), past those Obsidian draws on its own
+ * indent: Obsidian's cm-indent a level, out of the line's flow (the caret, its height and typing are
+ * the line's own), a level's room kept empty for each guide Obsidian draws there itself.
+ */
+class GuidesThrough extends WidgetType {
+  constructor(have, want) {
+    super();
+    this.have = have;
+    this.want = want;
+  }
+
+  eq(other) {
+    return other.have === this.have && other.want === this.want;
+  }
+
+  toDOM(view) {
+    const doc = view.dom.ownerDocument;
+    const span = doc.createElement('span');
+    span.className = 'dr-blank-guides';
+    span.setAttribute('aria-hidden', 'true');
+    for (let k = 0; k < this.want; k++) {
+      const level = span.appendChild(doc.createElement('span'));
+      level.className = k < this.have ? 'dr-guide-room' : 'cm-indent';
+      level.dataset.drLevel = String(k);
+    }
+    return span;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/**
+ * Obsidian brightens the guide of the branch the cursor is in (cm-active-indent) on the lines it draws;
+ * each guide the plugin draws (on a blank line, on a line drawn as text) takes it from the guide of
+ * its level on the lines of Obsidian's nearest it, above and below, that reach that level.
+ */
+function matchActive(dom) {
+  const rows = Array.from(dom.children);
+  const ours = (s) => !!s.closest('.dr-list-indent, .dr-blank-guides');
+  const own = rows.map((r) => Array.from(r.querySelectorAll('.cm-indent')).filter((s) => !ours(s)));
+  const drawn = rows.map((r) => Array.from(r.querySelectorAll('.dr-list-indent > .cm-indent, .dr-blank-guides > .cm-indent')));
+  const changes = [];
+  rows.forEach((row, i) => drawn[i].forEach((span) => {
+    const k = span.dataset.drLevel != null ? Number(span.dataset.drLevel) : Array.from(span.parentElement.children).indexOf(span);
+    const sides = [-1, 1].map((step) => {
+      for (let j = i + step; j >= 0 && j < rows.length; j += step) if (own[j].length || (rows[j].textContent.trim() && !drawn[j].length)) return own[j];
+      return [];
+    }).filter((levels) => levels.length > k);
+    const active = sides.length > 0 && sides.every((levels) => levels[k].classList.contains('cm-active-indent'));
+    if (active !== span.classList.contains('cm-active-indent')) changes.push([span, active]);
+  }));
+  return changes;
+}
+
+/**
  * Draws one line of a list written as text as Obsidian draws its own (outline-layout.js): an item
  * (`head`, its marker as typed) with Obsidian's list-line classes for its level and its marker's
  * class, hung by its indent, the inset and the marker; a line of words hung by its indent. On a line
@@ -101,9 +158,10 @@ export function layLine(out, line, head, width, tab, { code = false, extra = '' 
 
 /**
  * The items between `from` and `to` of lists written as text, each drawn as
- * a line of Obsidian's own numbered lists at its level. Every other line is
- * left to Obsidian. `width(text)` measures in the editor's font; `tab` is
- * how many spaces a tab is.
+ * a line of Obsidian's own numbered lists at its level, and the guides that
+ * run on through a list's blank lines. Every other line is left to Obsidian.
+ * `width(text)` measures in the editor's font; `tab` is how many spaces a
+ * tab is.
  */
 export function itemLines(state, from, to, width, tab = 4) {
   const out = new RangeSetBuilder();
@@ -111,7 +169,12 @@ export function itemLines(state, from, to, width, tab = 4) {
   const lineOf = (i) => (i >= 0 && i < doc.lines ? doc.line(i + 1).text : '');
   for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
     const line = doc.line(n);
-    if (!line.text.trim() || ignored(state, line, indentOf(line.text).length)) continue;
+    if (!line.text.trim()) {
+      const { have, want } = guidesThrough(lineOf, n - 1, doc.lines, tab);
+      if (want > have) out.add(line.to, line.to, Decoration.widget({ widget: new GuidesThrough(have, want), side: 1 }));
+      continue;
+    }
+    if (ignored(state, line, indentOf(line.text).length)) continue;
     const head = typedHead(lineOf, n - 1);
     if (head) layLine(out, line, head, width, tab);
   }
@@ -128,10 +191,17 @@ export function listLines(measure) {
 
       update(u) {
         if (u.docChanged || u.viewportChanged || u.geometryChanged) this.draw(u.view);
+        else if (u.selectionSet || u.focusChanged) this.matchActive(u.view);
       }
 
       draw(view) {
         this.decorations = itemLines(view.state, view.viewport.from, view.viewport.to, measure(view), view.state.tabSize || 4);
+        this.matchActive(view);
+      }
+
+      // Read once the editor has drawn, Obsidian's highlight included; written to the plugin's own guides only.
+      matchActive(view) {
+        view.requestMeasure({ key: this, read: () => matchActive(view.contentDOM), write: (changes) => changes.forEach(([span, on]) => span.classList.toggle('cm-active-indent', on)) });
       }
     },
     { decorations: (v) => v.decorations }
