@@ -22,7 +22,8 @@ import { listLines, numberLines } from './lists-editor.js';
 import { rebuildList } from './lists-reading.js';
 import { ListEditing } from './list-editing.js';
 import { measurer } from './list-markers.js';
-import { codeAsTextField, codeAsTextReading } from './outline-text.js';
+import { codeAsText } from './outline-text.js';
+import { renderOwnLists } from './own-lists.js';
 import { NUMBERING, numberingText, numberRendered, outlineToReal, parseNumbering, toRealList } from './numbering.js';
 
 export class MarkedLists extends Feature {
@@ -54,7 +55,7 @@ export class MarkedLists extends Feature {
     const pathOf = (state) => (fileOf(state) || { path: '' }).path;
     // The editor's measure, kept for the part that has no view.
     const measured = (view) => (this.width = measure(view));
-    this.useEditor(listLines(measured), numberLines(numberingOf, live, measure), codeAsTextField(this.app, pathOf, live, () => this.width || ((t) => t.length * 8)));
+    this.useEditor(listLines(measured), numberLines(numberingOf, live, measure), ...codeAsText(this.app, pathOf, live, () => this.width || ((t) => t.length * 8)));
     // A note's numbering changed: its editors and reading views drawn again.
     this.known = new Map();
     this.listen(this.app.metadataCache, 'changed', (file) => {
@@ -102,8 +103,9 @@ export class MarkedLists extends Feature {
   /** Reading view: each paragraph or numbered item whose lines end in lettered, roman or outline items has them made a list. */
   render(root, ctx) {
     const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(root) : null;
+    // With its place in the note known, a list written as text is rendered as Obsidian's own (own-lists.js).
+    if (info && renderOwnLists(this.app, root, ctx, info, () => this.redrawSoon())) return;
     const source = info ? info.text.split('\n').slice(info.lineStart, info.lineEnd + 1) : null;
-    codeAsTextReading(this.app, root, ctx);
     Array.from(root.querySelectorAll('p, li')).concat(/^(P|LI)$/.test(root.tagName) ? [root] : []).forEach((block) => rebuildList(block, source));
     const numbering = ctx && ctx.sourcePath ? this.numberingOf(this.app.vault.getFileByPath(ctx.sourcePath)) : null;
     if (numbering) numberRendered(root, numbering);
@@ -116,6 +118,14 @@ export class MarkedLists extends Feature {
   }
 
   /** Reading views drawn again, so a list is made, or undone, in what is already open. */
+  /** Reading view drawn again, once however many ask, and not more than once a second. */
+  redrawSoon() {
+    const now = Date.now();
+    if (this.redrawn && now - this.redrawn < 1000) return;
+    this.redrawn = now;
+    setTimeout(() => this.on && this.redrawReading(), 0);
+  }
+
   redrawReading() {
     this.app.workspace.getLeavesOfType('markdown').forEach((leaf) => {
       const preview = leaf.view && leaf.view.previewMode;

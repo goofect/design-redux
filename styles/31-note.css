@@ -96,9 +96,7 @@
 
 .dr-marked-item,
 .dr-as-text-raw,
-.dr-numbered-line,
-.dr-as-text,
-.dr-as-text-block {
+.dr-numbered-line {
   --dr-inset: var(--list-padding-inline-start, 0px);
 }
 
@@ -115,7 +113,13 @@
   text-indent: 0;
 }
 
-/* In reading view, the items are an ol of li, as Obsidian renders its own numbered lists, so its styles draw them (the marker's grey,
+/* In reading view, a list written as text is rendered as Obsidian renders its own (own-lists.js): each item's own label in the
+   place of its number, its marker, drawn as Obsidian draws the number. */
+.dr-own-marked::marker {
+  content: attr(data-marker) " ";
+}
+
+/* Where its place in the note is not known (an embed), the items are an ol of li, as Obsidian renders its own numbered lists, so its styles draw them (the marker's grey,
    the spacing, the indent, the indentation guides): each marker as written in the place of the number. Where a list's widest marker
    is wider than Obsidian's indent, the words step in by it (--dr-marker, set by the script), so no marker runs past the text's edge. */
 .dr-marked-list {
@@ -159,42 +163,10 @@
   font-variant-numeric: normal;
 }
 
-/* What Markdown takes for code under a list, drawn as the note's text (outline-text.js): each run of lines at its indent,
-   in --list-indent steps; in live preview, where the cursor is, the lines as typed without the code's line round them or its face. */
-.dr-as-text {
-  --dr-indent: 0; /* the run's indent in levels, set by the script */
-  position: relative;
-  padding-inline-start: calc(var(--dr-indent) * var(--list-indent));
-}
-
-
-/* The runs as the blank lines between them part them: no paragraph's own margin inside a run, one paragraph's space between runs. */
-.dr-as-text > :first-child {
-  margin-block-start: 0;
-}
-
-.dr-as-text > :last-child {
-  margin-block-end: 0;
-}
-
-.dr-as-text + .dr-as-text {
-  margin-block-start: var(--p-spacing);
-}
-
-.dr-as-text .dr-marked-list {
-  margin-block: 0;
-}
-
 /* In the editor, the words of a line Markdown takes for code, drawn as text in their place in the line (outline-text.js). */
 .dr-as-text-words p {
   display: inline;
   margin: 0;
-}
-
-/* An indent the plugin draws where Obsidian draws none, a cm-indent a level as on Obsidian's list lines: Obsidian makes it an
-   inline block, which would take the hang's negative text-indent from the line it is in and stand that far out of it. */
-.dr-list-indent {
-  text-indent: 0;
 }
 
 /* The guides that run on through a blank line of a list (lists-editor.js): Obsidian's own cm-indent a level, out of the line's
@@ -213,18 +185,34 @@
   flex: none;
 }
 
-/* Obsidian draws code's text in an inline-code span padded .3em at its start (a fixed padding, no variable reaches it), in
-   both modes: the indent gives that back, so the line stands where a line of Obsidian's lists does, and where it is drawn as text. */
-.dr-code-indent {
-  margin-inline-end: -0.3em;
+/* A line Markdown takes for code under a list, drawn as a line of the list (outline-text.js). Its words are in Obsidian's code
+   span, and a span of the plugin's round it takes the code's look off (through the variables Obsidian's code styles read) and
+   gives back the .3em Obsidian pads the code with at either end (a fixed padding, no variable reaches it), so the words stand
+   where they do on every other line. The line keeps the variables as they were, for real inline code among the words. */
+.dr-as-text-raw {
+  --dr-code-border-width: var(--code-border-width);
+  --dr-code-background: var(--code-background);
+  --dr-code-normal: var(--code-normal);
+  --dr-code-size: var(--code-size);
+  --dr-font-monospace: var(--font-monospace);
 }
 
-.dr-as-text-raw {
+.dr-code-text {
+  /* and at its end, before a link drawn after the code span */
+  margin-inline: -0.3em;
   --code-border-width: 0;
   --code-background: transparent;
   --code-normal: currentColor;
   --code-size: 1em;
   --font-monospace: var(--font-text);
+}
+
+.dr-code {
+  --code-border-width: var(--dr-code-border-width);
+  --code-background: var(--dr-code-background);
+  --code-normal: var(--dr-code-normal);
+  --code-size: var(--dr-code-size);
+  --font-monospace: var(--dr-font-monospace);
 }
 
 /* A progress bar in a note the person sets: pressed along it, or the keys; focus is the outline. */

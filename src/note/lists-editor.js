@@ -45,45 +45,6 @@ function ignored(state, line, indent) {
 }
 
 /**
- * Makes `span` an indent (indentParts) as Obsidian draws a line of its lists: a cm-indent a level, so
- * Obsidian's own styles give it its width and its guides (as its setting has them), then the spaces left over.
- */
-function listIndent(span, { levels, rest }) {
-  const doc = span.ownerDocument;
-  span.className = `dr-list-indent cm-hmd-list-indent cm-hmd-list-indent-${levels}`;
-  for (let i = 0; i < levels; i++) span.appendChild(doc.createElement('span')).className = 'cm-indent';
-  if (rest) span.appendChild(doc.createTextNode(' '.repeat(rest)));
-  return span;
-}
-
-/**
- * An indent where Obsidian draws none, on a line it takes for code: Obsidian's own, as listIndent draws
- * it. Where the code's text follows (`back`), Obsidian pads it .3em at its start, which the indent gives
- * back (dr-code-indent).
- */
-class ListIndent extends WidgetType {
-  constructor(parts, back) {
-    super();
-    this.parts = parts;
-    this.back = back;
-  }
-
-  eq(other) {
-    return other.parts.levels === this.parts.levels && other.parts.rest === this.parts.rest && other.back === this.back;
-  }
-
-  toDOM(view) {
-    const span = listIndent(view.dom.ownerDocument.createElement('span'), this.parts);
-    if (this.back) span.classList.add('dr-code-indent');
-    return span;
-  }
-
-  ignoreEvent() {
-    return false;
-  }
-}
-
-/**
  * The guides that run on through a blank line (guidesThrough), past those Obsidian draws on its own
  * indent: Obsidian's cm-indent a level, out of the line's flow (the caret, its height and typing are
  * the line's own), a level's room kept empty for each guide Obsidian draws there itself.
@@ -119,17 +80,17 @@ class GuidesThrough extends WidgetType {
 
 /**
  * Obsidian brightens the guide of the branch the cursor is in (cm-active-indent) on the lines it draws;
- * each guide the plugin draws (on a blank line, on a line drawn as text) takes it from the guide of
- * its level on the lines of Obsidian's nearest it, above and below, that reach that level.
+ * each guide the plugin draws through a blank line takes it from the guide of its level on the lines
+ * nearest it, above and below, that reach that level.
  */
 function matchActive(dom) {
   const rows = Array.from(dom.children);
-  const ours = (s) => !!s.closest('.dr-list-indent, .dr-blank-guides');
+  const ours = (s) => !!s.closest('.dr-blank-guides');
   const own = rows.map((r) => Array.from(r.querySelectorAll('.cm-indent')).filter((s) => !ours(s)));
-  const drawn = rows.map((r) => Array.from(r.querySelectorAll('.dr-list-indent > .cm-indent, .dr-blank-guides > .cm-indent')));
+  const drawn = rows.map((r) => Array.from(r.querySelectorAll('.dr-blank-guides > .cm-indent')));
   const changes = [];
   rows.forEach((row, i) => drawn[i].forEach((span) => {
-    const k = span.dataset.drLevel != null ? Number(span.dataset.drLevel) : Array.from(span.parentElement.children).indexOf(span);
+    const k = Number(span.dataset.drLevel);
     const sides = [-1, 1].map((step) => {
       for (let j = i + step; j >= 0 && j < rows.length; j += step) if (own[j].length || (rows[j].textContent.trim() && !drawn[j].length)) return own[j];
       return [];
@@ -143,12 +104,10 @@ function matchActive(dom) {
 /**
  * Draws one line of a list written as text as Obsidian draws its own (outline-layout.js): an item
  * (`head`, its marker as typed) with Obsidian's list-line classes for its level and its marker's
- * class, hung by its indent, the inset and the marker; a line of words hung by its indent. On a line
- * Obsidian takes for code (`code`), its indent drawn as Obsidian's; on any other, the indent is
- * Obsidian's own. `drawn`: what follows the indent is drawn by the caller (its marker too), so no code
- * follows it. `extra`: a class more.
+ * class, hung by its indent, the inset and the marker; a line of words hung by its indent. Its indent,
+ * guides and all, is Obsidian's own, on every line. `extra`: a class more.
  */
-export function layLine(out, line, head, width, tab, { code = false, drawn = false, extra = '' } = {}) {
+export function layLine(out, line, head, width, tab, { extra = '' } = {}) {
   const ws = indentOf(line.text);
   const parts = indentParts(line.text, tab);
   const mark = head ? width(head) : null;
@@ -158,8 +117,7 @@ export function layLine(out, line, head, width, tab, { code = false, drawn = fal
   // a list's bulletless continuation and leaves it none above.
   const spacing = head ? '; padding-block: var(--list-spacing)' : '';
   out.add(line.from, line.from, Decoration.line({ class: cls, attributes: { style: `--dr-mark: ${mark || 0}px; padding-inline-start: ${hang}; text-indent: calc(-1 * ${hang})${spacing}` } }));
-  if (code && ws.length) out.add(line.from, line.from + ws.length, Decoration.replace({ widget: new ListIndent(parts, !drawn) }));
-  if (head && !drawn) out.add(line.from + ws.length, line.from + ws.length + head.length, PREFIX);
+  if (head) out.add(line.from + ws.length, line.from + ws.length + head.length, PREFIX);
 }
 
 /**

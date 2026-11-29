@@ -1,5 +1,6 @@
 /* ------------------------------------------------------------------ */
-/* Lettered, roman and outline lists: in reading view                  */
+/* Lettered, roman and outline lists: in reading view, where the note  */
+/* is not known (an embed; with it, own-lists.js renders them)         */
 /*                                                                     */
 /* Markdown reads "a. one" lines as a paragraph, or as more text of    */
 /* the numbered item they sit under. Where a block's lines from some   */
@@ -76,8 +77,8 @@ export function findList(block) {
     if (mark) items.push({ mark, lines: [line] });
     else items[items.length - 1].lines.push(line); // text straight after an item goes on it
   });
-  // A lone item is a sentence's start more often than a list, but not in lines drawn as text under a list (outline-text.js).
-  if (items.length < 2 && !(block.closest && block.closest('.dr-as-text'))) return null;
+  // A lone item is a sentence's start more often than a list.
+  if (items.length < 2) return null;
   return { first: filled[start], items };
 }
 

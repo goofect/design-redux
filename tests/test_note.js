@@ -397,7 +397,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.ok(!edit.move(editor('plain words', { line: 0, ch: 2 }), 1), 'words that are no item moved');
   });
 
-  await check('lists in reading view: the items made a list in place, nested by the source, links moved not copied, prose left be', async () => {
+  await check('lists in reading view where the note is not known (an embed): the items made a list in place, links moved not copied, prose left be', async () => {
     const w = await world({ 'A.md': '' });
     const lists = feature(w, 'MarkedLists');
     const d = w.doc;
@@ -426,11 +426,6 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual(shape(lead.childNodes[1]), [['A)', 'see Note'], ['B)', 'two']]);
     assert.ok(lead.contains(link), 'the link is the same node, moved');
 
-    const nested = d.createElement('p');
-    nested.append('A) one', d.createElement('br'), '\ni) sub', d.createElement('br'), '\nii) more', d.createElement('br'), '\nB) two');
-    const root = section(nested);
-    lists.render(root, { getSectionInfo: () => ({ text: 'A) one\n\ti) sub\n\tii) more\nB) two', lineStart: 0, lineEnd: 3 }) });
-    assert.deepStrictEqual(shape(nested.querySelector('.dr-marked-list')), [['A)', 'one', [['i)', 'sub'], ['ii)', 'more']]], ['B)', 'two']]);
 
     const li = d.createElement('li');
     const indicator = d.createElement('div');
@@ -467,6 +462,16 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
       [8, 11, prefix, undefined],
     ]);
     assert.deepStrictEqual(draw('1. one\n\t1. two\n\twords'), [], 'a list of Obsidian\'s own was laid out by the plugin');
+  });
+
+  await check('a line\'s inline Markdown read as live preview reads it: each element\'s place, its marks and what it holds, nested; a mark that opens on a space, an escaped one or a lone one is text', () => {
+    const shape = (text) => dr.inlineParts(text).map(function walk(p) { return [p.kind, text.slice(p.from, p.to)].concat(p.parts.length ? [p.parts.map(walk)] : []); });
+    assert.deepStrictEqual(shape('**Summary** and *more* ==hi== ~~no~~ `c`'), [['strong', '**Summary**'], ['em', '*more*'], ['highlight', '==hi=='], ['strike', '~~no~~'], ['code', '`c`']]);
+    assert.deepStrictEqual(shape('**a *b* [[N]]** __u__ _v_ ***w***'), [['strong', '**a *b* [[N]]**', [['em', '*b*'], ['wikilink', '[[N]]']]], ['strong', '__u__'], ['em', '_v_'], ['strongem', '***w***']]);
+    const link = dr.inlineParts('[[PM#Part|Prime]] [md](https://e.com) ![[N]] [^1] #tag $x$');
+    assert.deepStrictEqual(link.map((p) => p.kind), ['wikilink', 'link', 'embed', 'footref', 'tag', 'math']);
+    assert.deepStrictEqual([link[0].target, link[0].alias, link[1].label, link[1].url, link[4].name], [[2, 9], [10, 15], [19, 21], [23, 36], 'tag']);
+    assert.deepStrictEqual(shape('a * b * c \\*d\\* snake_case_word 2 * 3 #1 x#y'), [], 'text was read as marks');
   });
 
   await check('an outline written as text (1.1., 1.2.1.) drawn as a list, nested by its numbers where there is no source; "1.1" without its stop only where it follows the item above; prose left be', async () => {
@@ -509,26 +514,16 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual(through('\t\ta\n\n\t\t\n\tb\n\nc'), [null, { have: 0, want: 1 }, { have: 2, want: 2 }, null, { have: 0, want: 0 }, null]);
   });
 
-  await check('reading view: a code block Markdown made of lines indented under a list item is rendered as the note\'s text, a run at a time at its indent; fenced code stays code', async () => {
-    const w = await world({ 'A.md': '' });
-    const lists = feature(w, 'MarkedLists');
-    const d = w.doc;
-    const source = '3. [[Responsible government]]\n\t3.1. [[Parliamentary accountability]]\n\t\ti. **Summary**\n\n\t\tii. **Function**\n\t\t*Words*\n\n\t\t3.1.1. [[Parliamentary oversight]]\n\t\t\ti. **Summary**\n\n\t```\n\tfenced\n\t```';
-    const section = d.createElement('div');
-    const li = section.appendChild(d.createElement('ol')).appendChild(d.createElement('li'));
-    li.append('Responsible government');
-    const pre = li.appendChild(d.createElement('pre'));
-    pre.appendChild(d.createElement('code')).textContent = 'ii. **Function**\n*Words*\n\n3.1.1. [[Parliamentary oversight]]\n\ti. **Summary**\n';
-    const fenced = li.appendChild(d.createElement('pre'));
-    fenced.appendChild(d.createElement('code')).textContent = 'fenced\n';
-    const children = [];
-    obsidian.MarkdownRenderer.calls.length = 0;
-    lists.render(section, { sourcePath: 'A.md', getSectionInfo: () => ({ text: source, lineStart: 0, lineEnd: 12 }), addChild: (c) => children.push(c) });
-    assert.deepStrictEqual([li.contains(pre), li.contains(fenced)], [false, true], 'the indented code is still code, or the fenced code is not');
-    const block = li.querySelector('.dr-as-text-block');
-    assert.deepStrictEqual(Array.from(block.children).map((g) => g.style.getPropertyValue('--dr-indent')), ['2', '2'], 'a run is not at its indent in the note');
-    assert.deepStrictEqual(obsidian.MarkdownRenderer.calls.map((c) => c.markdown), ['ii. **Function**\n*Words*', '3.1.1. [[Parliamentary oversight]]\n\ti. **Summary**']);
-    assert.strictEqual(children.length, 1, 'the render is not tied to the section');
+  await check('reading view: a list written as text made the list of Obsidian\'s own it would be with numbers, each item\'s label kept inside it; its whole extent found though Markdown splits it into blocks', () => {
+    const L = '⁣';
+    const note = ['Government', '1. [[Parliament]]', '\ti. **Summary**', '\t*Words*', '', '\t1.1. [[Cabinet]]', '\t\ti. ### Head', '', 'a. First', '\ti. sub', '', '\tii. sub2', 'b) Second', '', 'After.', '```', 'a. in code', 'b. in code', '```'];
+    const { lines, made } = dr.asOwnLists(note);
+    assert.deepStrictEqual([...made], [2, 5, 6, 8, 9, 11, 12]);
+    assert.deepStrictEqual([lines[0], lines[2], lines[5], lines[6], lines[12]], ['Government', `\t1. ${L}i.${L} **Summary**`, `\t1. ${L}1.1.${L} [[Cabinet]]`, `\t\t1. ### ${L}i.${L} Head`, `1) ${L}b)${L} Second`]);
+    // One list from "1. [[Parliament]]" to "b) Second", as Markdown reads items at the margin after blank lines, though it reads
+    // the lines as written as a list, a paragraph, code and a paragraph; the words after and the fenced code are no list.
+    assert.deepStrictEqual(dr.listExtents(lines, made), [{ from: 1, to: 12 }]);
+    assert.deepStrictEqual(dr.listExtents(['1. one', 'more of it', '', 'Words.'], new Set([0])), [{ from: 0, to: 1 }], 'a paragraph after a blank line is in the list');
   });
 
   await check('a note\'s numbering: its lists are Obsidian\'s own, its `numbering` says how they read; each label worked out from the numbers Obsidian keeps', async () => {

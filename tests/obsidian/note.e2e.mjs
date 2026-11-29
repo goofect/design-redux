@@ -233,14 +233,14 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
       await leaf.setViewState({ type: 'markdown', state: { file: 'Politics/Outline.md', mode: 'preview' } });
     });
     const rows = await readUntil(
-      () => browser.execute(() => Array.from(document.querySelectorAll('.workspace-leaf.mod-active .markdown-preview-view ol.dr-marked-list > li')).map((li) => li.dataset.marker)),
+      () => browser.execute(() => Array.from(document.querySelectorAll('.workspace-leaf.mod-active .markdown-preview-view li.dr-own-marked')).map((li) => li.dataset.marker)),
       (v) => v.length >= 3
     );
     expect(rows).toEqual(['1.1.', '1.2.', '1.2.1.']);
     const read = await browser.execute(() => {
       const view = document.querySelector('.workspace-leaf.mod-active .markdown-preview-view');
-      const own = view.querySelector('ol:not(.dr-marked-list) > li');
-      const ours = view.querySelector('ol.dr-marked-list > li');
+      const own = view.querySelector('ol > li:not(.dr-own-marked)');
+      const ours = view.querySelector('ol > li.dr-own-marked');
       const marker = (li) => getComputedStyle(li, '::marker');
       return { colour: [marker(own).color, marker(ours).color], content: marker(ours).content, spacing: [getComputedStyle(own).paddingTop, getComputedStyle(ours).paddingTop] };
     });
@@ -280,7 +280,7 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     await shot('outline-made-lists');
   });
 
-  it('draws what Markdown takes for code under a list as the note\'s text: rendered where the cursor is not, as typed without the code\'s look where it is, and in reading view', async function () {
+  it('draws what Markdown takes for code under a list as the note\'s text: each line the editor\'s, its words as live preview draws any line\'s (an element\'s marks only where the cursor touches it), without the code\'s look, and in reading view', async function () {
     const text = 'A. regime\n1. [[Fusion of powers]]\n\ti. **Summary**\n\tThe *fusion of powers* is the core.\n\n3. [[Responsible government]]\n\ti. **Summary**\n\tWords.\n\n\t3.1. [[Parliamentary accountability]]\n\t\ti. **Summary**\n\t\t*Parliamentary accountability* is the doctrine.\n\n\t\tii. **Function**\n\t\t*Parliamentary accountability* connects things.\n\n\t\t3.1.1. [[Parliamentary oversight]]\n\t\t\ti. **Summary**\n\t\t\t*Parliamentary oversight* is the mechanism.\n\n\t\t\tii. **Process**\n\t\t\tIt works in three stages.\n\n\t3.2. [[Confidence convention]]\n\t\ti. **Summary**\n';
     const path = await browser.executeObsidian(async ({ app }, text) => {
       const path = `Politics/As text ${Date.now()}.md`;
@@ -291,39 +291,43 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     }, text);
     const look = () => browser.execute(() => {
       const view = document.querySelector('.workspace-leaf.mod-active .markdown-source-view');
+      // Each such line stays a line of the editor's, its words drawn in it as live preview draws any line's.
+      const lines = Array.from(view.querySelectorAll('.cm-line.dr-as-text-raw'));
+      const plain = Array.from(view.querySelectorAll('.cm-line')).find((l) => l.textContent.includes('is the doctrine'));
       return {
-        code: view.querySelectorAll('.cm-line .cm-hmd-indented-code').length,
-        // Each such line stays a line of the editor's, its words drawn in it.
-        blocks: view.querySelectorAll('.cm-line .dr-as-text-words').length,
+        lines: lines.length,
         apart: view.querySelectorAll('.cm-content > .dr-as-text-block').length,
-        bold: Array.from(view.querySelectorAll('.dr-as-text-words strong')).map((b) => b.textContent),
-        links: Array.from(view.querySelectorAll('.dr-as-text-words a.internal-link')).map((a) => a.textContent),
-        // The guides: where Obsidian draws its own on the line above, in its colour and width.
+        marks: lines.filter((l) => l.textContent.includes('**')).length,
+        bold: lines.flatMap((l) => Array.from(l.querySelectorAll('.cm-strong'))).map((b) => b.textContent),
+        links: lines.flatMap((l) => Array.from(l.querySelectorAll('.cm-hmd-internal-link .cm-underline'))).map((a) => a.textContent),
+        face: lines.length ? [getComputedStyle(lines[0].querySelector('.cm-strong')).fontFamily, getComputedStyle(plain).fontFamily] : [],
+        // The guides: Obsidian's own, on the line above as on these.
         guides: (() => {
-          const own = Array.from(view.querySelectorAll('.cm-line')).find((l) => l.textContent.includes('is the doctrine'));
-          const ours = view.querySelector('.dr-as-text-words').closest('.cm-line');
-          const mark = (el) => { const s = getComputedStyle(el, el.matches('.cm-indent') ? '::before' : null); return [Math.round(el.getBoundingClientRect().left + (el.matches('.cm-indent') ? parseFloat(s.marginLeft) : 0)), s.borderRightColor, s.borderRightWidth]; };
-          return { own: Array.from(own.querySelectorAll('.cm-indent')).map(mark), ours: Array.from(ours.querySelectorAll('.cm-indent')).map(mark) };
+          const mark = (el) => { const s = getComputedStyle(el, '::before'); return [Math.round(el.getBoundingClientRect().left + parseFloat(s.marginLeft)), s.borderRightColor, s.borderRightWidth]; };
+          return { own: Array.from(plain.querySelectorAll('.cm-indent')).map(mark), ours: lines.length ? Array.from(lines[0].querySelectorAll('.cm-indent')).map(mark) : [] };
         })(),
       };
     });
-    const shown = await readUntil(look, (v) => v.blocks > 0 && v.bold.length > 0);
-    expect(shown.code).toBe(0);
+    const shown = await readUntil(look, (v) => v.lines > 0 && v.bold.length > 0);
     expect(shown.apart).toBe(0);
+    expect(shown.marks).toBe(0);
     expect(shown.bold).toEqual(['Function', 'Summary', 'Process']);
     expect(shown.links).toEqual(['Parliamentary oversight']);
+    expect(shown.face[0]).toBe(shown.face[1]);
     expect(shown.guides.ours).toEqual(shown.guides.own);
     await shot('as-text-editor');
-    // The cursor in them: the lines as typed, in the text's face, with no line round them.
-    await browser.executeObsidian(({ app }) => app.workspace.activeEditor.editor.setCursor({ line: 13, ch: 4 }));
+    // The cursor in a word in bold: that word's marks shown, as live preview shows them, the rest of the lines as they were;
+    // in the text's face and size, with no line round it, a long line hung by its indent.
+    await browser.executeObsidian(({ app }) => app.workspace.activeEditor.editor.setCursor({ line: 13, ch: 9 }));
     const raw = await readUntil(
       () => browser.execute(() => {
-        const lines = Array.from(document.querySelectorAll('.workspace-leaf.mod-active .cm-line.dr-as-text-raw')).filter((l) => !l.querySelector('.dr-as-text-words'));
-        const code = lines.map((l) => l.querySelector('.cm-inline-code')).find(Boolean);
+        const lines = Array.from(document.querySelectorAll('.workspace-leaf.mod-active .cm-line.dr-as-text-raw'));
+        const typed = lines.filter((l) => l.textContent.includes('**'));
+        const code = typed.map((l) => l.querySelector('.cm-inline-code')).find(Boolean);
         const plain = document.querySelector('.workspace-leaf.mod-active .cm-line:not(.dr-as-text-raw)');
         return {
-          lines: lines.map((l) => l.textContent.trim()),
-          rest: document.querySelectorAll('.workspace-leaf.mod-active .cm-line .dr-as-text-words').length,
+          lines: typed.map((l) => l.textContent.trim()),
+          marks: typed.flatMap((l) => Array.from(l.querySelectorAll('.cm-formatting-strong'))).map((m) => m.textContent),
           border: code ? getComputedStyle(code).borderTopWidth : '',
           face: code ? [getComputedStyle(code).fontFamily, getComputedStyle(plain).fontFamily] : [],
           size: code ? [getComputedStyle(code).fontSize, getComputedStyle(plain).fontSize] : [],
@@ -332,9 +336,8 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
       }),
       (v) => v.lines.length > 0
     );
-    // Only the line the cursor is on, as typed: in the text's face and size, no line round it, a long line hung by its indent.
     expect(raw.lines).toEqual(['ii. **Function**']);
-    expect(raw.rest).toBeGreaterThan(0);
+    expect(raw.marks).toEqual(['**', '**']);
     expect(raw.border).toBe('0px');
     expect(raw.face[0]).toBe(raw.face[1]);
     expect(raw.size[0]).toBe(raw.size[1]);
@@ -356,7 +359,7 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     const read = await readUntil(
       () => browser.execute(() => {
         const view = document.querySelector('.workspace-leaf.mod-active .markdown-preview-view');
-        return { code: view.querySelectorAll('li pre').length, bold: Array.from(view.querySelectorAll('.dr-as-text-block strong')).map((b) => b.textContent) };
+        return { code: view.querySelectorAll('li pre').length, bold: Array.from(view.querySelectorAll('li strong')).map((b) => b.textContent) };
       }),
       (v) => v.bold.length > 0
     );
@@ -450,93 +453,198 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     await shot('laid-out');
   });
 
-  it('draws a list written as text to the screen pixel as Obsidian draws its own list of the same shape, at a fractional size and zoom: every line where and as tall as its twin, every guide one straight column, the same', async function () {
-    const long = 'is the central government body of the parliamentary system that is composed of the executive branch and the legislative branch';
-    const twin = (m) => ['1. [[Parliament]]', `\t${m.i} **Summary**`, `\t*Parliament* ${long}`, '', `\t${m.ii} **Internal function**`, '', '', `\t${m.iii} **Upstream dependency**`, '', `\t${m.c1} [[Cabinet]]`, `\t\t${m.i} **Summary**`, '', '', `\t\t${m.c1b} [[Prime Minister]]`, `\t\t\t${m.i} **Summary**`, '\t\t\tThe *Prime Minister* (PM) is the head of government', '', `\t\t\t${m.ii} **Internal function**`, '', `\t${m.c2} [[Confidence chamber]]`, `\t\t${m.i} **Summary**`, '\t\tThe *confidence chamber*'].join('\n') + '\n';
+  it('draws a list written as text to the screen pixel as Obsidian draws its own list of the same shape, at a fractional size and zoom: every line where and as tall as its twin, its guides in the same columns of pixels, lit as the twin\'s', async function () {
+    const long = 'is the central body of the system made of the executive and the legislature';
+    const twin = (m) => ['1. [[Parliament]]', `\t${m.i} **Summary**`, `\t*Parliament* ${long}`, '', `\t${m.ii} **Function**`, '', '', `\t${m.iii} **Upstream**`, '', `\t${m.c1} [[Cabinet]]`, `\t\t${m.i} **Summary**`, '', '', `\t\t${m.c1b} [[PM]]`, `\t\t\t${m.i} **Summary**`, '\t\t\tThe *PM* heads it', '', `\t\t\t${m.ii} **Function**`, '', `\t${m.c2} [[Confidence]]`, `\t\t${m.i} **Summary**`, '\t\tThe *chamber*'];
     const own = twin({ i: '1.', ii: '2.', iii: '3.', c1: '4.', c1b: '1.', c2: '5.' });
     const ours = twin({ i: 'i.', ii: 'ii.', iii: 'iii.', c1: '1.1.', c1b: '1.1.', c2: '1.2.' });
-    const was = await browser.executeObsidian(async ({ app }, own, ours) => {
+    // In one note, so both lists stand on the same edge, in the same width.
+    const second = own.length + 3;
+    const was = await browser.executeObsidian(async ({ app }, text) => {
       const was = app.vault.getConfig('baseFontSize');
       app.vault.setConfig('baseFontSize', 15);
       if (typeof app.updateFontSize === 'function') app.updateFontSize();
       require('electron').webFrame.setZoomFactor(1.1);
-      const put = async (path, text) => { const had = app.vault.getAbstractFileByPath(path); return had ? (await app.vault.modify(had, text), had) : app.vault.create(path, text); };
-      const left = app.workspace.getLeaf(false);
-      await left.openFile(await put('Politics/Twin own.md', own), { state: { mode: 'source', source: false } });
-      const right = app.workspace.getLeaf('split', 'vertical');
-      await right.openFile(await put('Politics/Twin ours.md', ours), { state: { mode: 'source', source: false } });
-      [left, right].forEach((leaf, i) => { leaf.view.editor.setCursor({ line: 0, ch: 0 }); leaf.containerEl.dataset.drTwin = i ? 'ours' : 'own'; });
+      const had = app.vault.getAbstractFileByPath('Politics/Twins.md');
+      const file = had ? (await app.vault.modify(had, text), had) : await app.vault.create('Politics/Twins.md', text);
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source', source: false } });
       return was;
-    }, own, ours);
+    }, own.concat(['', 'Part', '']).concat(ours).join('\n') + '\n');
     try {
-      await browser.pause(1200);
-      // Each line: its height, its first character's x and its guides' (from its list's own first line), and where it stands on the screen.
-      const lines = (which) => browser.execute((which) => {
-        const root = document.querySelector(`[data-dr-twin="${which}"] .cm-content`);
-        const x0 = root.getBoundingClientRect().left;
-        return Array.from(root.children).map((r) => {
-          const box = r.getBoundingClientRect();
-          const guides = Array.from(r.querySelectorAll('.cm-indent')).filter((s) => parseFloat(getComputedStyle(s, '::before').borderInlineEndWidth) > 0).map((s) => s.getBoundingClientRect().left + parseFloat(getComputedStyle(s, '::before').marginInlineStart) - x0);
-          const walk = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
-          let first = null;
-          for (let n = walk.nextNode(); n && first === null; n = walk.nextNode()) {
-            const i = n.data.search(/\S/);
-            if (i < 0) continue;
-            const g = document.createRange();
-            g.setStart(n, i);
-            g.setEnd(n, i + 1);
-            first = g.getBoundingClientRect().left - x0;
-          }
-          return { h: box.height, top: box.top, bottom: box.bottom, first, guides, x0 };
-        });
-      }, which);
-      const a = await lines('own');
-      const b = await lines('ours');
-      expect(b.length).toBe(a.length);
-      a.forEach((row, i) => {
-        expect([i, Math.abs(b[i].h - row.h) < 0.01]).toEqual([i, true]);
-        expect([i, row.first === null ? null : Math.abs(b[i].first - row.first) < 0.01]).toEqual([i, row.first === null ? null : true]);
-        expect([i, b[i].guides.length, b[i].guides.every((x, k) => Math.abs(x - row.guides[k]) < 0.01)]).toEqual([i, row.guides.length, true]);
-      });
-      // The screen pixels: in each list, each guide lights one column of pixels all the way down (read where nothing else is
-      // drawn beside it), and the two lists' columns stand the same distance apart from their content's edge.
-      const png = await browser.takeScreenshot();
-      const columns = await browser.execute(async (b64, twins) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${b64}`;
-        await img.decode();
-        const c = document.createElement('canvas');
-        [c.width, c.height] = [img.width, img.height];
-        const g = c.getContext('2d');
-        g.drawImage(img, 0, 0);
-        const dpr = img.width / window.innerWidth;
-        return twins.map((rows) => {
-          const seen = [new Set(), new Set(), new Set()];
-          rows.forEach((row) => row.guides.forEach((x, k) => {
-            if (row.first !== null && row.first < x + 8) return;
+      // One list's lines from the content's edge: height, first character, guides and which are lit, and their pixels.
+      const read = async (first, cursor) => {
+        const rows = await browser.executeObsidian(async ({ app }, first, cursor, n) => {
+          const editor = app.workspace.activeEditor.editor;
+          editor.focus();
+          editor.setCursor({ line: first + cursor, ch: 0 });
+          const view = editor.cm;
+          view.dispatch({ effects: require('@codemirror/view').EditorView.scrollIntoView(view.state.doc.line(first + 1).from, { y: 'start', yMargin: 40 }) });
+          await new Promise((r) => setTimeout(r, 400));
+          const x0 = view.contentDOM.getBoundingClientRect().left;
+          return Array.from({ length: n }, (_, i) => {
+            const at = view.domAtPos(view.state.doc.line(first + i + 1).from);
+            const el = (at.node.nodeType === 1 ? at.node : at.node.parentElement).closest('.cm-line');
+            const box = el.getBoundingClientRect();
+            const ind = Array.from(el.querySelectorAll('.cm-indent')).filter((s) => parseFloat(getComputedStyle(s, '::before').borderInlineEndWidth) > 0);
+            const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let start = null;
+            for (let t = walk.nextNode(); t && start === null; t = walk.nextNode()) {
+              const k = t.data.search(/\S/);
+              if (k < 0) continue;
+              const g = document.createRange();
+              g.setStart(t, k);
+              g.setEnd(t, k + 1);
+              start = g.getBoundingClientRect().left - x0;
+            }
+            return { h: box.height, top: box.top, bottom: box.bottom, x0, first: start, guides: ind.map((s) => s.getBoundingClientRect().left + parseFloat(getComputedStyle(s, '::before').marginInlineStart) - x0), active: ind.map((s) => s.classList.contains('cm-active-indent')) };
+          });
+        }, first, cursor, own.length);
+        const png = await browser.takeScreenshot();
+        const pixels = await browser.execute(async (b64, rows) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await img.decode();
+          const c = document.createElement('canvas');
+          [c.width, c.height] = [img.width, img.height];
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0);
+          const dpr = img.width / window.innerWidth;
+          return rows.map((row) => row.guides.map((x) => {
+            if ((row.first !== null && row.first < x + 8) || row.bottom * dpr > img.height) return null;
             const left = Math.round((row.x0 + x) * dpr) - 4;
-            for (let y = Math.ceil(row.top * dpr) + 1; y < Math.floor(row.bottom * dpr) - 1; y++) {
+            const cells = [];
+            for (let y = Math.ceil(row.top * dpr); y < Math.floor(row.bottom * dpr); y++) {
               const d = g.getImageData(left, y, 9, 1).data;
               const lit = [];
-              for (let i = 0; i < 9; i++) if (d[i * 4] > 25 || d[i * 4 + 1] > 25 || d[i * 4 + 2] > 25) lit.push(left + i - Math.round(row.x0 * dpr));
-              seen[k].add(lit.join(','));
+              let max = 0;
+              for (let i = 0; i < 9; i++) { const v = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); if (v > 20) { lit.push(left + i - Math.round(row.x0 * dpr)); max = Math.max(max, v); } }
+              cells.push(`${lit.join(',')}@${max}`);
             }
+            return cells;
           }));
-          return seen.map((set) => [...set]);
+        }, png, rows);
+        return { rows, pixels };
+      };
+      // With the cursor at the top, and on an item with lines under it (whose guide Obsidian lights).
+      for (const cursor of [0, 13]) {
+        const a = await read(0, cursor);
+        const b = await read(second, cursor);
+        a.rows.forEach((row, i) => {
+          const q = b.rows[i];
+          expect([i, Math.abs(q.h - row.h) < 0.01, row.first === null ? q.first : Math.abs(q.first - row.first) < 0.01]).toEqual([i, true, row.first === null ? null : true]);
+          expect([i, q.guides.length, q.guides.every((x, k) => Math.abs(x - row.guides[k]) < 0.01), q.active]).toEqual([i, row.guides.length, true, row.active]);
+          // The same pixels down each guide (a line standing a fraction of a pixel lower may cover one row more).
+          a.pixels[i].forEach((cells, k) => {
+            const theirs = b.pixels[i][k];
+            if (!cells || !theirs) return;
+            const m = Math.min(cells.length, theirs.length);
+            expect([i, k, theirs.slice(0, m), Math.abs(cells.length - theirs.length) <= 1]).toEqual([i, k, cells.slice(0, m), true]);
+          });
         });
-      }, png, [a, b]);
-      // (A row a guide leaves unlit, where Obsidian's own leaves one too, is no column.)
-      columns.forEach((guides) => guides.forEach((cols) => expect(cols.filter(Boolean).length).toBe(1)));
-      expect(columns[1]).toEqual(columns[0]);
+      }
       await shot('twins');
     } finally {
       await browser.executeObsidian(({ app }, was) => {
         require('electron').webFrame.setZoomFactor(1);
         app.vault.setConfig('baseFontSize', was || 16);
         if (typeof app.updateFontSize === 'function') app.updateFontSize();
-        app.workspace.getLeavesOfType('markdown').filter((l) => l.containerEl.dataset.drTwin === 'ours').forEach((l) => l.detach());
       }, was);
     }
+  });
+
+  it('draws the words of a list written as text as live preview draws those of Obsidian\'s own list, where Markdown takes a line for code too: every word in its place, size and look, an element\'s marks shown only where the cursor touches it in an editor in focus', async function () {
+    const body = (i, c, ii) => `1. [[Parliament]]\n\t${i} **Summary**\n\n\t${c} [[Cabinet]]\n\t\t${i} **Summary** and *more* ==hi== ~~no~~\n\n\t\t${c} [[PM|Prime]] leads [md](https://e.com)\n\t\t\t${i} **Summary** #tag\n\t\t\tThe *PM* heads [[Note]]\n\n\t\t\t${ii} ***Both*** \`code\` [^1]\n`;
+    const seen = {};
+    for (const [name, text] of [['own', body('1.', '2.', '2.')], ['ours', body('i.', '1.1.', 'ii.')]]) {
+      await browser.executeObsidian(async ({ app }, name, text) => {
+        const path = `Politics/Words ${name}.md`;
+        const had = app.vault.getAbstractFileByPath(path);
+        const file = had ? (await app.vault.modify(had, text), had) : await app.vault.create(path, text);
+        await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source', source: false } });
+      }, name, text);
+      seen[name] = [];
+      for (const [line, needle] of [[0, null], [6, 'Prime'], [6, 'md'], [7, 'Summary'], [8, 'Note'], [10, 'Both'], [10, 'code'], [4, 'hi']]) {
+        for (const focus of [true, false]) {
+          seen[name].push(await browser.executeObsidian(async ({ app }, line, needle, focus) => {
+            const e = app.workspace.activeEditor.editor;
+            e.focus();
+            e.setCursor({ line, ch: needle ? e.getLine(line).indexOf(needle) + 1 : 0 });
+            if (!focus) e.cm.contentDOM.blur();
+            await new Promise((r) => setTimeout(r, 250));
+            const view = e.cm;
+            return [4, 6, 7, 8, 10].map((n) => {
+              const at = view.domAtPos(view.state.doc.line(n + 1).from);
+              const el = (at.node.nodeType === 1 ? at.node : at.node.parentElement).closest('.cm-line');
+              const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+              const words = [];
+              for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+                const re = /\S+/g;
+                let m;
+                while ((m = re.exec(t.data))) {
+                  const r = document.createRange();
+                  r.setStart(t, m.index);
+                  r.setEnd(t, m.index + m[0].length);
+                  const box = r.getBoundingClientRect();
+                  const cs = getComputedStyle(t.parentElement);
+                  let deco = '';
+                  for (let x = t.parentElement; x && x !== el; x = x.parentElement) if (getComputedStyle(x).textDecorationLine !== 'none') deco += getComputedStyle(x).textDecorationLine;
+                  words.push([m[0], box.left, box.width, cs.fontFamily, cs.fontWeight, cs.fontStyle, cs.color, deco, cs.backgroundColor, cs.opacity]);
+                }
+              }
+              // From the first word after the marker, whose width differs by its numbering.
+              const rest = words.slice(1);
+              return rest.map((w) => [w[0], Math.round((w[1] - rest[0][1]) * 100) / 100, Math.round(w[2] * 100) / 100].concat(w.slice(3)).join('~')).concat([`height ${Math.round(el.getBoundingClientRect().height * 100) / 100}`]);
+            });
+          }, line, needle, focus));
+        }
+      }
+    }
+    seen.own.forEach((lines, i) => lines.forEach((words, k) => expect([i, k, seen.ours[i][k]]).toEqual([i, k, words])));
+  });
+
+  it('renders a list written as text in reading view as Obsidian renders its own of the same shape: every item, marker and word where and as its twin\'s, each item\'s label its marker; a list Markdown splits into blocks drawn whole, and kept current when a later block changes', async function () {
+    const long = 'is the central body of the system made of the executive and the legislature';
+    const twin = (m) => ['1. [[Parliament]]', `\t${m.i} **Summary**`, `\t*Parliament* ${long}`, '', `\t${m.ii} **Function**`, '', `\t${m.c1} [[Cabinet]]`, `\t\t${m.i} **Summary**`, '', `\t\t${m.c1b} [[PM]]`, `\t\t\t${m.i} **Summary**`, '\t\t\tThe *PM* heads it', '', `${m.a} First`, `\t${m.i} sub`, '', `\t${m.ii} sub two`, `${m.b} Second`, '', 'After.'].join('\n') + '\n';
+    const read = (name, text) => browser.executeObsidian(async ({ app }, name, text) => {
+      const path = `Politics/Read ${name}.md`;
+      const had = app.vault.getAbstractFileByPath(path);
+      const file = had ? (await app.vault.modify(had, text), had) : await app.vault.create(path, text);
+      const leaf = app.workspace.getLeaf(false);
+      if (!leaf.view.file || leaf.view.file.path !== path) await leaf.openFile(file, { state: { mode: 'preview' } });
+      await new Promise((r) => setTimeout(r, 1200));
+      const view = leaf.view.previewMode.containerEl;
+      const sizer = view.querySelector('.markdown-preview-sizer');
+      const x0 = sizer.getBoundingClientRect().left;
+      const walk = document.createTreeWalker(sizer, NodeFilter.SHOW_TEXT);
+      const words = [];
+      let y0 = null;
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        if (t.parentElement.closest('.mod-header, .dr-note-head, .dr-note-place, .inline-title, .mod-footer, .embedded-backlinks')) continue;
+        const re = /\S+/g;
+        let m;
+        while ((m = re.exec(t.data))) {
+          const r = document.createRange();
+          r.setStart(t, m.index);
+          r.setEnd(t, m.index + m[0].length);
+          const b = r.getBoundingClientRect();
+          if (y0 === null) y0 = b.top;
+          const cs = getComputedStyle(t.parentElement);
+          words.push([m[0], Math.round((b.left - x0) * 100) / 100, Math.round((b.top - y0) * 100) / 100, Math.round(b.width * 100) / 100, cs.fontWeight, cs.fontStyle, cs.color].join('~'));
+        }
+      }
+      const items = Array.from(sizer.querySelectorAll('li')).map((li) => [Math.round((li.getBoundingClientRect().left - x0) * 100) / 100, Math.round(li.getBoundingClientRect().height * 100) / 100, getComputedStyle(li, '::marker').color]);
+      const markers = Array.from(sizer.querySelectorAll('li')).map((li) => li.dataset.marker || '');
+      return { words, items, markers };
+    }, name, text);
+    const own = await read('own', twin({ i: '1.', ii: '2.', c1: '3.', c1b: '1.', a: '1.', b: '2.' }));
+    const ours = await read('ours', twin({ i: 'i.', ii: 'ii.', c1: '1.1.', c1b: '1.1.', a: 'a.', b: 'b.' }));
+    expect(ours.items).toEqual(own.items);
+    expect(ours.words).toEqual(own.words);
+    expect(ours.markers).toEqual(['', 'i.', 'ii.', '1.1.', 'i.', '1.1.', 'i.', 'a.', 'i.', 'ii.', 'b.']);
+    await shot('own-lists-reading');
+    // A later block of the split list changed alone (its text only): the list drawn whole again, with it.
+    const changed = await read('ours', twin({ i: 'i.', ii: 'ii.', c1: '1.1.', c1b: '1.1.', a: 'a.', b: 'b.' }).replace('sub two', 'sub three'));
+    expect(changed.words.filter((w) => w.startsWith('three~') || w.startsWith('two~')).map((w) => w.split('~')[0])).toEqual(['three']);
   });
 
   it('draws an outline\'s guides as Obsidian draws its own, in every look and mode: one for each level of a line\'s indent, each where its level\'s stand, none on an empty line', async function () {

@@ -4,54 +4,24 @@
 /* A line indented past its list after a blank line is code to         */
 /* Markdown. Under a list, and above all under an outline written as   */
 /* text (2.1., i.), that is the note's own words and items, indented   */
-/* to sit under them: they are drawn as the text they are, each run of */
-/* lines rendered as Markdown at its indent. In the editor each stays  */
-/* a line of its own, laid out as a line of Obsidian's lists, its      */
-/* words drawn as text but where the cursor is, as live preview shows  */
-/* the rest of a note.                                                 */
-/* The note's text is left as written. Fenced code, and indented code  */
-/* after words at the margin, stay code.                               */
+/* to sit under them. In the editor each such line stays a line of its */
+/* own, laid out as a line of Obsidian's lists, its words drawn as     */
+/* live preview draws any line's. (Reading view renders such a list as */
+/* Obsidian's own, own-lists.js.) The note's text is left as written.  */
+/* Fenced code, and indented code after words at the margin, stay code.*/
 /* ------------------------------------------------------------------ */
 
-import { Component, Keymap, MarkdownRenderChild, MarkdownRenderer } from 'obsidian';
+import { Component, Keymap, MarkdownRenderer } from 'obsidian';
 import { syntaxTree } from '@codemirror/language';
-import { RangeSetBuilder, StateField } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { indentDepth, indentOf } from '../core/text.js';
+import { StateField } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import { indentOf } from '../core/text.js';
 import { layLine } from './lists-editor.js';
+import { EMPHASIS, inlineParts } from './inline-text.js';
 import { numberHead } from './outline-layout.js';
 
 // A list item of any kind: a dash, a number, an outline number, a letter or numeral.
 const LISTISH = /^[ \t\u00a0]*(?:[-*+]|\d+(?:\.\d+)*[.)]?|[a-z]+[.)])[ \t]/i;
-
-/** Lines in runs split at blank lines. */
-function groupsOf(lines) {
-  const groups = [];
-  let open = null;
-  lines.forEach((line) => {
-    if (!line.trim()) return void (open = null);
-    if (!open) groups.push((open = []));
-    open.push(line);
-  });
-  return groups;
-}
-
-/**
- * Renders lines of a note as its text into `root`: each run of lines
- * Markdown on its own, its first line's indent taken off and given back
- * as an indent (--dr-indent levels), so no line is code. `levelOf(group,
- * i)` gives a run's level; by default its indent from the margin.
- */
-export function renderAsText(app, root, lines, sourcePath, component, levelOf = (group) => Math.round(indentDepth(group[0]) / 4)) {
-  const doc = root.ownerDocument;
-  groupsOf(lines).forEach((group, i) => {
-    const part = root.appendChild(doc.createElement('div'));
-    part.className = 'dr-as-text';
-    part.style.setProperty('--dr-indent', String(Math.max(0, levelOf(group, i))));
-    // Lines after the first carry on its paragraph, whatever their indent: Markdown never makes them code.
-    MarkdownRenderer.render(app, [group[0].replace(/^[ \t\u00a0]+/, '')].concat(group.slice(1)).join('\n'), part, sourcePath, component);
-  });
-}
 
 /** Whether the block above a line, past blank lines, is a list: an item, or a line indented under one. */
 function underList(lineAt, n) {
@@ -82,138 +52,255 @@ export function codeRuns(state) {
 
 // Words that open a block of their own (a list, a quote, a heading, a table, a fence) stay as typed: drawn in the line, they would not be a line.
 const BLOCKISH = /^(?:[-*+](?:[ \t]|$)|>|#{1,6}(?:[ \t]|$)|\||`{3}|~{3})/;
+const HIDE = Decoration.replace({});
+// Each of these lines' words, out of Obsidian's code: a span round them, outside Obsidian's code span, that gives back the
+// code's padding and takes off its look (dr-code-text).
+const WORDS = Decoration.mark({ class: 'dr-code-text' });
 
-/**
- * What follows the indent of a line Markdown takes for code, drawn as the note's text in its place in the line: an
- * item's marker (`head`) as the marker of a line of Obsidian's lists, and the words rendered as Markdown (Obsidian's
- * own renderer), a link opening what it links to. The line itself stays the editor's, as every line of Obsidian's own
- * lists is: a block in its place would be painted on a pixel grid of its own (Obsidian contains the paint of every
- * block in the editor), and its guides would stand a pixel off the lines' at a fractional size.
- */
-class Words extends WidgetType {
-  constructor(app, head, text, path) {
+/** An element Obsidian draws as a widget where the cursor is not (an embed, maths): drawn by Obsidian's renderer. */
+class Rendered extends WidgetType {
+  constructor(app, source, path) {
     super();
     this.app = app;
-    this.head = head;
-    this.text = text;
+    this.source = source;
     this.path = path;
   }
 
   eq(other) {
-    return other.head === this.head && other.text === this.text && other.path === this.path;
+    return other.source === this.source && other.path === this.path;
   }
 
   toDOM(view) {
-    const doc = view.dom.ownerDocument;
-    const span = doc.createElement('span');
-    span.className = 'dr-as-text-words';
-    if (this.head) {
-      const marker = span.appendChild(doc.createElement('span'));
-      marker.className = 'dr-list-prefix cm-formatting-list cm-formatting-list-ol';
-      marker.textContent = this.head;
-    }
-    // Obsidian's class for rendered Markdown, so the words are drawn as its own are.
-    const words = span.appendChild(doc.createElement('span'));
-    words.className = 'markdown-rendered';
+    const span = view.dom.ownerDocument.createElement('span');
+    span.className = 'dr-as-text-words markdown-rendered';
     span.drComponent = new Component();
     span.drComponent.load();
-    if (this.text.trim()) MarkdownRenderer.render(this.app, this.text, words, this.path, span.drComponent).then(() => view.requestMeasure());
-    span.addEventListener('mousedown', (e) => {
-      const link = e.target.closest && e.target.closest('a.internal-link');
-      if (!link) return;
-      e.preventDefault();
-      this.app.workspace.openLinkText(link.getAttribute('data-href') || link.textContent, this.path, Keymap.isModEvent(e));
-    });
+    MarkdownRenderer.render(this.app, this.source, span, this.path, span.drComponent).then(() => view.requestMeasure());
     return span;
   }
 
   destroy(dom) {
     if (dom.drComponent) dom.drComponent.unload();
   }
+}
 
-  // A press on a link is the link's; anywhere else the editor puts the cursor there, and the line shows as typed.
+/**
+ * A link whose marks are hidden, the cursor not in it, drawn as live preview draws one: an internal link
+ * `cm-hmd-internal-link > is-unresolved > cm-underline`, a link out `cm-link > cm-underline` and its address's mark
+ * (its icon drawn by Obsidian's styles), each with the classes of what it is in (`cls`). Pressed, it opens.
+ */
+class Link extends WidgetType {
+  constructor(app, { words, href, internal, unresolved, alias, cls, path }) {
+    super();
+    this.app = app;
+    this.spec = { words, href, internal, unresolved, alias, cls, path };
+    this.key = JSON.stringify(this.spec);
+  }
+
+  eq(other) {
+    return other.key === this.key;
+  }
+
+  toDOM(view) {
+    const { words, href, internal, unresolved, alias, cls, path } = this.spec;
+    const doc = view.dom.ownerDocument;
+    const root = doc.createElement('span');
+    const outer = root.appendChild(doc.createElement('span'));
+    outer.className = cls.concat(internal ? ['cm-hmd-internal-link'].concat(alias ? ['cm-link-alias'] : []) : ['cm-link']).join(' ');
+    const holder = internal && unresolved ? outer.appendChild(doc.createElement('span')) : outer;
+    if (holder !== outer) holder.className = 'is-unresolved';
+    const underline = holder.appendChild(doc.createElement('span'));
+    underline.className = 'cm-underline';
+    underline.tabIndex = -1;
+    underline.textContent = words;
+    if (!internal) root.appendChild(doc.createElement('span')).className = cls.concat(['cm-formatting', 'cm-formatting-link-string', 'cm-string', 'cm-url', 'external-link']).join(' ');
+    root.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      if (internal) this.app.workspace.openLinkText(href, path, Keymap.isModEvent(e));
+      else window.open(href);
+    });
+    return root;
+  }
+
   ignoreEvent(event) {
-    return !!(event.target && event.target.closest && event.target.closest('a'));
+    return event.type === 'mousedown';
   }
 }
 
+const END = { strongem: 'cm-formatting-strong-end cm-formatting-em-end', strong: 'cm-formatting-strong-end', em: 'cm-formatting-em-end', strike: 'cm-formatting-strikethrough-end', highlight: 'cm-formatting-highlight-end' };
+
 /**
- * The editor's part, a state field: `pathOf(state)` the note's path,
- * `live(state)` whether live preview is on (source mode shows the text as
- * it is).
+ * The words of a line Markdown takes for code (`text`, at `base` in the document), drawn as live preview draws the words
+ * of any other line: each token in a span of Obsidian's own classes, an element's marks hidden but where it is `shown`
+ * (the cursor touches it in a focused editor, or in source mode always), a link opening what it links to.
  */
-export function codeAsTextField(app, pathOf, live, widthOf) {
-  const build = (state, runs) => {
-    const out = new RangeSetBuilder();
-    const doc = state.doc;
-    const isLive = live(state);
-    const width = widthOf();
-    const tab = state.tabSize || 4;
-    const lineOf = (i) => (i >= 0 && i < doc.lines ? doc.line(i + 1).text : '');
-    runs.forEach(({ from, to }) => {
-      // Every line a line of the editor's, laid out as every line of the list is (lists-editor.js), not at its tab stops
-      // as code. In live preview its words are drawn as the note's text but on the line the cursor is on, as live preview
-      // shows the rest of a note; in source mode every line as typed.
-      for (let n = from; n <= to; n++) {
-        const line = doc.line(n);
-        if (!line.text.trim()) continue;
-        const head = numberHead(lineOf, n - 1);
-        const after = line.from + indentOf(line.text).length;
-        const words = doc.sliceString(after + head.length, line.to);
-        const typing = state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from);
-        const drawn = isLive && !typing && !BLOCKISH.test(words);
-        layLine(out, line, head, width, tab, { code: true, drawn, extra: 'dr-as-text-raw' });
-        if (drawn) out.add(after, line.to, Decoration.replace({ widget: new Words(app, head, words, pathOf(state)) }));
-      }
+function paintWords(app, text, base, path, shown, add) {
+  const mark = (from, to, cls, attributes) => from < to && add(base + from, base + to, Decoration.mark(attributes ? { class: cls.join(' '), attributes } : { class: cls.join(' ') }));
+  const hide = (from, to) => from < to && add(base + from, base + to, HIDE);
+  const range = (from, to, parts, cls) => {
+    let at = from;
+    parts.forEach((part) => {
+      if (cls.length) mark(at, part.from, cls);
+      paint(part, cls);
+      at = part.to;
     });
-    return { runs, live: isLive, deco: out.finish() };
+    if (cls.length) mark(at, to, cls);
   };
-  return StateField.define({
-    create: (state) => build(state, codeRuns(state)),
-    update: (value, tr) => {
-      const reparsed = tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState);
-      if (!reparsed && !tr.selection && live(tr.state) === value.live) return value;
-      return build(tr.state, reparsed ? codeRuns(tr.state) : value.runs);
-    },
-    provide: (field) => EditorView.decorations.from(field, (value) => value.deco),
+  const paint = (part, cls) => {
+    const show = shown(base + part.from, base + part.to);
+    const src = text.slice(part.from, part.to);
+    if (EMPHASIS[part.kind]) {
+      const words = cls.concat(EMPHASIS[part.kind].words.split(' '));
+      const format = words.concat(EMPHASIS[part.kind].format.split(' '));
+      if (show) mark(...part.open, format);
+      else hide(...part.open);
+      range(...part.inner, part.parts, words);
+      if (show) mark(...part.close, format.concat(END[part.kind].split(' ')));
+      else hide(...part.close);
+    } else if (part.kind === 'code') {
+      const code = cls.concat(['cm-inline-code', 'dr-code']);
+      const format = code.concat(['cm-formatting', 'cm-formatting-code']);
+      if (show) mark(...part.open, format);
+      else hide(...part.open);
+      mark(...part.inner, code);
+      if (show) mark(...part.close, format.concat(['cm-formatting-code-end']));
+      else hide(...part.close);
+    } else if (part.kind === 'wikilink') {
+      const target = text.slice(...part.target);
+      const linkpath = target.split('#')[0].split('^')[0].trim();
+      const unresolved = !!linkpath && !app.metadataCache.getFirstLinkpathDest(linkpath, path);
+      // Shown, each token one span, as Obsidian's are: an unresolved link's class with them (it outweighs the link's colour, as
+      // it does inside it).
+      const link = (from, to, extra) => mark(from, to, cls.concat(['cm-hmd-internal-link'], extra, unresolved ? ['is-unresolved'] : []));
+      if (show) {
+        mark(...part.open, cls.concat(['cm-formatting-link', 'cm-formatting-link-start']));
+        link(...part.target, []);
+        if (part.alias) {
+          link(part.target[1], part.alias[0], ['cm-link-alias-pipe']);
+          link(...part.alias, ['cm-link-alias']);
+        }
+        mark(...part.close, cls.concat(['cm-formatting-link', 'cm-formatting-link-end']));
+      } else {
+        const words = text.slice(...(part.alias || part.target));
+        add(base + part.from, base + part.to, Decoration.replace({ widget: new Link(app, { words, href: target, internal: true, unresolved, alias: !!part.alias, cls, path }) }));
+      }
+    } else if (part.kind === 'link') {
+      const url = text.slice(...part.url);
+      if (show) {
+        const bracket = cls.concat(['cm-formatting', 'cm-formatting-link', 'cm-link']);
+        const string = cls.concat(['cm-formatting', 'cm-formatting-link-string', 'cm-string', 'cm-url']);
+        mark(...part.open, bracket);
+        range(...part.label, part.parts, cls.concat(['cm-link']));
+        mark(part.label[1], part.label[1] + 1, bracket);
+        mark(part.label[1] + 1, part.url[0], string);
+        mark(...part.url, cls.concat(['cm-string', 'cm-url']));
+        mark(part.url[1], part.to, string);
+      } else {
+        const words = text.slice(...part.label).replace(/[*_~=`]/g, '');
+        add(base + part.from, base + part.to, Decoration.replace({ widget: new Link(app, { words, href: url, internal: false, unresolved: false, alias: false, cls, path }) }));
+      }
+    } else if (part.kind === 'embed' || part.kind === 'math') {
+      if (!show) return void add(base + part.from, base + part.to, Decoration.replace({ widget: new Rendered(app, src, path) }));
+      const math = part.kind === 'math';
+      mark(...part.open, cls.concat(math ? ['cm-formatting', 'cm-formatting-math', 'cm-formatting-math-begin', 'cm-math'] : ['cm-formatting', 'cm-formatting-embed', 'cm-formatting-link', 'cm-formatting-link-start']));
+      mark(...part.inner, cls.concat(math ? ['cm-math'] : ['cm-hmd-embed', 'cm-hmd-internal-link']));
+      mark(...part.close, cls.concat(math ? ['cm-formatting', 'cm-formatting-math', 'cm-formatting-math-end', 'cm-math'] : ['cm-formatting-link', 'cm-formatting-link-end']));
+    } else if (part.kind === 'footref') {
+      const ref = cls.concat(['cm-footref', 'cm-hmd-barelink']);
+      mark(...part.open, ref.concat(['cm-formatting', 'cm-formatting-link', 'cm-formatting-link-start']));
+      mark(...part.inner, ref);
+      mark(...part.close, ref.concat(['cm-formatting', 'cm-formatting-link', 'cm-formatting-link-end']));
+    } else if (part.kind === 'tag') {
+      const tag = cls.concat(['cm-hashtag', 'cm-meta', `cm-tag-${part.name}`]);
+      mark(...part.open, tag.concat(['cm-formatting', 'cm-formatting-hashtag', 'cm-hashtag-begin']));
+      mark(...part.inner, tag.concat(['cm-hashtag-end']));
+    }
+  };
+  range(0, text.length, inlineParts(text), []);
+}
+
+// The runs of lines Markdown takes for code under a list, kept as the document and its parse change.
+const runsField = StateField.define({
+  create: (state) => codeRuns(state),
+  update: (runs, tr) => (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? codeRuns(tr.state) : runs),
+});
+
+/** Each non-blank line of those runs that the editor shows: [line, the line's number]. */
+function runLines(view) {
+  const doc = view.state.doc;
+  const out = [];
+  view.state.field(runsField).forEach(({ from, to }) => {
+    for (let n = from; n <= to; n++) {
+      const line = doc.line(n);
+      if (line.text.trim() && view.visibleRanges.some((r) => r.from <= line.to && r.to >= line.from)) out.push([line, n]);
+    }
   });
+  return out;
 }
 
 /**
- * Reading view: a code block Obsidian rendered in a list item, indented
- * there (not fenced), rendered as the note's text in its place.
+ * The editor's part: every line Markdown takes for code under a list stays a line of the editor's, laid out as every line
+ * of the list is (lists-editor.js), its words drawn as live preview draws the words of any other line (paintWords), its
+ * indent and guides Obsidian's own. `pathOf(state)` the note's path, `live(state)` whether live preview is on.
  */
-export function codeAsTextReading(app, root, ctx) {
-  const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(root) : null;
-  if (!info) return;
-  const source = info.text.split('\n').slice(info.lineStart, info.lineEnd + 1);
-  root.querySelectorAll('li > pre').forEach((pre) => {
-    const code = pre.querySelector('code');
-    if (!code || /language-/.test(code.className)) return;
-    const lines = code.textContent.replace(/\n$/, '').split('\n');
-    const first = lines.find((l) => l.trim());
-    const at = first ? source.findIndex((l) => l.trim() === first.trim()) : -1;
-    if (at < 0) return;
-    for (let i = at - 1; i >= 0; i--) {
-      if (!source[i].trim()) continue;
-      if (/^[ \t\u00a0]*(```|~~~)/.test(source[i])) return;
-      break;
-    }
-    // Each run at its indent in the note, counted from the item the block is in: the code's own lines lose that indent.
-    const within = [];
-    for (let li = pre.parentElement; li && root.contains(li); li = li.parentElement) if (li.tagName === 'LI') within.push(li);
-    let from = at;
-    const levelOf = (group) => {
-      const n = source.findIndex((l, i) => i >= from && l.trim() === group[0].trim());
-      if (n < 0) return 0;
-      from = n + 1;
-      return Math.round(indentDepth(source[n]) / 4) - (within.length - 1);
-    };
-    const div = root.ownerDocument.createElement('div');
-    div.className = 'dr-as-text-block';
-    const child = new MarkdownRenderChild(div);
-    ctx.addChild(child);
-    renderAsText(app, div, lines, ctx.sourcePath, child, levelOf);
-    pre.replaceWith(div);
-  });
+export function codeAsText(app, pathOf, live, widthOf) {
+  const changed = (u) => u.docChanged || u.viewportChanged || syntaxTree(u.state) !== syntaxTree(u.startState) || live(u.state) !== live(u.startState);
+  const words = ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = this.build(view);
+      }
+
+      update(u) {
+        if (changed(u)) this.decorations = this.build(u.view);
+      }
+
+      build(view) {
+        const ranges = [];
+        runLines(view).forEach(([line]) => {
+          const after = line.from + indentOf(line.text).length;
+          if (after < line.to) ranges.push(WORDS.range(after, line.to));
+        });
+        return Decoration.set(ranges, true);
+      }
+    },
+    // Drawn round every other decoration, so round Obsidian's code span, whose look it takes off.
+    { provide: (plugin) => EditorView.outerDecorations.of((view) => (view.plugin(plugin) ? view.plugin(plugin).decorations : Decoration.none)) }
+  );
+  const lines = ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = this.build(view);
+      }
+
+      update(u) {
+        if (changed(u) || u.selectionSet || u.focusChanged) this.decorations = this.build(u.view);
+      }
+
+      build(view) {
+        const state = view.state;
+        const isLive = live(state);
+        const width = widthOf();
+        const tab = state.tabSize || 4;
+        const doc = state.doc;
+        const lineOf = (i) => (i >= 0 && i < doc.lines ? doc.line(i + 1).text : '');
+        const path = pathOf(state);
+        // As live preview shows any line's words: an element's marks only where the cursor touches it, in the editor in focus.
+        const shown = (from, to) => !isLive || (view.hasFocus && state.selection.ranges.some((r) => r.from <= to && r.to >= from));
+        const ranges = [];
+        const add = (from, to, deco) => ranges.push(deco.range(from, to));
+        runLines(view).forEach(([line, n]) => {
+          const head = numberHead(lineOf, n - 1);
+          layLine({ add }, line, head, width, tab, { extra: 'dr-as-text-raw' });
+          const start = line.from + indentOf(line.text).length + head.length;
+          const text = doc.sliceString(start, line.to);
+          if (!BLOCKISH.test(text)) paintWords(app, text, start, path, shown, add);
+        });
+        return Decoration.set(ranges, true);
+      }
+    },
+    { decorations: (v) => v.decorations }
+  );
+  return [runsField, words, lines];
 }
