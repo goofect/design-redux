@@ -12,11 +12,12 @@
 /* and its indent counted. Nothing here touches the editor.            */
 /* ------------------------------------------------------------------ */
 
-import { around, depth, isMarker, LIST_ITEM } from './list-markers.js';
+import { depth, indentOf } from '../core/text.js';
+import { around, isMarker, LIST_ITEM } from './list-markers.js';
 
 // An item of Obsidian's own: a dash, a star, a plus, or a number and its stop.
 const OWN = /^[ \t\u00a0]*([-*+]|\d{1,9}[.)])([ \t]+)/;
-const lead = (text) => depth(/^[ \t\u00a0]*/.exec(text)[0]);
+const lead = (text) => depth(indentOf(text));
 const REACH = 400;
 
 /** A place as CSS: pixels, then insets (Obsidian's list inset), then indents (a tab's width). */

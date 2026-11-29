@@ -7,6 +7,8 @@
 /* footnote inside a code fence doesn't count. Nothing is drawn here.  */
 /* ------------------------------------------------------------------ */
 
+import { fenceAfter } from './page-text.js';
+
 const DEF = /^\[\^([^\]\s]+)\]:[ \t]?(.*)$/;
 
 /** The lines of a note that are inside a code fence, as a set of line numbers. */
@@ -14,12 +16,9 @@ function fenced(lines) {
   const out = new Set();
   let fence = null;
   lines.forEach((line, i) => {
-    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (f) {
-      if (!fence) fence = f[1][0];
-      else if (f[1][0] === fence) fence = null;
-      out.add(i);
-    } else if (fence) out.add(i);
+    const step = fenceAfter(line, fence);
+    fence = step.fence;
+    if (step.edge || fence) out.add(i);
   });
   return out;
 }

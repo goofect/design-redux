@@ -8,15 +8,13 @@
 /* keeps no ids. What is taken away goes to OneDrive's recycle bin.    */
 /* ------------------------------------------------------------------ */
 
+import { nameOf, parentOf } from './plan.js';
 import { BACKUP_CLIENTS } from './session.js';
 
 const ROOT = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
 // Above this, a file is sent in a session of its own, in pieces of a multiple of 320 KiB.
 const ONE_REQUEST = 4 * 1024 * 1024;
 const PIECE = 32 * 320 * 1024;
-
-const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const nameOf = (p) => p.split('/').pop();
 
 /** The copy of one vault in one OneDrive. */
 class OneDriveCopy {

@@ -8,7 +8,8 @@
 /* staying where they were and the list counting on.                   */
 /* ------------------------------------------------------------------ */
 
-import { around, depth, entryOf, isMarker, LIST_ITEM, readMarker, renumber } from './list-markers.js';
+import { depth } from '../core/text.js';
+import { around, entryOf, isMarker, LIST_ITEM, readMarker, renumber } from './list-markers.js';
 
 const lead = (line) => depth(/^[ \t]*/.exec(line)[0]);
 

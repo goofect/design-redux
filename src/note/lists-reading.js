@@ -14,7 +14,8 @@
 /* to change; nothing of its own interface is touched.                 */
 /* ------------------------------------------------------------------ */
 
-import { depth, isMarker } from './list-markers.js';
+import { depth } from '../core/text.js';
+import { isMarker } from './list-markers.js';
 
 // A letter or numeral with its stop, or an outline number with its stop or without (lists-markers.js reads which are items).
 const MARK = /^\s*([a-z]+(?=[.)])|\d+(?:\.\d+)+)([.)]?)[ \t]+/i;

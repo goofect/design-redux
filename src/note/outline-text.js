@@ -16,13 +16,13 @@ import { Component, Keymap, MarkdownRenderChild, MarkdownRenderer } from 'obsidi
 import { syntaxTree } from '@codemirror/language';
 import { RangeSetBuilder, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { depth } from './list-markers.js';
+import { depth, indentOf } from '../core/text.js';
 import { layLine } from './lists-editor.js';
 import { OutlineLayout, placeCss } from './outline-layout.js';
 
 // A list item of any kind: a dash, a number, an outline number, a letter or numeral.
 const LISTISH = /^[ \t\u00a0]*(?:[-*+]|\d+(?:\.\d+)*[.)]?|[a-z]+[.)])[ \t]/i;
-const lead = (line) => depth(/^[ \t\u00a0]*/.exec(line)[0]);
+const lead = (line) => depth(indentOf(line));
 
 /** Lines in runs split at blank lines. */
 function groupsOf(lines) {

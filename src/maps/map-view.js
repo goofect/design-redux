@@ -13,15 +13,15 @@ import { ItemView, TFile, TFolder } from 'obsidian';
 import { clear, el, flag, glyph } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
 import { headRow } from '../ui/head.js';
+import { BuiltView } from '../ui/view.js';
 import { MAP, foldAll, folderMap, layoutMap, noteMap, shownNodes } from './map-model.js';
 
 export const MAP_VIEW = 'design-redux-mindmap';
 export const RETIRED_VIEWS = ['design-redux-footnotes', 'design-redux-outline', 'design-redux-properties'];
 
-export class MapView extends ItemView {
+export class MapView extends BuiltView {
   constructor(leaf, plugin) {
-    super(leaf);
-    this.plugin = plugin;
+    super(leaf, plugin, 'dr-map');
     this.rootPath = '/';
     this.zoom = 1;
     this.picked = null;
@@ -35,25 +35,6 @@ export class MapView extends ItemView {
   async setState(state) {
     this.rootPath = state && typeof state.root === 'string' ? state.root : '/';
     this.schedule();
-  }
-
-  async onOpen() {
-    this.contentEl.classList.add('dr', 'dr-map');
-    this.schedule();
-  }
-
-  /** Builds once the view is open and its state is known: Obsidian opens a view, then gives it its state. */
-  schedule() {
-    if (this.pending) return;
-    this.pending = window.setTimeout(() => {
-      this.pending = null;
-      if (this.leaf && this.contentEl.isConnected) this.build();
-    }, 0);
-  }
-
-  async onClose() {
-    if (this.pending) window.clearTimeout(this.pending);
-    this.pending = null;
   }
 
   /** Makes the tree for what the map is of, and draws it. */

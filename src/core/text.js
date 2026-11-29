@@ -9,6 +9,12 @@ export const byName = (a, b) => collator.compare(a, b);
 /** A count with its word: "1 note", "24 notes". */
 export const counted = (n, one, many) => `${n} ${n === 1 ? one : many || `${one}s`}`;
 
+/** An indent's width in columns, a tab to the next stop of four (as Markdown and the editor read it), so spaces before a tab don't add to it. */
+export const depth = (ws) => { let d = 0; for (const c of ws) d += c === '\t' ? 4 - (d % 4) : 1; return d; };
+
+/** A line's indent: its leading spaces, tabs and no-break spaces (as a rendered line has them). */
+export const indentOf = (text) => /^[ \t\u00a0]*/.exec(text)[0];
+
 /** A list written in a setting ("type, domain, status") as its trimmed parts. */
 export const listOf = (text) => String(text || '').split(',').map((s) => s.trim()).filter(Boolean);
 

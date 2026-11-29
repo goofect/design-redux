@@ -12,7 +12,8 @@
 /* drawn; the editor and reading view draw the labels.                 */
 /* ------------------------------------------------------------------ */
 
-import { depth, followsInOutline, toLetters, toRoman } from './list-markers.js';
+import { depth } from '../core/text.js';
+import { followsInOutline, toLetters, toRoman } from './list-markers.js';
 
 /** The property a note says its numbering with. */
 export const NUMBERING = 'numbering';

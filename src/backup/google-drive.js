@@ -10,6 +10,7 @@
 /* What is taken away goes to the Drive's bin.                         */
 /* ------------------------------------------------------------------ */
 
+import { nameOf, parentOf } from './plan.js';
 import { BACKUP_CLIENTS } from './session.js';
 
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -20,8 +21,6 @@ const ONE_REQUEST = 5 * 1024 * 1024;
 
 const TYPES = { md: 'text/markdown', canvas: 'application/json', json: 'application/json', txt: 'text/plain', css: 'text/css', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp3: 'audio/mpeg', mp4: 'video/mp4' };
 const typeOf = (path) => TYPES[path.split('.').pop().toLowerCase()] || 'application/octet-stream';
-const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const nameOf = (p) => p.split('/').pop();
 
 /** A request's body: the file's details and its bytes, as Drive takes them in one request. */
 function multipart(boundary, meta, data, type) {

@@ -19,14 +19,15 @@
 import { MarkdownView, Notice } from 'obsidian';
 import { copyText } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
+import { depth as width, indentOf } from '../core/text.js';
 import { row, rows } from '../ui/row.js';
 import { Sheet } from '../ui/sheet.js';
 import { sayso } from '../ui/state.js';
 
 const ITEM = /^[ \t ]*(?:\d+(?:\.\d+)*[.)]|[ivxlcdm]+[.)]|[A-Za-z][.)]|[-*+])[ \t]/i;
-const lead = (t) => /^[ \t ]*/.exec(t)[0];
+const lead = indentOf;
 // An indent by its width in columns (a tab to the next stop of four), so an indent of 2 or 3 spaces, or mixed, is read as it shows.
-const depth = (t) => { let d = 0; for (const c of lead(t)) d += c === '\t' ? 4 - (d % 4) : 1; return d; };
+const depth = (t) => width(lead(t));
 
 /** `view` is CodeMirror's EditorView of the note. Returns { offset, lines, violations: [{ line, text, why }] }. */
 export function auditGuides(view) {

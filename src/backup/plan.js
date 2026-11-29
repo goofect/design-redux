@@ -9,6 +9,10 @@
 /* there, not sent again. Nothing here talks to a service.             */
 /* ------------------------------------------------------------------ */
 
+/** A vault path's folder ('' at the top) and its last part, as both services file it. */
+export const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+export const nameOf = (p) => p.split('/').pop();
+
 /** A record with nothing sent yet. `account` is who it was sent as: another account starts afresh. */
 export function emptyRecord(account = '') {
   return { account, root: '', files: {}, folders: {} };

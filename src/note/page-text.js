@@ -38,6 +38,13 @@ export function bodyLine(lines) {
  * page's text starts at the body. No markers, no pages. A name used twice
  * is that name 2, 3…
  */
+/** The code fence open after `line`, given the one open before it, and whether the line is a fence's edge. */
+export function fenceAfter(line, fence) {
+  const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+  if (!f) return { edge: false, fence };
+  return { edge: true, fence: !fence ? f[1][0] : f[1][0] === fence ? null : fence };
+}
+
 export function parsePages(text) {
   const lines = String(text).split('\n');
   const start = bodyLine(lines);
@@ -45,12 +52,9 @@ export function parsePages(text) {
   let fence = null;
   for (let i = start; i < lines.length; i++) {
     const line = lines[i].replace(/\r$/, '');
-    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (f) {
-      if (!fence) fence = f[1][0];
-      else if (f[1][0] === fence) fence = null;
-      continue;
-    }
+    const step = fenceAfter(line, fence);
+    fence = step.fence;
+    if (step.edge) continue;
     const m = fence ? null : PAGE_MARKER.exec(line);
     if (m) found.push({ name: m[1] || 'Untitled', line: i });
   }

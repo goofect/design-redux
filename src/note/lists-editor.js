@@ -18,7 +18,7 @@
 import { syntaxTree } from '@codemirror/language';
 import { RangeSetBuilder } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
-import { depth } from './list-markers.js';
+import { depth } from '../core/text.js';
 import { labelOf, ORDERED, pathAt } from './numbering.js';
 import { OutlineLayout, placeCss } from './outline-layout.js';
 

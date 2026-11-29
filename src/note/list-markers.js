@@ -5,6 +5,8 @@
 /* for the lists feature and its part in the editor.                   */
 /* ------------------------------------------------------------------ */
 
+import { depth, indentOf } from '../core/text.js';
+
 const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 
 /** 1 → i, 4 → iv, 14 → xiv. */
@@ -52,10 +54,6 @@ export function followsInOutline(before, marker) {
   return m.slice(0, -1).every((x, i) => x === b[i]) && m[m.length - 1] === b[m.length - 1] + 1;
 }
 
-/** How deep a line's indent is, a tab as four spaces. */
-// An indent's width in columns, a tab to the next stop of four (as Markdown and the editor read it), so spaces before a tab don't add to it.
-export const depth = (ws) => { let d = 0; for (const c of ws) d += c === '\t' ? 4 - (d % 4) : 1; return d; };
-
 /**
  * The items around line `at` for an item `deep` in: `sibling`, the marker of
  * the nearest item above at that depth; `parent`, of the nearest shallower one.
@@ -65,7 +63,7 @@ export function around(editor, at, deep) {
     const line = editor.getLine(i);
     if (!line.trim()) continue;
     const m = ANY_ITEM.exec(line);
-    const d = depth(/^[ \t\u00a0]*/.exec(line)[0]);
+    const d = depth(indentOf(line));
     // An indented line of words is more of an item above it (its summary, its paragraph): read on past it. Words at the margin end the list.
     if (!m && d > 0 && d <= deep) continue;
     if (d < deep) return { sibling: null, parent: m ? m[2].replace(/[.)]$/, '') : null };
@@ -191,7 +189,7 @@ function renumberLetters(lineOf, count, at, first) {
       if (blankWithin(lineOf, count, i)) continue;
       break;
     }
-    const deep = depth(/^[ \t\u00a0]*/.exec(line)[0]);
+    const deep = depth(indentOf(line));
     if (deep > d) continue;
     if (deep < d) break;
     const e = entryOf(line);

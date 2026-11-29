@@ -12,10 +12,11 @@
 /* never by itself.                                                    */
 /* ------------------------------------------------------------------ */
 
-import { ItemView, TFile, View } from 'obsidian';
+import { TFile, View } from 'obsidian';
 import { clear, el } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
 import { headRow } from '../ui/head.js';
+import { BuiltView } from '../ui/view.js';
 import { sayso } from '../ui/state.js';
 import { drawOrder, fitView, graphSpace, layoutSpace, project, spaceRadius, sphereRadius, sphereUnit } from './graph-space.js';
 
@@ -23,10 +24,9 @@ export const GRAPH_3D_VIEW = 'design-redux-graph-3d';
 
 const START = { yaw: 0.6, pitch: 0.35 };
 
-export class Graph3DView extends ItemView {
+export class Graph3DView extends BuiltView {
   constructor(leaf, plugin) {
-    super(leaf);
-    this.plugin = plugin;
+    super(leaf, plugin, 'dr-graph3d');
     this.around = null;
     this.look = { ...START, zoom: 1 };
     this.picked = -1;
@@ -45,24 +45,7 @@ export class Graph3DView extends ItemView {
     this.schedule();
   }
 
-  async onOpen() {
-    this.contentEl.classList.add('dr', 'dr-graph3d');
-    this.schedule();
-  }
-
-  /** Lays the cloud out once the view is open and knows what it is of: a layout is the costly part, so never twice. */
-  schedule() {
-    if (this.pending) return;
-    this.pending = window.setTimeout(() => {
-      this.pending = null;
-      if (this.leaf && this.contentEl.isConnected) this.build();
-    }, 0);
-  }
-
-  async onClose() {
-    if (this.pending) window.clearTimeout(this.pending);
-    this.pending = null;
-  }
+  // A layout is the costly part: BuiltView lays the cloud out once, when the view is open and knows what it is of.
 
   /** Gathers the notes, lays them out, and draws. */
   build() {
