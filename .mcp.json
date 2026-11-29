@@ -3,6 +3,10 @@
     "graph": {
       "command": "node",
       "args": [".claude/skills/obsidian-graphify/scripts/serve.mjs"]
+    },
+    "symbols": {
+      "command": "node",
+      "args": [".claude/skills/obsidian-graphify/scripts/symbols.mjs"]
     }
   }
 }

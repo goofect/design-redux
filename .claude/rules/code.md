@@ -41,3 +41,5 @@ paths:
   `relation_filter: "uses"`), who uses an Obsidian part (`get_neighbors "app.workspace"`)
   and the path between two (`shortest_path`). It rebuilds itself as files change.
   Literal text is still grep's; its free-text `query_graph` returns too much.
+- One function, method or class: `read_symbol` (the `symbols` server) returns just its
+  lines, not the file (117 chars for `pages.js::drawAll`, against 8,075 for the file).
