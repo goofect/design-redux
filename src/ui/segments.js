@@ -60,10 +60,13 @@ export function segments(parent, opts) {
 }
 
 /** Scrolls a row of tabs, and only it, so one tab is whole in view. */
+/** The room an ellipsis takes at a cut end of the row: four units. */
+const ELLIPSIS = 4 * 8;
+
 function reveal(group, node) {
   node.removeAttribute('data-cut');
   const [start, end] = [node.offsetLeft - group.offsetLeft, node.offsetLeft - group.offsetLeft + node.offsetWidth];
-  const edge = group.hasAttribute('data-more-before') || group.hasAttribute('data-more-after') ? 4 * 8 : 0;
+  const edge = group.hasAttribute('data-more-before') || group.hasAttribute('data-more-after') ? ELLIPSIS : 0;
   if (start - edge < group.scrollLeft) group.scrollLeft = Math.max(0, start - edge);
   else if (end + edge > group.scrollLeft + group.clientWidth) group.scrollLeft = end + edge - group.clientWidth;
 }
@@ -84,8 +87,7 @@ function keepWhole(group, open) {
     flag(group, 'data-more-before', before);
     flag(group, 'data-more-after', after);
     const box = group.getBoundingClientRect();
-    const mark = 4 * 8; // the ellipsis's room: four units
-    const [left, right] = [box.left + (before ? mark : 0), box.right - (after ? mark : 0)];
+    const [left, right] = [box.left + (before ? ELLIPSIS : 0), box.right - (after ? ELLIPSIS : 0)];
     Array.from(group.children).forEach((tab) => {
       const r = tab.getBoundingClientRect();
       flag(tab, 'data-cut', more && (r.left < left - 0.5 || r.right > right + 0.5));

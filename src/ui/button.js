@@ -4,15 +4,20 @@
 
 import { asButton, el, flag, glyph, onActivate } from '../core/dom.js';
 
+/** A control of class `cls`, named `label`, that runs `opts.run`, disabled or busy as `opts` says. */
+function control(parent, cls, label, opts) {
+  const button = asButton(el(parent, 'div', cls), label, opts.run);
+  flag(button, 'aria-disabled', opts.disabled);
+  flag(button, 'aria-busy', opts.busy);
+  return button;
+}
+
 /**
  * An icon button: the plugin's control. { glyph, label, run, disabled, busy }.
  */
 export function iconButton(parent, opts) {
-  const button = el(parent, 'div', 'dr-icon-button');
-  asButton(button, opts.label, opts.run);
+  const button = control(parent, 'dr-icon-button', opts.label, opts);
   glyph(button, opts.glyph);
-  flag(button, 'aria-disabled', opts.disabled);
-  flag(button, 'aria-busy', opts.busy);
   return button;
 }
 
@@ -29,10 +34,7 @@ export function link(parent, text, run) {
 
 /** A text button, an underlined word: only where a glyph would not say it. { text, run, disabled, busy (its text says what it is doing: "Moving…") }. */
 export function textButton(parent, opts) {
-  const button = el(parent, 'div', 'dr-button');
-  asButton(button, null, opts.run);
+  const button = control(parent, 'dr-button', null, opts);
   el(button, 'span', '', opts.text);
-  flag(button, 'aria-disabled', opts.disabled);
-  flag(button, 'aria-busy', opts.busy);
   return button;
 }

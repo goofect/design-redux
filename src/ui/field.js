@@ -58,8 +58,8 @@ export function chip(parent, opts) {
   if (opts.checked !== undefined) {
     node.setAttribute('role', 'checkbox');
     node.setAttribute('aria-checked', String(!!opts.checked));
-    asButton(node, null, opts.run);
-  } else if (opts.run) asButton(node, null, opts.run);
+  }
+  if (opts.checked !== undefined || opts.run) asButton(node, null, opts.run);
   flag(node, 'aria-disabled', opts.disabled);
   flag(node, 'aria-invalid', opts.invalid);
   return node;
