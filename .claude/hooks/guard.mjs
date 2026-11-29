@@ -15,7 +15,7 @@ const decide = (permissionDecision, permissionDecisionReason) =>
 
 if (process.argv[2] === 'pre') {
   if (input.tool_name === 'Bash') {
-    if (/(^|[;&|]\s*)git\s+push\b/.test(tool.command || '')) decide('ask', 'A push to main releases. Push only when the author asked.');
+    if (/(^|[;&|]\s*)git\s+push\b|work\.mjs\s+push\b|npm\s+run\s+push\b/.test(tool.command || '')) decide('ask', 'A push to main releases. Push only when the author asked.');
   } else if (input.tool_name === 'Read') {
     // A whole module read to find one function: its outline first, then that symbol or a line range.
     const long = /^src\/.*\.js$/.test(rel) && tool.offset == null && tool.limit == null && fs.existsSync(file) && fs.readFileSync(file, 'utf8').split('\n').length > 80;

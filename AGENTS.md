@@ -96,11 +96,12 @@ something away.
 - Bring a better idea when you see one: say it in a line; build it when it
   is small and keeps the principles; ask first when it is big.
 - Test in rising order: `node tests/run.js <suite>` while working, `npm
-  test` once at the end, `npm run screenshots` when the look changed, `npm
-  run test:obsidian` (one spec: `-- --spec tests/obsidian/x.e2e.mjs`) when
-  it meets Obsidian's DOM, styles or editor. Never use the author's vault or
+  run check` once at the end (`-- --screenshots` when the look changed,
+  `-- --obsidian` when it meets Obsidian's DOM, styles or editor; one spec:
+  `npm run test:obsidian -- --spec tests/obsidian/x.e2e.mjs`). `npm run
+  digest` says what changed without the diff. Never use the author's vault or
   Obsidian settings to try something.
-- Commit locally; push only when the author asks, after a fetch and rebase.
+- Commit locally; push only when the author asks, with `npm run push`.
   A push to main releases (the `release-ci` skill).
 - Keep usage down: grep before reading, read the lines needed, long output
   through `tail`. Two tries at the same failure, then stop and report what

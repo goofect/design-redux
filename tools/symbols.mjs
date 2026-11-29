@@ -17,7 +17,10 @@ function parse(file) {
   const abs = path.resolve(root, file);
   if (path.relative(root, abs).startsWith('..')) throw new Error(`${file} is outside the repository`);
   if (!/\.m?js$/.test(abs)) throw new Error(`${file}: only .js and .mjs files have symbols here`);
-  const text = fs.readFileSync(abs, 'utf8');
+  return parseText(fs.readFileSync(abs, 'utf8'));
+}
+
+function parseText(text) {
   const comments = [];
   const opts = { ecmaVersion: 'latest', locations: true, allowHashBang: true, onComment: comments };
   let ast;
@@ -119,7 +122,16 @@ const TOOLS = [
   },
 ];
 
-export { outline, readSymbol };
+/** A module's symbols in its text, for tools: [{ name, start, end }] (lines), [] when it doesn't parse. */
+function symbolsIn(text) {
+  try {
+    return symbols(parseText(text)).map((s) => ({ name: s.name, start: s.node.loc.start.line, end: s.node.loc.end.line }));
+  } catch (err) {
+    return [];
+  }
+}
+
+export { outline, readSymbol, symbolsIn };
 
 function serve() {
   const send = (msg) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);

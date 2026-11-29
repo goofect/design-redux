@@ -9,7 +9,10 @@
     "pretest:obsidian": "node build.mjs",
     "test:obsidian": "node tools/ci.mjs e2e",
     "specimen": "node tools/specimen.mjs",
-    "screenshots": "node tests/screenshots.js"
+    "screenshots": "node tests/screenshots.js",
+    "check": "node tools/work.mjs check",
+    "digest": "node tools/work.mjs digest",
+    "push": "node tools/work.mjs push"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.1",
