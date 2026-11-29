@@ -10,6 +10,8 @@
 import { Notice } from 'obsidian';
 
 export const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** Whether a property holds nothing: no value, null, or empty words. */
+export const blank = (v) => v == null || v === '';
 export const copyValue = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 /** A note's properties as Obsidian has them cached. */
@@ -50,8 +52,8 @@ export function propOf(props, key) {
 
 /** A value as a list of plain strings: "a", ["a", "b"], "[[a]]" all read. */
 export function valuesOf(value) {
-  if (value == null || value === '') return [];
-  return (Array.isArray(value) ? value : [value]).filter((v) => v != null && v !== '').map((v) => String(v));
+  if (blank(value)) return [];
+  return (Array.isArray(value) ? value : [value]).filter((v) => !blank(v)).map((v) => String(v));
 }
 
 /** One value that is a link, "[[Folder/Note#Part|shown]]": { to (what it links to, a heading's part too), shown }; else null. */
@@ -61,9 +63,14 @@ export function linkOf(value) {
 }
 
 /** The note a link written as a value points at: "[[Folder/Note#Part|alias]]" gives "Folder/Note". */
-export function linkTarget(value) {
+function linkTarget(value) {
   const link = linkOf(value);
   return (link && link.to.split('#')[0].trim()) || null;
+}
+
+/** The note a value names, as a link or bare ("[[Folder/Note#Part|alias]]", "Folder/Note"), found from the note at `from`; null when there is none. */
+export function linkedFile(app, value, from) {
+  return app.metadataCache.getFirstLinkpathDest(linkTarget(value) || String(value), from) || null;
 }
 
 /** A value as it is shown: a link as the name of what it links to. */

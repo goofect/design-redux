@@ -8,7 +8,7 @@
 
 import { Notice } from 'obsidian';
 import { Feature } from '../core/feature.js';
-import { copyValue, offerUndo, sameValue } from '../core/notes.js';
+import { blank, copyValue, offerUndo, sameValue } from '../core/notes.js';
 import { counted } from '../core/text.js';
 import { choose } from '../ui/choose.js';
 import { Sheet } from '../ui/sheet.js';
@@ -21,7 +21,7 @@ export class AlbumProperty extends Feature {
     const records = [];
     for (const note of others) {
       const own = this.plugin.notes.get(note, key);
-      if (sameValue(own, value) || (own !== undefined && own !== null && own !== '' && !replace)) continue;
+      if (sameValue(own, value) || (!blank(own) && !replace)) continue;
       const record = await this.plugin.notes.write(note, (fm) => (fm[key] = copyValue(value)), { failure: false });
       if (record && Object.keys(record.before).length) records.push(record);
     }
@@ -36,7 +36,7 @@ export class AlbumProperty extends Feature {
     if (!keys.length) return void new Notice('This note has no properties to give.');
     const key = await choose(this.app, keys, { placeholder: 'Which property goes to the whole folder?' });
     if (!key) return;
-    const own = this.plugin.index.notes(file.parent).filter((f) => f !== file && ![undefined, null, ''].includes(this.plugin.notes.get(f, key)) && !sameValue(this.plugin.notes.get(f, key), props[key]));
+    const own = this.plugin.index.notes(file.parent).filter((f) => f !== file && !blank(this.plugin.notes.get(f, key)) && !sameValue(this.plugin.notes.get(f, key), props[key]));
     if (!own.length) return this.give(file, key, false);
     new Sheet(this.app, {
       title: `${key} for the whole folder`,

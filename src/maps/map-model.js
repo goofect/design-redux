@@ -10,7 +10,7 @@
 /* ------------------------------------------------------------------ */
 
 import { TFile } from 'obsidian';
-import { linkTarget, valuesOf } from '../core/notes.js';
+import { linkedFile, valuesOf } from '../core/notes.js';
 
 /** In units of the stylesheet's 8px: a node's box, the room between levels and between neighbours. */
 export const MAP = { nodeW: 22, nodeH: 4, gapX: 6, gapY: 1 };
@@ -37,7 +37,7 @@ export function noteMap(plugin, file, key = 'parent') {
   const children = new Map();
   plugin.index.markdown().forEach((note) => {
     valuesOf(plugin.notes.get(note, key)).forEach((v) => {
-      const parent = plugin.app.metadataCache.getFirstLinkpathDest(linkTarget(v) || v, note.path);
+      const parent = linkedFile(plugin.app, v, note.path);
       if (parent instanceof TFile) children.set(parent.path, (children.get(parent.path) || []).concat(note));
     });
   });

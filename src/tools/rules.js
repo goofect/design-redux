@@ -15,7 +15,7 @@
 import { DropdownComponent, Notice, TFile, ToggleComponent } from 'obsidian';
 import { el } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
-import { noteProps, propOf, sameValue, tagsOf, valuesOf } from '../core/notes.js';
+import { blank, noteProps, propOf, sameValue, tagsOf, valuesOf } from '../core/notes.js';
 import { textButton } from '../ui/button.js';
 import { textInput } from '../ui/field.js';
 import { Sheet } from '../ui/sheet.js';
@@ -64,8 +64,7 @@ export function ruleWould(app, rule, file) {
   const out = {};
   (rule.set || []).forEach((s) => {
     const have = propOf(props, s.key);
-    const empty = have === undefined || have === null || have === '';
-    if ((empty || rule.replace) && !sameValue(have, s.value)) out[s.key] = s.value;
+    if ((blank(have) || rule.replace) && !sameValue(have, s.value)) out[s.key] = s.value;
   });
   return out;
 }

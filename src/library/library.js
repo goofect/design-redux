@@ -95,10 +95,11 @@ export class Library extends Feature {
   }
 
   /** Steps to the note before or after the open one in its folder. */
-  step(file, by) {
+  /** Opens the note `by` places from `file` in its folder (-1 the one before, 1 the next), in `leaf` or the active one. */
+  step(file, by, leaf) {
     const [previous, next] = neighbours(this.plugin, file);
     const to = by < 0 ? previous : next;
-    if (to) this.app.workspace.getLeaf(false).openFile(to);
+    if (to) (leaf || this.app.workspace.getLeaf(false)).openFile(to);
     return to;
   }
 

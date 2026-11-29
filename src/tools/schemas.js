@@ -9,7 +9,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Feature } from '../core/feature.js';
-import { noteProps, propOf, valuesOf } from '../core/notes.js';
+import { blank, noteProps, propOf, valuesOf } from '../core/notes.js';
 import { field } from '../ui/field.js';
 import { row, rows } from '../ui/row.js';
 import { Sheet } from '../ui/sheet.js';
@@ -39,7 +39,7 @@ export function schemaText(entries) {
 
 /** Why a value does not fit an entry, in words; null when it does. */
 export function valueFault(entry, value) {
-  const none = value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
+  const none = blank(value) || (Array.isArray(value) && !value.length);
   if (none) return entry.required ? 'required here, and missing' : null;
   if (entry.type === 'date' && !/^\d{4}-\d{2}-\d{2}/.test(String(value))) return 'not a date';
   if (entry.type && entry.type !== 'date' && entry.type !== 'text' && entry.type !== 'multitext' && retype(value, entry.type) === undefined) return `not a ${entry.type}`;

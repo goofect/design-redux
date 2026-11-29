@@ -63,6 +63,13 @@ export async function deleteEntry(plugin, target) {
 }
 
 /** The menu of a folder. `screen` is the library screen it was asked from, if any. The vault's top has only what applies to it: new, and its order. */
+/** Rename, move and delete, last in a folder's menu and a note's. */
+function reorganise(menu, plugin, target) {
+  entry(menu, 'Rename…', () => renameEntry(plugin, target), 'danger');
+  entry(menu, 'Move to…', () => moveEntry(plugin, target), 'danger');
+  entry(menu, target instanceof TFolder ? 'Delete folder' : 'Delete note', () => deleteEntry(plugin, target), 'danger', (item) => typeof item.setWarning === 'function' && item.setWarning(true));
+}
+
 export function folderMenu(plugin, folder, screen) {
   const menu = new Menu();
   const top = folder.path === '/';
@@ -82,9 +89,7 @@ export function folderMenu(plugin, folder, screen) {
   });
   if (top) return menu;
   addActionItems(menu, plugin.actions(), 'folder', { folder });
-  entry(menu, 'Rename…', () => renameEntry(plugin, folder), 'danger');
-  entry(menu, 'Move to…', () => moveEntry(plugin, folder), 'danger');
-  entry(menu, 'Delete folder', () => deleteEntry(plugin, folder), 'danger', (item) => typeof item.setWarning === 'function' && item.setWarning(true));
+  reorganise(menu, plugin, folder);
   return menu;
 }
 
@@ -96,9 +101,7 @@ export function noteMenu(plugin, file) {
   entry(menu, 'Open in a new tab', () => open('tab'), 'open');
   entry(menu, isPinned(plugin, file) ? 'Unpin' : 'Pin', () => togglePin(plugin, file));
   addActionItems(menu, plugin.actions(), 'note', { file });
-  entry(menu, 'Rename…', () => renameEntry(plugin, file), 'danger');
-  entry(menu, 'Move to…', () => moveEntry(plugin, file), 'danger');
-  entry(menu, 'Delete note', () => deleteEntry(plugin, file), 'danger', (item) => typeof item.setWarning === 'function' && item.setWarning(true));
+  reorganise(menu, plugin, file);
   plugin.app.workspace.trigger('file-menu', menu, file, 'design-redux-library');
   return menu;
 }

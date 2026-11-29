@@ -8,7 +8,6 @@
 /* swipe. Nothing to look at.                                          */
 /* ------------------------------------------------------------------ */
 
-import { neighbours } from './order.js';
 
 // How far sideways, in pixels, makes a swipe, and how long a pause ends one.
 const PULL = 80;
@@ -51,7 +50,7 @@ export class NoteSwipe {
     const leaf = g.leaf;
     g.leaf = null;
     // Fingers moving left scroll the page right: deltaX above zero, the next note.
-    this.step(leaf, g.x > 0 ? 1 : -1);
+    this.feature.step(leaf.view.file, g.x > 0 ? 1 : -1, leaf);
   }
 
   /** The pane in the main area whose note is under the hand, unless what's there scrolls sideways itself. */
@@ -68,9 +67,4 @@ export class NoteSwipe {
     return found;
   }
 
-  step(leaf, by) {
-    const [previous, next] = neighbours(this.feature.plugin, leaf.view.file);
-    const to = by < 0 ? previous : next;
-    if (to) leaf.openFile(to);
-  }
 }

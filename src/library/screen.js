@@ -16,7 +16,7 @@ import { rove } from '../ui/keys.js';
 import { drawFolderPage } from './contents.js';
 import { folderMenu, noteMenu, showMenu } from './menus.js';
 import { drawFiltered, isFiltering } from './filters.js';
-import { enableDrop } from './drop.js';
+import { enableDrop, entryAt } from './drop.js';
 import { drawSearch } from './search.js';
 import { drawTree } from './tree.js';
 
@@ -138,18 +138,18 @@ export class LibraryScreen {
     clear(host);
     const folder = this.folder();
     const top = folder.path === '/' && !this.filter;
+    const side = !this.opts.wide;
     // The head: the pane's name, a label.
-    const name = !this.opts.wide ? 'Vault' : this.query !== null ? 'Search' : this.filter ? this.filterName || 'Filtered' : top ? 'Vault' : folder.name;
+    const name = side ? 'Vault' : this.query !== null ? 'Search' : this.filter ? this.filterName || 'Filtered' : top ? 'Vault' : folder.name;
     // The sidebar is the library's navigation; the page is the library's main matter. Named by unseen words, not an
     // aria-label, over which Obsidian would draw a tooltip.
-    const pane = el(host, !this.opts.wide ? 'nav' : 'main', 'dr-pane');
+    const pane = el(host, side ? 'nav' : 'main', 'dr-pane');
     // In the sidebar the head is the vault (pressed, it shows the vault in the page) and one word, Settings, for Obsidian's own,
     // whose button the bare workspace hides. A folder's page has no head: its path says where it is.
-    const side = !this.opts.wide;
     if (side || this.query !== null || this.filter) headRow(pane, { label: name, run: side ? () => this.plugin.showFolder(null) : null, link: side ? { text: 'Settings', run: () => openSettings(this.app) } : null });
     this.body = el(pane, 'div', 'dr-library-body');
     if (this.query !== null) drawSearch(this, this.body);
-    else if (!this.opts.wide) drawTree(this, this.body);
+    else if (side) drawTree(this, this.body);
     else if (this.filter) drawFiltered(this, this.body);
     // The vault itself shows nothing: the sidebar is where one goes from it.
     else if (!top) drawFolderPage(this, this.body, folder);
@@ -181,8 +181,7 @@ export class LibraryScreen {
   }
 
   menuFor(event) {
-    const node = event.target.closest ? event.target.closest('[data-path]') : null;
-    const entry = node ? this.app.vault.getAbstractFileByPath(node.dataset.path) : null;
+    const [, entry] = entryAt(this.app, event.target);
     if (!entry) return;
     event.preventDefault();
     this.pick(entry);

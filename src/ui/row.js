@@ -8,6 +8,7 @@
 /* ------------------------------------------------------------------ */
 
 import { asButton, el, flag } from '../core/dom.js';
+import { blank } from '../core/notes.js';
 import { iconButton } from './button.js';
 
 /** A list of rows, parted by space. `outline`: the tree's list. */
@@ -48,7 +49,7 @@ export function row(list, opts) {
  */
 let whys = 0;
 export function propRow(parent, opts) {
-  const none = opts.value == null || opts.value === '';
+  const none = blank(opts.value);
   const node = el(parent, 'div', 'dr-prop');
   el(node, 'dt', 'dr-prop-name dr-muted dr-clip', opts.name);
   const value = el(node, 'dd', `dr-prop-value dr-text dr-clip${none ? ' dr-muted' : ''}`);

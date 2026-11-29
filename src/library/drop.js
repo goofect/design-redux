@@ -11,12 +11,16 @@ import { TFolder } from 'obsidian';
 const TYPE = 'text/x-design-redux-path';
 
 /** Turns dragging on for one drawn body. Returns nothing: the body is thrown away on the next draw. */
+/** The row under `target` that stands for a file or folder, and that file or folder: [node, entry], or [null, null]. */
+export function entryAt(app, target) {
+  const node = target && target.closest ? target.closest('[data-path]') : null;
+  const entry = node ? app.vault.getAbstractFileByPath(node.dataset.path) : null;
+  return entry ? [node, entry] : [null, null];
+}
+
 export function enableDrop(screen, body) {
   const plugin = screen.plugin;
-  const entryOf = (target) => {
-    const node = target && target.closest ? target.closest('[data-path]') : null;
-    return node ? [node, plugin.app.vault.getAbstractFileByPath(node.dataset.path)] : [null, null];
-  };
+  const entryOf = (target) => entryAt(plugin.app, target);
   body.addEventListener('mousedown', (e) => {
     const [node] = entryOf(e.target);
     if (node) node.setAttribute('draggable', 'true');

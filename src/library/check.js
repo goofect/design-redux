@@ -9,7 +9,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Feature } from '../core/feature.js';
-import { linkTarget, valuesOf } from '../core/notes.js';
+import { linkedFile, valuesOf } from '../core/notes.js';
 import { disclosure, row, rows } from '../ui/row.js';
 import { Sheet } from '../ui/sheet.js';
 import { sayso } from '../ui/state.js';
@@ -31,7 +31,7 @@ export class LibraryCheck extends Feature {
     const key = String(settings.graphRouteProperty || '').trim() || 'parent';
     const parentOf = (file) => {
       const first = valuesOf(notes.get(file, key))[0];
-      return first ? app.metadataCache.getFirstLinkpathDest(linkTarget(first) || first, file.path) : null;
+      return first ? linkedFile(app, first, file.path) : null;
     };
     const circular = index.markdown().filter((file) => {
       const seen = new Set([file]);

@@ -10,7 +10,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Notice } from 'obsidian';
-import { copyValue, keyOf, offerUndo, sameValue, setInOrder, valuesOf } from '../core/notes.js';
+import { blank, copyValue, keyOf, offerUndo, sameValue, setInOrder, valuesOf } from '../core/notes.js';
 import { counted } from '../core/text.js';
 import { confirm } from '../ui/sheet.js';
 
@@ -31,8 +31,8 @@ export function renameKey(fm, from, to) {
 
 /** Two values as one: the same once, different ones as a list. */
 export function joinValues(a, b) {
-  if (a == null || a === '') return copyValue(b);
-  if (b == null || b === '' || sameValue(a, b)) return copyValue(a);
+  if (blank(a)) return copyValue(b);
+  if (blank(b) || sameValue(a, b)) return copyValue(a);
   const all = valuesOf(a).concat(valuesOf(b));
   return all.filter((v, i) => all.indexOf(v) === i);
 }
@@ -60,7 +60,7 @@ export const VALUE_TYPES = { text: 'Text', number: 'Number', checkbox: 'Checkbox
 
 /** A value as another type; undefined when it can't be read as one (the note is then left alone). */
 export function retype(value, type) {
-  if (value == null || value === '') return value;
+  if (blank(value)) return value;
   if (type === 'multitext') return Array.isArray(value) ? value : String(value).split(',').map((s) => s.trim()).filter(Boolean);
   const one = Array.isArray(value) ? (value.length === 1 ? value[0] : type === 'text' ? value.join(', ') : undefined) : value;
   if (one === undefined) return undefined;
