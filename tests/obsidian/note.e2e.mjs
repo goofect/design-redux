@@ -755,7 +755,7 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(broken.report).toContain('Indentation guides: on');
   });
 
-  it('draws the guides of a list written as text unbroken past its blank lines, as many as the lines either side share, none where the list ends, and leaves the caret and typing Obsidian\'s', async function () {
+  it('leaves a blank line of a list written as text to Obsidian: an empty line a gap in the guides, a blank line that keeps its indent their guides, the caret and typing Obsidian\'s', async function () {
     // As the person writes it: blank lines between an item's parts, some empty, some only the indent.
     const text = '2. [[Division]]\n\ti. **Summary**\n\tWords.\n\n\t2.1. [[Concurrent]]\n\t\ti. **Summary**\n\t\tMore words.\n\t\t\n\t\tii. **Internal**\n\t\t\n\t\tiii. **Upstream**\n\nAfter.\n';
     await browser.executeObsidian(async ({ app }, text) => {
@@ -776,9 +776,9 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
         line: Math.round(lines.find((l) => l.textContent.includes('Words')).getBoundingClientRect().height),
       };
     }), (v) => v.lines >= 13);
-    // The item lines keep their guides; each blank line inside the list carries those either side share, the gap after it none.
+    // The item lines keep their guides; a blank line of tabs under 2.1. has its two (2. and 2.1.), an empty one none: a gap.
     expect(seen.items.some((g) => g.length)).toBe(true);
-    expect(seen.blank.map((g) => g.length)).toEqual([1, 2, 2, 0, 0]);
+    expect(seen.blank.map((g) => g.length)).toEqual([0, 2, 2, 0, 0]);
     seen.heights.forEach((h) => expect([h, h >= seen.line * 0.8]).toEqual([h, true]));
     await shot('guides-blank-gaps');
     // A gap made with Enter after a line of words: a blank line, the caret on it where the words typed there will stand, not at the margin.

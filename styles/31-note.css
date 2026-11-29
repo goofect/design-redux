@@ -169,22 +169,6 @@
   margin: 0;
 }
 
-/* The guides that run on through a blank line of a list (lists-editor.js): Obsidian's own cm-indent a level, out of the line's
-   flow, from its start and as tall as it; a level's room kept empty where Obsidian draws that guide itself. */
-.dr-blank-guides {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  inset-inline-start: 0;
-  display: flex;
-  pointer-events: none;
-}
-
-.dr-guide-room {
-  width: var(--list-indent);
-  flex: none;
-}
-
 /* A line Markdown takes for code under a list, drawn as a line of the list (outline-text.js). Its words are in Obsidian's code
    span, and a span of the plugin's round it takes the code's look off (through the variables Obsidian's code styles read) and
    gives back the .3em Obsidian pads the code with at either end (a fixed padding, no variable reaches it), so the words stand

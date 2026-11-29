@@ -501,17 +501,14 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     for (let it = set.iter(); it.value; it.next()) got.push([it.from, it.to, it.value.spec.class]);
     assert.deepStrictEqual(got, [[0, 0, 'dr-marked-item HyperMD-list-line HyperMD-list-line-1'], [0, 5, 'dr-list-prefix cm-formatting-list cm-formatting-list-ol']]);
 
-    // In such a list the items are drawn, each at its level, and the guides that run on through a blank line inside it (between
-    // "Words" and "2.1.", one level; none where the list ends); a line of words and the indent stay Obsidian's.
+    // In such a list only the items are drawn, each at its level; a blank line, a line of words and the indent stay Obsidian's.
     const outline = '2. Division\n\ti. Summary\n\tWords\n\n\t2.1. Enumerated\n\t\ti. Summary\n\t\t\n\t\tii. Internal\n\nAfter\n\t\t\t';
     const lines = outline.split('\n');
     const at = (n) => lines.slice(0, n).reduce((sum, l) => sum + l.length + 1, 0);
     const drawn = [];
     for (let it = dr.itemLines(EditorState.create({ doc: outline }), 0, outline.length, (t) => t.length * 10, 4).iter(); it.value; it.next()) drawn.push([it.from, it.value.spec.widget ? 'widget' : it.value.spec.class]);
     const item = (n, level) => [[at(n), `dr-marked-item HyperMD-list-line HyperMD-list-line-${level}`], [at(n) + level - 1, 'dr-list-prefix cm-formatting-list cm-formatting-list-ol']];
-    assert.deepStrictEqual(drawn, [...item(1, 2), [at(3), 'widget'], ...item(4, 2), ...item(5, 3), ...item(7, 3)]);
-    const through = (doc) => { const ls = doc.split('\n'); return ls.map((l, i) => (l.trim() ? null : dr.guidesThrough((k) => ls[k], i, ls.length, 4))); };
-    assert.deepStrictEqual(through('\t\ta\n\n\t\t\n\tb\n\nc'), [null, { have: 0, want: 1 }, { have: 2, want: 2 }, null, { have: 0, want: 0 }, null]);
+    assert.deepStrictEqual(drawn, [...item(1, 2), ...item(4, 2), ...item(5, 3), ...item(7, 3)]);
   });
 
   await check('reading view: a list written as text made the list of Obsidian\'s own it would be with numbers, each item\'s label kept inside it; its whole extent found though Markdown splits it into blocks', () => {
