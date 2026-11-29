@@ -54,9 +54,8 @@ describe('Obsidian components', function () {
       (async () => JSON.stringify(await new (async () => {}).constructor('app', 'obsidian', 'options', src)(app, obsidian, options)))(),
     source, { depth: Number(process.env.OBSIDIAN_GRAPH_DEPTH || 2), defaultEnabled }));
     fs.mkdirSync(out, { recursive: true });
-    const name = process.env.OBSIDIAN_GRAPH_MOBILE ? 'live-mobile.json' : 'live.json'; // the mobile pass: app.emulateMobile
-    fs.writeFileSync(path.join(out, name), JSON.stringify(graph, null, 1));
-    console.log(`${name}: ${graph.nodes.length} nodes, ${graph.links.length} links`, JSON.stringify(graph.inventory.census), JSON.stringify(graph.inventory.counts));
+    fs.writeFileSync(path.join(out, 'live.json'), JSON.stringify(graph, null, 1));
+    console.log(`live.json: ${graph.nodes.length} nodes, ${graph.links.length} links`, JSON.stringify(graph.inventory.census), JSON.stringify(graph.inventory.counts));
     expect(graph.nodes.length).toBeGreaterThan(500);
   });
 });

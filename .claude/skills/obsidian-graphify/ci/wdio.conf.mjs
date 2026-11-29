@@ -20,7 +20,6 @@ export const config = {
     'goog:chromeOptions': { args: ['--disable-dev-shm-usage'] },
     'wdio:obsidianOptions': {
       installerVersion: process.env.OBSIDIAN_INSTALLER || 'latest', vault,
-      emulateMobile: !!process.env.OBSIDIAN_GRAPH_MOBILE,  // a second pass, for the mobile interface
     },
   }],
   services: ['obsidian'],

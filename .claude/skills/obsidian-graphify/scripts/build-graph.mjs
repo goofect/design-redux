@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Builds Obsidian's component graph for graphify from three sources:
-//   1. live.json: what the running app holds (ci/extract.e2e.mjs writes it), and
-//      live-mobile.json beside it if the mobile pass ran: each live node gets metadata.platform;
+//   1. live.json: what the running app holds (ci/extract.e2e.mjs writes it);
 //   2. the app's own code, read from its .asar: every event it triggers, every setting's
 //      default, the command line, startup stages, URI actions, IPC, libraries, CSS variables;
 //   3. the public typings (obsidian.d.ts), as graphify's own code graph, which marks each
@@ -54,21 +53,6 @@ if (fs.existsSync(livePath)) {
   absorb(live);
   console.log(`live      ${live.nodes.length} nodes (Obsidian ${live.inventory?.version ?? '?'})`);
 } else console.log(`live      none (${livePath}): run ci/extract.e2e.mjs first for the running app's components`);
-// The mobile pass (OBSIDIAN_GRAPH_MOBILE=1, app.emulateMobile): every live node says where it exists.
-const mobilePath = path.join(path.dirname(livePath), 'live-mobile.json');
-if (live && fs.existsSync(mobilePath)) {
-  const mobile = JSON.parse(fs.readFileSync(mobilePath, 'utf8'));
-  const onDesktop = new Set(live.nodes.map((n) => n.id));
-  const onMobile = new Set(mobile.nodes.map((n) => n.id));
-  absorb(mobile);
-  let only = 0;
-  for (const nid of new Set([...onDesktop, ...onMobile])) {
-    const where = onDesktop.has(nid) ? (onMobile.has(nid) ? 'both' : 'desktop') : 'mobile';
-    if (where === 'mobile') only++;
-    nodes.get(nid).metadata.platform = where;
-  }
-  console.log(`mobile    ${mobile.nodes.length} nodes; ${only} only in the mobile interface`);
-}
 node('obsidian', `Obsidian${live?.inventory?.version ? ` ${live.inventory.version}` : ''}`, 'app', 'obsidian');
 
 // ---- 2. The app's own code ---------------------------------------------------------------

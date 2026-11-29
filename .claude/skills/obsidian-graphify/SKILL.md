@@ -21,13 +21,12 @@ format. With that graph, an AI can answer questions with `graphify query`, `expl
 It needs no model at any step: extraction is code, and graphify's clustering and community
 names run with `GRAPHIFY_BACKEND=none`.
 
-## What it captures (Obsidian 1.15.1: 11,100 nodes, 22,138 links)
+## What it captures (Obsidian 1.15.1: 10,630 nodes, 21,473 links)
 
 | Source | Node kinds | Relations |
 | --- | --- | --- |
 | **The live app** (`scripts/extract-live.js`, run inside Obsidian) | every export of `obsidian` (101 classes with 1,238 methods, 36 static methods and 15 getters, 51 functions, 7 objects); the `app` object and what it holds, lists and maps included (454 runtime objects: `app.workspace`, `app.vault.adapter`, `app.internalPlugins`, …); 180 internal classes with their 2,083 methods; all 30 core plugins (each turned on, which were on by default recorded) and the community plugins; 23 view types and 25 file extensions; 227 commands by owner; 84 events with live listeners, on every emitter; 116 CLI handlers; 48 DOM regions; body classes; 60 globals; 1,979 icons; property types, settings tabs, ribbon actions, embeds, code block languages | `exports`, `method`, `static_method`, `property`, `inherits`, `has`, `instance_of`, `extends_internally`, `contains`, `registers_view`, `opens_in`, `embeds`, `provides_command`, `emits`, `provides_cli`, `contains_dom`, `has_class`, `defines_global`, `has_icon`, `registers_type`, `has_tab`, `has_action`, `renders_code_block` |
-| **Developer mode** (section 10 of `extract-live.js`: the Chrome DevTools Protocol through Electron's debugger) | every live instance in memory of each public class (1,146 instances of 133 classes), so classes no path from `app` reaches are found too: the views (backlink, outline, search, tag, file explorer, …), the editor, embeds, canvas nodes, the Bases toolbar and table, suggesters named by their field (38 classes found only this way); `metadata.liveInstances` on each public class (`Setting` 353, `View` 40); the scripts, stylesheets and fonts the app loaded | `inherits`, `method`, `implements_view`, `contains_component` (a component's `_children`), `loads` |
-| **The mobile interface** (a second run with `OBSIDIAN_GRAPH_MOBILE=1`) | what only the phone interface builds: `app.mobileToolbar`, `mobileNavbar`, `mobileTabSwitcher`, `mobileQuickActions`, the floating sidebars, mobile commands, events and DOM (489 nodes) | the same; every live node carries `metadata.platform`: `both`, `desktop` or `mobile` |
+| **Developer mode** (section 10 of `extract-live.js`: the Chrome DevTools Protocol through Electron's debugger) | every live instance in memory of each public class (1,146 instances of 133 classes), so classes no path from `app` reaches are found too: the views (backlink, outline, search, tag, file explorer, …), the editor, embeds, canvas nodes, the Bases toolbar and table, suggesters named by their field (38 classes found only this way); `metadata.liveInstances` on each public class (`Setting` 343, `View` 40); the scripts, stylesheets and fonts the app loaded | `inherits`, `method`, `implements_view`, `contains_component` (a component's `_children`), `loads` |
 | **The app's code** (`scripts/build-graph.mjs`, from the `.asar` the CI downloads) | 69 triggered event names; 54 settings with defaults; startup stages; URI actions; modules a plugin can `require`; 54 IPC channels; config files; storage; libraries; 1,227 CSS variables in 131 families; every class `app.css` styles (1,634 beyond the live DOM's), with the variables each uses and sets | `triggers`, `is_event`, `has_setting`, `contains`, `handles_uri`, `provides_to_plugins`, `handles_ipc`, `uses_file`, `stores_in`, `bundles`, `defines`, `styles`, `uses_css_var`, `sets_css_var` |
 | **The typings** (graphify's own code graph of `obsidian.d.ts`) | every declared class, interface and member | graphify's `contains`, `method`, `inherits`, `implements` |
 
@@ -62,7 +61,7 @@ GRAPHIFY_BACKEND=none node <skill>/scripts/build-graph.mjs --dts node_modules/ob
 
 `wdio-obsidian-service` downloads Obsidian into `.obsidian-cache/`. That folder also holds
 the `.asar` the builder reads. The outputs, in `obsidian-graph/`:
-- `live.json`, `live-mobile.json`: the live extractions (desktop, emulated mobile);
+- `live.json`: the live extraction;
 - `graph.json`: the full graph, which validates with 0 errors;
 - `graphify-out/`: `GRAPH_REPORT.md`, `graph.html` and the clustered `graph.json`, with
   communities named after their hubs (`app.workspace`, `Workspace`, `--tab-*`,
@@ -73,9 +72,6 @@ Choose versions with environment variables:
   `OBSIDIAN_EMAIL` and `OBSIDIAN_PASSWORD` of an Insiders account with 2FA off.
 - `OBSIDIAN_INSTALLER`: `latest`, `earliest` or `1.x.y`.
 - `OBSIDIAN_GRAPH_DEPTH`: how deep the runtime object walk goes (default 2).
-- `OBSIDIAN_GRAPH_MOBILE=1`: run the extraction with Obsidian's mobile emulation and write
-  `live-mobile.json`. Run it after the desktop pass; `build-graph.mjs` merges it when it is
-  next to `live.json`.
 
 The steps:
 - `ci/wdio.conf.mjs` makes a fresh vault: notes with properties, tasks and links, a
@@ -158,8 +154,6 @@ How to read the answers:
   files and prototypes, and detaches and releases what it held when done. An instance no
   path reaches is named by what it shows: its view type, its element's class, the field a
   suggester serves, or its first fields (`{collapseAll, extraContext, sortOrder}`).
-- **The mobile pass is an emulation** (`app.emulateMobile`): the phone interface's classes
-  and DOM, not the iOS or Android app's native parts (Capacitor plugins, the file system).
 - **Internal classes are named by path** (`app.commands`, built on `Events`), because their
   own names are minified (`Mw`, `ci`). Methods and fields keep their real names.
 - **The runtime walk stops at depth 2**, and two levels deeper for the main services
