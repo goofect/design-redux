@@ -8,7 +8,7 @@
 /* ------------------------------------------------------------------ */
 
 import { el, glyph } from '../core/dom.js';
-import { noteProps, propOf, tagsOf, valuesOf } from '../core/notes.js';
+import { tagsOf, valuesOf } from '../core/notes.js';
 import { foldersIfMixed } from '../core/text.js';
 import { chooseFolder } from '../ui/choose.js';
 import { chip, field } from '../ui/field.js';
@@ -31,7 +31,7 @@ export function matchNotes(plugin, filter, now = Date.now()) {
     if (f.folder && !(note.path.startsWith(`${f.folder}/`))) return false;
     if (tag && !tagsOf(plugin.app, note).some((t) => t === tag || t.startsWith(`${tag}/`))) return false;
     if (key) {
-      const values = valuesOf(propOf(noteProps(plugin.app, note), key));
+      const values = valuesOf(plugin.notes.get(note, key));
       if (prop.startsWith('!') ? values.length > 0 : value !== undefined ? !values.some((v) => v.toLowerCase() === value.toLowerCase()) : !values.length) return false;
     }
     if (f.date && DAYS[f.date] && now - note.stat.mtime > DAYS[f.date] * 864e5) return false;

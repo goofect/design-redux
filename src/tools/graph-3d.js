@@ -53,7 +53,7 @@ export class Graph3DView extends BuiltView {
     this.space = graphSpace(this.plugin, this.around);
     const n = this.space.nodes.length;
     headRow(host, { label: this.around ? this.around.basename : '3D graph', buttons: [
-      { glyph: 'fit', label: 'Fit', run: () => { this.look = { ...START, ...fitView(this.pos, ...this.size(), START) }; this.draw(); } },
+      { glyph: 'fit', label: 'Fit', run: () => this.fit() },
       { glyph: 'plus', label: 'Closer', run: () => this.zoom(1.25) },
       { glyph: 'minus', label: 'Further', run: () => this.zoom(0.8) },
     ] });
@@ -67,8 +67,13 @@ export class Graph3DView extends BuiltView {
     this.canvas.setAttribute('role', 'img');
     this.canvas.setAttribute('aria-label', `A graph of the notes in three dimensions. Arrow keys turn it; plus and minus come closer and go further.`);
     this.name = el(box, 'div', 'dr-graph3d-name dr-text');
-    this.look = { ...START, ...fitView(this.pos, ...this.size(), START) };
     this.listen();
+    this.fit();
+  }
+
+  /** Turns the cloud back to where it starts, the whole of it in the view. */
+  fit() {
+    this.look = { ...START, ...fitView(this.pos, ...this.size(), START) };
     this.draw();
   }
 

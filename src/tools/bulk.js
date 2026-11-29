@@ -11,7 +11,7 @@
 
 import { Notice } from 'obsidian';
 import { blank, copyValue, keyOf, offerUndo, sameValue, setInOrder, valuesOf } from '../core/notes.js';
-import { counted } from '../core/text.js';
+import { counted, listOf } from '../core/text.js';
 import { confirm } from '../ui/sheet.js';
 
 /** Renames a property in one note's properties, keeping its place; joins the values if the new name is taken. */
@@ -33,8 +33,7 @@ export function renameKey(fm, from, to) {
 export function joinValues(a, b) {
   if (blank(a)) return copyValue(b);
   if (blank(b) || sameValue(a, b)) return copyValue(a);
-  const all = valuesOf(a).concat(valuesOf(b));
-  return all.filter((v, i) => all.indexOf(v) === i);
+  return [...new Set(valuesOf(a).concat(valuesOf(b)))];
 }
 
 /** Replaces one value of a property (in a list, that item), whatever its capitals. Returns whether it did. */
@@ -44,8 +43,7 @@ export function replaceValue(fm, key, from, to) {
   const same = (v) => String(v).trim().toLowerCase() === String(from).trim().toLowerCase();
   if (Array.isArray(fm[k])) {
     if (!fm[k].some(same)) return false;
-    const next = fm[k].map((v) => (same(v) ? to : v)).filter((v) => v !== '' && v != null);
-    fm[k] = next.filter((v, i) => next.indexOf(v) === i);
+    fm[k] = [...new Set(fm[k].map((v) => (same(v) ? to : v)).filter((v) => !blank(v)))];
     return true;
   }
   if (fm[k] == null || !same(fm[k])) return false;
@@ -61,7 +59,7 @@ export const VALUE_TYPES = { text: 'Text', number: 'Number', checkbox: 'Checkbox
 /** A value as another type; undefined when it can't be read as one (the note is then left alone). */
 export function retype(value, type) {
   if (blank(value)) return value;
-  if (type === 'multitext') return Array.isArray(value) ? value : String(value).split(',').map((s) => s.trim()).filter(Boolean);
+  if (type === 'multitext') return Array.isArray(value) ? value : listOf(String(value));
   const one = Array.isArray(value) ? (value.length === 1 ? value[0] : type === 'text' ? value.join(', ') : undefined) : value;
   if (one === undefined) return undefined;
   if (type === 'text') return String(one);

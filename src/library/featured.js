@@ -8,7 +8,7 @@
 /* ------------------------------------------------------------------ */
 
 import { TFile } from 'obsidian';
-import { linkedFile, noteProps, propOf, valuesOf } from '../core/notes.js';
+import { linkedFile, valuesOf } from '../core/notes.js';
 
 /** The notes a folder names to start with, that still exist, once each. */
 export function featuredNotes(plugin, folder) {
@@ -20,7 +20,7 @@ export function featuredNotes(plugin, folder) {
     const file = linkedFile(app, v, note.path);
     return file ? file.path : v;
   };
-  const paths = kept ? (Array.isArray(kept.featured) ? kept.featured : []) : note ? valuesOf(propOf(noteProps(app, note), 'featured')).map(fromNote) : [];
+  const paths = kept ? (Array.isArray(kept.featured) ? kept.featured : []) : note ? valuesOf(plugin.notes.get(note, 'featured')).map(fromNote) : [];
   const files = paths.map((p) => app.vault.getAbstractFileByPath(p) || app.vault.getAbstractFileByPath(`${p}.md`));
-  return files.filter((f, i) => f instanceof TFile && files.indexOf(f) === i);
+  return [...new Set(files)].filter((f) => f instanceof TFile);
 }

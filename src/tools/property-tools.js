@@ -10,7 +10,7 @@
 
 import { Notice, TFile } from 'obsidian';
 import { Feature } from '../core/feature.js';
-import { keyOf, namesIn, noteProps, propOf, valuesOf } from '../core/notes.js';
+import { keyOf, namesIn, valuesOf } from '../core/notes.js';
 import { choose, chooseFolder } from '../ui/choose.js';
 import { field } from '../ui/field.js';
 import { Sheet, ask } from '../ui/sheet.js';
@@ -65,11 +65,12 @@ export class PropertyTools extends Feature {
   }
 
   notes(folder) {
-    return folder ? this.plugin.index.markdown().filter((f) => f.path.startsWith(`${folder.path}/`)) : this.plugin.index.markdown();
+    const all = this.plugin.index.markdown();
+    return folder && folder.path !== '/' ? all.filter((f) => f.path.startsWith(`${folder.path}/`)) : all;
   }
 
   having(key, files) {
-    return (files || this.notes()).filter((f) => propOf(noteProps(this.app, f), key) !== undefined);
+    return (files || this.notes()).filter((f) => this.plugin.notes.get(f, key) !== undefined);
   }
 
   chooseKey(placeholder, files) {
@@ -141,7 +142,7 @@ export class PropertyTools extends Feature {
       const kk = keyOf(fm, k);
       const exact = (v) => String(v) === o;
       if (!kk) return;
-      if (Array.isArray(fm[kk])) { if (fm[kk].some(exact)) fm[kk] = fm[kk].map((v) => (exact(v) ? best : v)).filter((v, i, all) => all.indexOf(v) === i); }
+      if (Array.isArray(fm[kk])) { if (fm[kk].some(exact)) fm[kk] = [...new Set(fm[kk].map((v) => (exact(v) ? best : v)))]; }
       else if (exact(fm[kk])) fm[kk] = best;
     })));
   }
@@ -151,7 +152,7 @@ export class PropertyTools extends Feature {
     const t = k ? type || (await choose(this.app, Object.keys(VALUE_TYPES), { placeholder: `${k} becomes…`, name: (id) => VALUE_TYPES[id] })) : null;
     if (!k || !t) return 0;
     const files = this.having(k);
-    const unreadable = files.filter((f) => retype(propOf(noteProps(this.app, f), k), t) === undefined);
+    const unreadable = files.filter((f) => retype(this.plugin.notes.get(f, k), t) === undefined);
     const n = await this.bulk.run(files, `${k} made ${VALUE_TYPES[t].toLowerCase()}`, (fm) => {
       const kk = keyOf(fm, k);
       const next = kk ? retype(fm[kk], t) : undefined;
@@ -168,7 +169,7 @@ export class PropertyTools extends Feature {
     const k = key || (await this.chooseKey('Notes missing which property?'));
     if (!k) return null;
     await this.plugin.showFiltered({ prop: `!${k}` }, `Missing ${k}`);
-    return this.notes().filter((f) => propOf(noteProps(this.app, f), k) === undefined);
+    return this.notes().filter((f) => this.plugin.notes.get(f, k) === undefined);
   }
 
   /** Asks for "key: value" lines. Resolves { key: value }, or null. */
@@ -196,15 +197,15 @@ export class PropertyTools extends Feature {
     const dir = folder || (await chooseFolder(this.plugin, { placeholder: 'Add properties to the notes in…' }));
     const add = dir ? props || (await this.askProps(`Add properties in ${dir.path === '/' ? 'the vault' : dir.name}`, 'A note that already has one keeps its own value.')) : null;
     if (!dir || !add) return 0;
-    return this.bulk.run(this.notes(dir.path === '/' ? null : dir), `Properties added in ${dir.name || 'the vault'}`, (fm) => Object.keys(add).forEach((k) => { if (keyOf(fm, k) === undefined) fm[k] = add[k]; }));
+    return this.bulk.run(this.notes(dir), `Properties added in ${dir.name || 'the vault'}`, (fm) => Object.keys(add).forEach((k) => { if (keyOf(fm, k) === undefined) fm[k] = add[k]; }));
   }
 
   async removeFromFolder(folder, keys) {
     const dir = folder || (await chooseFolder(this.plugin, { placeholder: 'Remove properties from the notes in…' }));
-    const files = dir ? this.notes(dir.path === '/' ? null : dir) : [];
+    const files = dir ? this.notes(dir) : [];
     const gone = dir ? keys || [await this.chooseKey('Remove which property?', files)].filter(Boolean) : [];
     if (!dir || !gone.length) return 0;
-    const touched = files.filter((f) => gone.some((k) => propOf(noteProps(this.app, f), k) !== undefined));
+    const touched = files.filter((f) => gone.some((k) => this.plugin.notes.get(f, k) !== undefined));
     if (!keys && !(await this.bulk.ask(`Remove ${gone.join(', ')}`, touched, `${gone.join(', ')} is removed`))) return 0;
     return this.bulk.run(touched, `${gone.join(', ')} removed in ${dir.name || 'the vault'}`, (fm) => gone.forEach((g) => Object.keys(fm).filter((k) => k.toLowerCase() === g.toLowerCase()).forEach((k) => delete fm[k])));
   }

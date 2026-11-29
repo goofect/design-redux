@@ -25,7 +25,7 @@ import { sayso } from '../ui/state.js';
 export function ruleName(rule) {
   const w = rule.when || {};
   const what = w.kind === 'folder' ? `comes into ${w.folder}` : w.kind === 'tag' ? `gets #${w.tag}` : w.value ? `has ${w.key} set to ${w.value}` : `gets ${w.key}`;
-  return `When a note ${what}, set ${(rule.set || []).map((s) => (s.value !== '' && s.value != null ? `${s.key} to ${s.value}` : s.key)).join(' and ')}`;
+  return `When a note ${what}, set ${(rule.set || []).map((s) => (!blank(s.value) ? `${s.key} to ${s.value}` : s.key)).join(' and ')}`;
 }
 
 /** A rule from the sentence's fields: { kind: folder | tag | property, what, key, value }, or null when a field it needs is empty. */

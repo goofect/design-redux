@@ -8,7 +8,7 @@
 /* ------------------------------------------------------------------ */
 
 import { TFile, TFolder } from 'obsidian';
-import { noteProps, propOf, tally, valuesOf } from './notes.js';
+import { tally, valuesOf } from './notes.js';
 import { byName } from './text.js';
 
 export class LibraryIndex {
@@ -84,7 +84,7 @@ export class LibraryIndex {
 
   /** The values a property takes across the vault, most used first: [[value, count]]. From Obsidian's cache, so no file is read. */
   values(key) {
-    return tally(this.markdown().map((f) => valuesOf(propOf(noteProps(this.app, f), key))));
+    return tally(this.markdown().map((f) => valuesOf(this.plugin.notes.get(f, key))));
   }
 
   linkMaps() {
