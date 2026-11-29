@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "graph": {
+      "command": "node",
+      "args": [".claude/skills/obsidian-graphify/scripts/serve.mjs"]
+    }
+  }
+}

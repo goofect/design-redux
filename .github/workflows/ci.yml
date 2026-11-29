@@ -27,7 +27,7 @@ on:
     branches-ignore: [ci-results, ci-snapshots]
     # What no job reads: the docs, agent notes and tools, and the local-only
     # screenshot and specimen tools with their approved images.
-    paths-ignore: ['README.md', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', '.editorconfig', '.claude/**', 'tests/map.js', 'tests/tool-log.js',
+    paths-ignore: ['README.md', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', '.editorconfig', '.claude/**', '.mcp.json', 'tests/map.js', 'tests/tool-log.js',
       'tests/screenshots.js', 'tests/screenshots/**', 'tools/specimen.mjs', 'tools/specimen/**']
   workflow_dispatch:
 

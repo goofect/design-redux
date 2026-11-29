@@ -36,3 +36,8 @@ paths:
   `unresolved()`).
 - No `scope` field on a `Modal`. A `MutationObserver` is scoped to one
   container, debounced, and its line marked `// scoped`.
+- How files connect: the `graph` MCP server (`.mcp.json`) answers in one call what
+  imports or depends on a file (`affected`), what in Obsidian it uses (`get_neighbors`,
+  `relation_filter: "uses"`), who uses an Obsidian part (`get_neighbors "app.workspace"`)
+  and the path between two (`shortest_path`). It rebuilds itself as files change.
+  Literal text is still grep's; its free-text `query_graph` returns too much.

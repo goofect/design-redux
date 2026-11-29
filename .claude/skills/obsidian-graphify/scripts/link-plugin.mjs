@@ -65,7 +65,8 @@ const fileId = (rel) => {
 // with --all (a test's stand-in for Obsidian is not a use of Obsidian).
 function sourceFiles() {
   const skip = /(^|\/)(node_modules|graphify-out|obsidian-graph|dist|build|\.[^/]+)(\/|$)/;
-  const notRuntime = /(^|\/)(tests?|__tests__|spec|tools|scripts)\/|\.(test|spec|e2e)\.[mc]?[jt]s$/;
+  // Tests anywhere; tools and scripts at the top only (src/tools/ can be a feature).
+  const notRuntime = /(^|\/)(tests?|__tests__|spec)\/|^(tools|scripts)\/|\.(test|spec|e2e)\.[mc]?[jt]s$/;
   const source = /\.([mc]?js|tsx?|jsx|css)$/;
   let listed = [];
   const git = spawnSync('git', ['-C', plugin, 'ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' });

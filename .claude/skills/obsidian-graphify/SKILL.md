@@ -123,7 +123,43 @@ graphify gives everything a plugin imports from `obsidian` one node, `ref_obsidi
 The files are git's (tracked and untracked, not ignored), so copies in worktrees, test vaults
 and build output stay out; any folder starting with a dot is left out too, and so are the
 plugin graph's nodes from such copies. Tests and tools join only with `--all`: a test's
-stand-in for Obsidian is not a use of it. On Design Redux: 196 uses from 46 of its 81 files.
+stand-in for Obsidian is not a use of it. Tests anywhere, and a top-level `tools/` or `scripts/`, count as tooling; `src/tools/` is code.
+On Design Redux: 227 uses from 56 of its 95 files.
+
+## Serve it while you work (MCP)
+
+```json
+{ "mcpServers": { "graph": { "command": "node", "args": ["<skill>/scripts/serve.mjs"] } } }
+```
+
+In a plugin's `.mcp.json`, `scripts/serve.mjs` runs `graphify-mcp` (needs `graphifyy[mcp]`)
+on the plugin's graph joined to Obsidian's, and keeps it current. It rebuilds when the code
+changed since the last build (git's commit and uncommitted changes), and again 3 s after
+files change while it runs. graphify-mcp reloads the file when it changes.
+- **Rebuilds take about 1.5 s:** graphify's update is incremental, then the join; the graph
+  is moved into place whole, at `.claude-cache/graph/graph.json`.
+- **First start:** the server is up in about 1 s on an empty graph, and the graph arrives
+  about 2 s later.
+- **Without `obsidian-graph/graph.json`:** it builds Obsidian's app-code and typings part
+  once from the installed app. The live part needs the CI run.
+- **Not clustered:** graphify's clustering merges methods that share a name across classes
+  (335 nodes on 1.15.1), and these questions don't need communities.
+- **Ask by file path** (`src/note/ledger.js`) when two files share a name.
+
+On Design Redux, against grep for the same questions:
+
+| Question | Graph tool | Graph | grep |
+| --- | --- | --- | --- |
+| What depends on `ledger.js`, two steps out | `affected` | 600 chars, one call | the direct importers only (88 chars); one more grep per step |
+| How `ledger.js` reaches `app.metadataCache` | `shortest_path` | 171 chars | read the files in between |
+| What in Obsidian `ledger.js` uses | `get_neighbors`, `relation_filter: "uses"` | 267 chars | read the file |
+| Which files use `app.workspace` | `get_neighbors` | 969 chars, the same 26 files | 553 chars (paths only) |
+| Who listens to `metadataCache.on('changed')` | `get_neighbors` | 173 chars | 135 chars |
+
+The graph wins on how things connect; grep stays better for literal text. The free-text
+`query_graph` returned 6,611 chars, cut to its token budget, for one question that
+`get_neighbors` answered in 173: name the node instead. The server's 12 tool definitions
+total 8,260 chars, and Claude Code defers them until a search needs them.
 
 ## Ask the graph
 
@@ -198,7 +234,8 @@ How to read the answers:
 - `scripts/build-graph.mjs`: live + app code + typings into `graph.json`, then clusters it;
   one function per part of the app's code.
 - `scripts/link-plugin.mjs`: joins a plugin's code graph to Obsidian's.
-- `scripts/graph.mjs`: what the two Node scripts share: graphify's ids, the graph, clustering.
+- `scripts/graph.mjs`: what the Node scripts share: graphify's ids, the graph, clustering.
+- `scripts/serve.mjs`: serves a plugin's joined graph over MCP and keeps it current.
 - `ci/wdio.conf.mjs`, `ci/extract.e2e.mjs`: the real Obsidian, and the run (each step that
   makes components exist is a named function).
 - `ci/obsidian-graph.yml`: the GitHub Actions workflow.
