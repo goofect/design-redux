@@ -6,7 +6,7 @@
     },
     "symbols": {
       "command": "node",
-      "args": [".claude/skills/obsidian-graphify/scripts/symbols.mjs"]
+      "args": ["tools/symbols.mjs"]
     }
   }
 }

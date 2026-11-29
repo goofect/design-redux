@@ -1,18 +1,42 @@
 {
   "permissions": {
-    "allow": ["Bash(gh pr merge:*)"]
+    "allow": [
+      "Bash(gh pr merge:*)"
+    ],
+    "deny": [
+      "Read(./obsidian-graph/**)",
+      "Read(./graphify-out/**/*.json)",
+      "Read(./graphify-out/**/*.html)",
+      "Read(./.obsidian-cache/**)",
+      "Read(./.claude-cache/graph/**)",
+      "Read(./.claude-cache/index.json)",
+      "Read(./node_modules/**)",
+      "Read(./logs/**)",
+      "Read(./ci-output/*.png)",
+      "Read(./tests/screenshots/*.png)"
+    ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|NotebookEdit|Bash",
-        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\" pre" }]
+        "matcher": "Edit|Write|NotebookEdit|Bash|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\" pre"
+          }
+        ]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\" post" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\" post"
+          }
+        ]
       }
     ]
   }

@@ -80,15 +80,9 @@ something away.
 
 ## The code
 
-- `src/<area>/name.js`, ES modules, in layers: `core`, `ui`, then the
-  features by place (`library`, `note`, `maps`, `tools`, `backup`), then
-  `plugin`. A module imports from its own area and those below; feature
-  areas don't import each other. `npm run build` (`build.mjs`) bundles it
-  and refuses what breaks the layers; `main.js` and `styles.css` are built,
-  not committed.
-- Core services: `plugin.notes` (properties and text), `plugin.files`,
-  `plugin.index` (screens read it, never the vault), `plugin.selection`.
-  Notes are never rewritten by an upgrade.
+- `src/<area>/name.js`, ES modules in layers; `.claude/rules/code.md` has
+  the layout and the core services. `main.js` and `styles.css` are built
+  (`npm run build`), not committed.
 - Hard bans: no regex lookbehind, no `innerHTML`, no `!important`, no inline
   style but script-set geometry. JS never moves, clones or removes
   Obsidian's own DOM nodes (a post-processor may rebuild rendered text).

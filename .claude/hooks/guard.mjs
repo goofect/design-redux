@@ -16,6 +16,10 @@ const decide = (permissionDecision, permissionDecisionReason) =>
 if (process.argv[2] === 'pre') {
   if (input.tool_name === 'Bash') {
     if (/(^|[;&|]\s*)git\s+push\b/.test(tool.command || '')) decide('ask', 'A push to main releases. Push only when the author asked.');
+  } else if (input.tool_name === 'Read') {
+    // A whole module read to find one function: its outline first, then that symbol or a line range.
+    const long = /^src\/.*\.js$/.test(rel) && tool.offset == null && tool.limit == null && fs.existsSync(file) && fs.readFileSync(file, 'utf8').split('\n').length > 80;
+    if (long) decide('deny', `Not the whole of ${rel}: the symbols server's outline lists its functions with their lines; then read_symbol, or Read with offset and limit.`);
   } else if (/^docs\//.test(rel)) {
     decide('deny', 'No docs folder: AGENTS.md is the only design document.');
   } else if (/^(manifest|versions)\.json$/.test(rel)) {

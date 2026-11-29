@@ -1,6 +1,6 @@
 ---
 name: obsidian-graphify
-description: Build a graphify knowledge graph of every component of Obsidian, extracted from a real running Obsidian in CI (no model needed), and join it to a plugin's own code graph. Use to map, query or explain Obsidian's internals, or which parts of Obsidian a plugin touches.
+description: Build or refresh the graphify graph of Obsidian's components (from a running Obsidian, no model) and join a plugin's code to it. Use to map Obsidian's internals or what a plugin touches.
 ---
 
 # Obsidian's components as a graphify graph

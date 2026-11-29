@@ -1,6 +1,6 @@
 ---
 name: "obsidian-api"
-description: "Obsidian's plugin API, its JavaScript runtime, its Markdown parsers and plugin architecture, for building plugins that work and stay fast - what changed through 1.15, lifecycle, workspace and deferred views, vault, metadata cache, how Obsidian parses Markdown and how plugins change it, CodeMirror 6, reading view, settings definitions, popout windows, Bases, the Electron/Chromium versions and what JavaScript they allow, the build, plain-JS typing and tests, performance, and feature directions. Includes scripts that look up the installed API, audit a plugin's source, and read Obsidian's own app.css and app.js. Use before writing or changing plugin code that touches Obsidian."
+description: "Obsidian's plugin API, runtime, Markdown parsers and CodeMirror 6 through 1.15, with scripts that look up the installed API and read app.css and app.js. Use before writing or changing plugin code that touches Obsidian."
 ---
 
 # Obsidian API: functionality and performance

@@ -6,6 +6,14 @@ paths:
 
 # Code layout
 
+- `src/<area>/name.js`, ES modules, in layers: `core`, `ui`, then the
+  features by place (`library`, `note`, `maps`, `tools`, `backup`), then
+  `plugin`. A module imports from its own area and those below; feature
+  areas don't import each other. `build.mjs` bundles it and refuses what
+  breaks the layers.
+- Core services: `plugin.notes` (properties and text), `plugin.files`,
+  `plugin.index` (screens read it, never the vault), `plugin.selection`.
+  Notes are never rewritten by an upgrade.
 - No module over 400 lines; `src/main.js` exports the plugin. The build
   refuses a module over 400 lines, one in no area, one nothing imports, an
   import up or across the layers, and a name exported by two modules.
@@ -41,5 +49,7 @@ paths:
   `relation_filter: "uses"`), who uses an Obsidian part (`get_neighbors "app.workspace"`)
   and the path between two (`shortest_path`). It rebuilds itself as files change.
   Literal text is still grep's; its free-text `query_graph` returns too much.
-- One function, method or class: `read_symbol` (the `symbols` server) returns just its
-  lines, not the file (117 chars for `pages.js::drawAll`, against 8,075 for the file).
+- Reading a module: the `symbols` MCP server (`tools/symbols.mjs`) gives its
+  `outline` (each function, class member and constant with its lines), then
+  `read_symbol` reads one. A whole read of a `src/` module over 80 lines is
+  refused (`guard.mjs`); a line range is fine.
