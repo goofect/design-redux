@@ -104,8 +104,9 @@ function local(wait) {
   if (summary.includes(short)) console.log(summary);
   else console.log(`${short}: ${found.conclusion}; its results were replaced by a later run's: ${found.url}`);
   if (found.conclusion === 'success') {
-    const release = JSON.parse(run('gh', ['release', 'list', '-L', '1', '--json', 'tagName,publishedAt']))[0];
-    if (release) console.log(`latest release: ${release.tagName} (${release.publishedAt.slice(0, 16).replace('T', ' ')} UTC)`);
+    // REST, not `gh release list`: that one is GraphQL, which some sessions can't reach.
+    const release = JSON.parse(run('gh', ['api', 'repos/{owner}/{repo}/releases?per_page=1']))[0];
+    if (release) console.log(`latest release: ${release.tag_name} (${release.published_at.slice(0, 16).replace('T', ' ')} UTC)`);
   }
 }
 
