@@ -19,15 +19,12 @@
 import { MarkdownView, Notice } from 'obsidian';
 import { copyText } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
-import { depth as width, indentOf } from '../core/text.js';
+import { indentDepth, indentOf } from '../core/text.js';
 import { row, rows } from '../ui/row.js';
 import { Sheet } from '../ui/sheet.js';
 import { sayso } from '../ui/state.js';
 
 const ITEM = /^[ \t ]*(?:\d+(?:\.\d+)*[.)]|[ivxlcdm]+[.)]|[A-Za-z][.)]|[-*+])[ \t]/i;
-const lead = indentOf;
-// An indent by its width in columns (a tab to the next stop of four), so an indent of 2 or 3 spaces, or mixed, is read as it shows.
-const depth = (t) => width(lead(t));
 
 /** `view` is CodeMirror's EditorView of the note. Returns { offset, lines, violations: [{ line, text, why }] }. */
 export function auditGuides(view) {
@@ -36,10 +33,10 @@ export function auditGuides(view) {
   const blank = (i) => !text(i).trim();
   const ancestors = (i) => {
     const out = [];
-    let cur = depth(text(i));
+    let cur = indentDepth(text(i));
     for (let j = i - 1; j >= 0 && cur > 0; j--) {
       if (blank(j)) continue;
-      const d = depth(text(j));
+      const d = indentDepth(text(j));
       if (d >= cur) continue;
       if (!ITEM.test(text(j))) {
         if (!d) break; // under prose at the margin: no list here
@@ -90,7 +87,7 @@ export function auditGuides(view) {
   const seen = [];
   for (let i = 0; i < doc.lines; i++) {
     const el = lineEl(i);
-    if (el) seen.push({ i, under: blank(i) && !lead(text(i)).length ? [] : ancestors(i), xs: guides(el) });
+    if (el) seen.push({ i, under: blank(i) && !indentOf(text(i)).length ? [] : ancestors(i), xs: guides(el) });
   }
   // The distance a guide stands from its item's marker: the one most guides keep.
   const tally = new Map();
@@ -117,7 +114,7 @@ export function auditGuides(view) {
 
 /** A line's indent made visible: a tab →, a space ·, a non-breaking space ⍽, anything else its code; then the words. */
 export function showIndent(text) {
-  const ws = lead(text);
+  const ws = indentOf(text);
   return Array.from(ws).map((c) => (c === '\t' ? '→' : c === ' ' ? '·' : c === ' ' ? '⍽' : `\\u${c.charCodeAt(0).toString(16)}`)).join('') + text.slice(ws.length);
 }
 

@@ -78,6 +78,9 @@ export function noteViews(app) {
   return app.workspace.getLeavesOfType('markdown').map((l) => l.view).filter((v) => v instanceof MarkdownView && v.file instanceof TFile);
 }
 
+/** The note views open on `file`. */
+export const viewsOf = (app, file) => noteViews(app).filter((v) => v.file === file);
+
 export class NotePage extends Feature {
   register() {
     // Reading view builds the header that holds the title as it renders, after file-open and layout-change have fired:
@@ -99,7 +102,7 @@ export class NotePage extends Feature {
     const draw = () => this.drawAll();
     this.add(() => { clearTimeout(this.pending); this.pending = null; });
     this.redrawOn(ws, ['file-open', 'layout-change', 'design-redux:settings', 'design-redux:renamed', 'design-redux:page'], draw);
-    this.listen(ws, 'design-redux:props', (file) => noteViews(this.app).filter((view) => view.file === file).forEach((view) => this.draw(view)));
+    this.listen(ws, 'design-redux:props', (file) => viewsOf(this.app, file).forEach((view) => this.draw(view)));
     // In the note itself: its text's menu and its tab's offer Add a property, which opens the row under its title.
     const offer = (menu, file) => file instanceof TFile && file.extension === 'md' && menu.addItem((i) => i.setTitle('Add a property').setSection('action').onClick(() => this.addTo(file)));
     this.listen(ws, 'editor-menu', (menu, editor, info) => offer(menu, info && info.file));
@@ -142,7 +145,7 @@ export class NotePage extends Feature {
   addTo(file) {
     if (this.on) {
       const front = this.app.workspace.getActiveViewOfType(MarkdownView);
-      const views = noteViews(this.app).filter((v) => v.file === file).sort((a, b) => (b === front) - (a === front));
+      const views = viewsOf(this.app, file).sort((a, b) => (b === front) - (a === front));
       for (const view of views) {
         const shown = typeof view.getMode === 'function' && view.getMode() === 'preview' ? '.markdown-preview-view' : '.markdown-source-view';
         const head = noteHeads(view).map((h) => h.head).find((h) => h.closest(shown));
@@ -162,8 +165,9 @@ export class NotePage extends Feature {
         const now = views[ctx.folder.path];
         const main = await ask(this.app, { title: top ? 'Listed first, everywhere' : `Listed first, in ${ctx.folder.name}`, label: 'Properties, with commas between', value: now && !top ? now.main : this.settings.panelPrimaryProps, action: 'Keep' });
         if (main === null) return;
-        if (top) this.settings.panelPrimaryProps = String(main).trim();
-        else if (String(main).trim()) views[ctx.folder.path] = { main: String(main).trim() };
+        const kept = String(main).trim();
+        if (top) this.settings.panelPrimaryProps = kept;
+        else if (kept) views[ctx.folder.path] = { main: kept };
         else delete views[ctx.folder.path];
         this.settings.panelFolderViews = views;
         await this.plugin.saveSettings();

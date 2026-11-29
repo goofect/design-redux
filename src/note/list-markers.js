@@ -5,7 +5,7 @@
 /* for the lists feature and its part in the editor.                   */
 /* ------------------------------------------------------------------ */
 
-import { depth, indentOf } from '../core/text.js';
+import { depth, indentDepth } from '../core/text.js';
 
 const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 
@@ -63,7 +63,7 @@ export function around(editor, at, deep) {
     const line = editor.getLine(i);
     if (!line.trim()) continue;
     const m = ANY_ITEM.exec(line);
-    const d = depth(indentOf(line));
+    const d = indentDepth(line);
     // An indented line of words is more of an item above it (its summary, its paragraph): read on past it. Words at the margin end the list.
     if (!m && d > 0 && d <= deep) continue;
     if (d < deep) return { sibling: null, parent: m ? m[2].replace(/[.)]$/, '') : null };
@@ -189,7 +189,7 @@ function renumberLetters(lineOf, count, at, first) {
       if (blankWithin(lineOf, count, i)) continue;
       break;
     }
-    const deep = depth(indentOf(line));
+    const deep = indentDepth(line);
     if (deep > d) continue;
     if (deep < d) break;
     const e = entryOf(line);

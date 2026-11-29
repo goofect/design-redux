@@ -12,12 +12,11 @@
 /* and its indent counted. Nothing here touches the editor.            */
 /* ------------------------------------------------------------------ */
 
-import { depth, indentOf } from '../core/text.js';
+import { depth, indentDepth } from '../core/text.js';
 import { around, isMarker, LIST_ITEM } from './list-markers.js';
 
 // An item of Obsidian's own: a dash, a star, a plus, or a number and its stop.
 const OWN = /^[ \t\u00a0]*([-*+]|\d{1,9}[.)])([ \t]+)/;
-const lead = (text) => depth(indentOf(text));
 const REACH = 400;
 
 /** A place as CSS: pixels, then insets (Obsidian's list inset), then indents (a tab's width). */
@@ -64,12 +63,12 @@ export class OutlineLayout {
   /** The item line `n` belongs to: the nearest item above with less indent, past the words of items between; -1 at the margin. */
   parent(n) {
     if (this.parents.has(n)) return this.parents.get(n);
-    const d = lead(this.lineOf(n));
+    const d = indentDepth(this.lineOf(n));
     let found = -1;
     for (let i = n - 1; d > 0 && i >= 0 && n - i <= REACH; i--) {
       const line = this.lineOf(i);
       if (!line.trim()) continue;
-      const di = lead(line);
+      const di = indentDepth(line);
       if (di >= d) continue;
       if (this.isItem(i)) {
         found = i;
@@ -84,12 +83,12 @@ export class OutlineLayout {
   /** Whether an item has one of these lists among what is under it. */
   hasTyped(p) {
     if (this.typedUnder.has(p)) return this.typedUnder.get(p);
-    const d = lead(this.lineOf(p));
+    const d = indentDepth(this.lineOf(p));
     let found = false;
     for (let i = p + 1; i < this.count && i - p <= REACH; i++) {
       const line = this.lineOf(i);
       if (!line.trim()) continue;
-      if (lead(line) <= d) break;
+      if (indentDepth(line) <= d) break;
       if (this.kind(i).kind === 'typed') {
         found = true;
         break;
@@ -101,7 +100,7 @@ export class OutlineLayout {
 
   /** Whether line `n` is laid out here: indented, and one of these items, under one, or under an item that has one. */
   ours(n) {
-    if (!lead(this.lineOf(n)) || this.kind(n).kind === 'blank') return false;
+    if (!indentDepth(this.lineOf(n)) || this.kind(n).kind === 'blank') return false;
     const p = this.parent(n);
     if (p < 0) return false;
     return this.kind(n).kind === 'typed' || this.kind(p).kind === 'typed' || this.hasTyped(p);
@@ -115,7 +114,7 @@ export class OutlineLayout {
   start(n) {
     if (this.places.has(n)) return this.places.get(n).start;
     const p = this.ours(n) ? this.parent(n) : -1;
-    let start = { px: 0, insets: 0, indents: Math.round(lead(this.lineOf(n)) / 4) };
+    let start = { px: 0, insets: 0, indents: Math.round(indentDepth(this.lineOf(n)) / 4) };
     if (p >= 0) {
       const under = this.words(p);
       start = this.isItem(n) ? { ...under, insets: under.insets - 1 } : under;

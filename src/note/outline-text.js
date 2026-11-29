@@ -16,13 +16,12 @@ import { Component, Keymap, MarkdownRenderChild, MarkdownRenderer } from 'obsidi
 import { syntaxTree } from '@codemirror/language';
 import { RangeSetBuilder, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
-import { depth, indentOf } from '../core/text.js';
-import { layLine } from './lists-editor.js';
+import { indentDepth } from '../core/text.js';
+import { indentSpan, layLine } from './lists-editor.js';
 import { OutlineLayout, placeCss } from './outline-layout.js';
 
 // A list item of any kind: a dash, a number, an outline number, a letter or numeral.
 const LISTISH = /^[ \t\u00a0]*(?:[-*+]|\d+(?:\.\d+)*[.)]?|[a-z]+[.)])[ \t]/i;
-const lead = (line) => depth(indentOf(line));
 
 /** Lines in runs split at blank lines. */
 function groupsOf(lines) {
@@ -42,7 +41,7 @@ function groupsOf(lines) {
  * as an indent (--dr-indent levels), so no line is code. `levelOf(group,
  * i)` gives a run's level; by default its indent from the margin.
  */
-export function renderAsText(app, root, lines, sourcePath, component, levelOf = (group) => Math.round(lead(group[0]) / 4)) {
+export function renderAsText(app, root, lines, sourcePath, component, levelOf = (group) => Math.round(indentDepth(group[0]) / 4)) {
   const doc = root.ownerDocument;
   groupsOf(lines).forEach((group, i) => {
     const part = root.appendChild(doc.createElement('div'));
@@ -109,14 +108,7 @@ class AsText extends WidgetType {
     part.className = 'dr-as-text dr-as-text-line';
     part.style.setProperty('--dr-mark', `${mark}px`);
     part.style.setProperty('--dr-words', words);
-    const indent = part.appendChild(doc.createElement('span'));
-    indent.className = 'dr-indent';
-    indent.style.setProperty('--dr-x', start);
-    guides.forEach((at) => {
-      const guide = indent.appendChild(doc.createElement('span'));
-      guide.className = 'dr-indent-guide';
-      guide.style.setProperty('--dr-at', at);
-    });
+    indentSpan(part.appendChild(doc.createElement('span')), start, guides);
     if (head) {
       const marker = part.appendChild(doc.createElement('span'));
       marker.className = 'dr-list-prefix cm-formatting-list cm-formatting-list-ol';
@@ -224,7 +216,7 @@ export function codeAsTextReading(app, root, ctx) {
       const n = source.findIndex((l, i) => i >= from && l.trim() === group[0].trim());
       if (n < 0) return 0;
       from = n + 1;
-      return Math.round(lead(source[n]) / 4) - (within.length - 1);
+      return Math.round(indentDepth(source[n]) / 4) - (within.length - 1);
     };
     const div = root.ownerDocument.createElement('div');
     div.className = 'dr-as-text-block';

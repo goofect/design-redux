@@ -46,14 +46,12 @@ export class MarkedLists extends Feature {
       return this.measure(view.contentDOM.ownerDocument, [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].filter(Boolean).join(' '), size);
     };
     const live = (state) => !editorLivePreviewField || state.field(editorLivePreviewField, false) !== false;
-    const numberingOf = (state) => {
+    const fileOf = (state) => {
       const info = editorInfoField ? state.field(editorInfoField, false) : null;
-      return this.numberingOf(info && info.file);
+      return (info && info.file) || null;
     };
-    const pathOf = (state) => {
-      const info = editorInfoField ? state.field(editorInfoField, false) : null;
-      return (info && info.file && info.file.path) || '';
-    };
+    const numberingOf = (state) => this.numberingOf(fileOf(state));
+    const pathOf = (state) => (fileOf(state) || { path: '' }).path;
     // Obsidian's indentation guides, where its setting has them on; the editor's measure, kept for the part that has no view.
     const guides = () => typeof this.app.vault.getConfig !== 'function' || this.app.vault.getConfig('showIndentGuide') !== false;
     const measured = (view) => (this.width = measure(view));
@@ -81,7 +79,7 @@ export class MarkedLists extends Feature {
    */
   async numberAs(ctx, text) {
     const { editor, view, file } = ctx;
-    const picked = editor.getCursor('from').line !== editor.getCursor('to').line || editor.getCursor('from').ch !== editor.getCursor('to').ch;
+    const picked = editor.somethingSelected();
     const outline = parseNumbering(text).outline;
     if (picked || outline) {
       const from = picked ? editor.getCursor('from').line : 0;

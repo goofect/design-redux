@@ -40,21 +40,15 @@ export function citationOf(app, file, from, where, short) {
   return [short ? named(s.authors.map(surname)) : s.author, link, short ? '' : s.year, where].filter(Boolean).join(', ');
 }
 
+/** The notes one footnote's citation links to, found from the note `from`. */
+const citedBy = (app, def, from) => linkPaths(def.text).map((p) => app.metadataCache.getFirstLinkpathDest(p.replace(/\.md$/, ''), from.path)).filter(Boolean);
+
 /** The notes a note's footnotes link to. */
 export function sourcesIn(app, text, from) {
-  const found = new Set();
-  findFootnotes(text).defs.forEach((d) => linkPaths(d.text).forEach((p) => {
-    const dest = app.metadataCache.getFirstLinkpathDest(p.replace(/\.md$/, ''), from.path);
-    if (dest) found.add(dest);
-  }));
-  return found;
+  return new Set(findFootnotes(text).defs.flatMap((d) => citedBy(app, d, from)));
 }
 
 /** The ids of a note's footnotes that cite a file: those whose citation links to it. */
 export function citingIds(app, text, from, file) {
-  const ids = new Set();
-  findFootnotes(text).defs.forEach((d) => {
-    if (linkPaths(d.text).some((p) => app.metadataCache.getFirstLinkpathDest(p.replace(/\.md$/, ''), from.path) === file)) ids.add(d.id);
-  });
-  return ids;
+  return new Set(findFootnotes(text).defs.filter((d) => citedBy(app, d, from).includes(file)).map((d) => d.id));
 }

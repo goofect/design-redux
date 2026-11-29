@@ -29,7 +29,7 @@ import { ask } from '../ui/sheet.js';
 /** What was typed, as a value of the kind the property had (or, for a number, is typed as): a list stays a list, a number a number. */
 export function parseValue(text, was, kind) {
   const t = String(text).trim();
-  if (Array.isArray(was)) return t ? t.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  if (Array.isArray(was)) return listOf(t);
   if ((typeof was === 'number' || kind === 'number') && t !== '' && Number.isFinite(Number(t))) return Number(t);
   if (typeof was === 'boolean' && /^(true|false|yes|no)$/i.test(t)) return /^(true|yes)$/i.test(t);
   return t;
@@ -83,6 +83,21 @@ export function primaryProps(settings, file) {
   return settings.panelPrimaryProps;
 }
 
+const HAS_IT = 'This note already has it.';
+
+/** A field typed in where the properties stand: Enter and Escape do `keys`' enter and escape, and no key or press goes past it to the row. */
+function keepKeys(input, keys) {
+  input.addEventListener('keydown', (e) => {
+    const run = e.key === 'Enter' ? keys.enter : e.key === 'Escape' ? keys.escape : null;
+    if (run) {
+      e.preventDefault();
+      run();
+    }
+    e.stopPropagation();
+  });
+  input.addEventListener('click', (e) => e.stopPropagation());
+}
+
 /** Writes one property, with an Undo that says what was done to it. */
 export const setValue = (plugin, file, key, value, done = 'changed') => plugin.notes.write(file, (fm) => (fm[key] = value), { undo: `${key} ${done}.` });
 
@@ -133,7 +148,7 @@ export async function addProperty(plugin, file) {
     label: 'Its name, or name: value',
     placeholder: 'status: draft',
     action: 'Add',
-    check: (v) => (!parseAdded(v).key ? 'It needs a name.' : parseAdded(v).key in plugin.notes.props(file) ? 'This note already has it.' : null),
+    check: (v) => (!parseAdded(v).key ? 'It needs a name.' : parseAdded(v).key in plugin.notes.props(file) ? HAS_IT : null),
     onPaste: (t) => !!(pasted = pastedProps(t)),
   });
   if (pasted) return pasteProps(plugin, file, pasted);
@@ -183,23 +198,16 @@ export function addRow(plugin, host, file) {
     if (typed.key in has()) {
       if (leaving) return close();
       name.setAttribute('aria-invalid', 'true');
-      why.textContent = 'This note already has it.';
+      why.textContent = HAS_IT;
       return void name.focus();
     }
     close();
     await setValue(plugin, file, typed.key, typed.value, 'added');
   };
   [name, value].forEach((input) => {
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        if (input === name && name.value.trim() && !name.value.includes(':')) value.focus();
-        else commit(false);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      }
-      e.stopPropagation();
+    keepKeys(input, {
+      enter: () => (input === name && name.value.trim() && !name.value.includes(':') ? value.focus() : commit(false)),
+      escape: close,
     });
     input.addEventListener('input', () => {
       name.removeAttribute('aria-invalid');
@@ -209,7 +217,6 @@ export function addRow(plugin, host, file) {
       close();
       return pasteProps(plugin, file, props);
     });
-    input.addEventListener('click', (e) => e.stopPropagation());
   });
   node.addEventListener('focusout', (e) => {
     if (!e.relatedTarget || !node.contains(e.relatedTarget)) setTimeout(() => !done && !node.contains(node.ownerDocument.activeElement) && commit(true), 0);
@@ -221,7 +228,7 @@ export function addRow(plugin, host, file) {
 export function propertyMenu(plugin, file, key, host) {
   const menu = new Menu();
   menu.addItem((i) => i.setTitle('Rename property…').setSection('action').onClick(async () => {
-    const to = await ask(plugin.app, { title: `Rename ${key}`, value: key, action: 'Rename', check: (v) => (v !== key && v in plugin.notes.props(file) ? 'This note already has it.' : null) });
+    const to = await ask(plugin.app, { title: `Rename ${key}`, value: key, action: 'Rename', check: (v) => (v !== key && v in plugin.notes.props(file) ? HAS_IT : null) });
     if (!to || to === key) return;
     await plugin.notes.write(file, (fm) => setInOrder(fm, Object.keys(fm).map((k) => [k === key ? to : k, fm[k]])), { undo: `${key} renamed to ${to}.` });
   }));
@@ -242,8 +249,8 @@ export function ledgerKeys(plugin, file) {
 export function ledgerRow(plugin, host, file, key, value, redraw) {
   const wrong = plugin.notes.check(file, key, value);
   // A yes or no is turned where it stands, as Obsidian's own checkbox property is; anything else opens its field.
-  const flip = () => valueKind(plugin, key, value) === 'checkbox' && (typeof value === 'boolean' || value == null) && setValue(plugin, file, key, value !== true).then(redraw);
   const kind = valueKind(plugin, key, value);
+  const flip = () => kind === 'checkbox' && (typeof value === 'boolean' || value == null) && setValue(plugin, file, key, value !== true).then(redraw);
   const datetime = (kind === 'date' || kind === 'datetime') && NATIVE[kind][1].test(String(value)) ? String(value) : null;
   const node = propRow(host, { name: key, value: valueShown(value), datetime, invalid: wrong, run: () => selecting(node) || flip() || editValue(plugin, node, file, key, value, redraw) });
   node.dataset.key = key;
@@ -342,11 +349,7 @@ function editValue(plugin, node, file, key, was, redraw) {
     if (write && input.value !== valueText(was)) await setValue(plugin, file, key, parseValue(input.value, was, kind));
     redraw();
   };
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
-    e.stopPropagation();
-  });
+  keepKeys(input, { enter: () => finish(true), escape: () => finish(false) });
   input.addEventListener('blur', () => finish(true));
   // Several lines of properties pasted here are pasted onto the note; anything else is the value's text.
   onPastedProps(input, async (props) => {
@@ -355,7 +358,6 @@ function editValue(plugin, node, file, key, was, redraw) {
     await pasteProps(plugin, file, props);
     redraw();
   });
-  input.addEventListener('click', (e) => e.stopPropagation());
   input.focus();
   try {
     if (native && kind !== 'number' && typeof input.showPicker === 'function') input.showPicker();

@@ -14,7 +14,7 @@ import { clear } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
 import { segments } from '../ui/segments.js';
 import { ask } from '../ui/sheet.js';
-import { noteHeads, noteViews, tidyNoteHeads } from './note-head.js';
+import { noteHeads, noteViews, tidyNoteHeads, viewsOf } from './note-head.js';
 import { addPage, parsePages, removePage, renamePage } from './page-text.js';
 import { hiddenLines, pagesField, showPage } from './pages-editor.js';
 
@@ -32,7 +32,7 @@ export class NotePages extends Feature {
     const draw = () => this.drawAll();
     this.redrawOn(ws, ['file-open', 'layout-change', 'design-redux:renamed'], draw);
     // Saved while typing: only that note's views, and drawn again only if its pages are not as they were.
-    this.listen(ws, 'design-redux:modified', (file) => noteViews(this.app).filter((view) => view.file === file).forEach((view) => this.draw(view, true)));
+    this.listen(ws, 'design-redux:modified', (file) => viewsOf(this.app, file).forEach((view) => this.draw(view, true)));
     this.add(() => {
       this.drawn = new WeakMap();
       noteViews(this.app).forEach((view) => {
@@ -105,7 +105,7 @@ export class NotePages extends Feature {
   async open(file, name) {
     (this.settings.pagesOpen || (this.settings.pagesOpen = {}))[file.path] = name;
     await this.plugin.saveData(this.settings);
-    await Promise.all(noteViews(this.app).filter((v) => v.file === file).map((v) => this.draw(v)));
+    await Promise.all(viewsOf(this.app, file).map((v) => this.draw(v)));
     this.app.workspace.trigger('design-redux:page', file, name);
   }
 

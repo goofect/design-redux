@@ -14,6 +14,8 @@ export const depth = (ws) => { let d = 0; for (const c of ws) d += c === '\t' ? 
 
 /** A line's indent: its leading spaces, tabs and no-break spaces (as a rendered line has them). */
 export const indentOf = (text) => /^[ \t\u00a0]*/.exec(text)[0];
+/** How deep a line's indent reaches, in columns (see depth). */
+export const indentDepth = (text) => depth(indentOf(text));
 
 /** A list written in a setting ("type, domain, status") as its trimmed parts. */
 export const listOf = (text) => String(text || '').split(',').map((s) => s.trim()).filter(Boolean);
