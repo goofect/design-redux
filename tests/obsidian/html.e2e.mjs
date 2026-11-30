@@ -47,4 +47,57 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
       image: ['data:image/png;base64,', '40'], box: 'box', controls: 0, properties: false, task: true,
     });
   });
+
+  it('writes a control set in reading view into the note: a box ticked, a radio picked, a choice from a list, a fold drawn whole opened', async function () {
+    const text = 'Tick <input type="checkbox"> and <input type="radio" name="g" checked> <input type="radio" name="g">\n\nPick <select><option>One</option><option>Two</option></select>\n\n<details>\n<summary>More</summary>\n\nIn **it**\n\n</details>\n';
+    await openNote('Politics/Controls.md', text);
+    const read = () => browser.executeObsidian(({ app }) => app.vault.read(app.vault.getAbstractFileByPath('Politics/Controls.md')));
+    const act = (what) => browser.execute((what) => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const el = root && root.querySelector(what.sel);
+      if (!el) return false;
+      if (what.sel === 'select') { el.selectedIndex = 1; el.dispatchEvent(new Event('change', { bubbles: true })); } else if (what.sel === 'details') el.open = true;
+      else el.click();
+      return true;
+    }, what);
+    await readUntil(() => act({ sel: 'input[type="checkbox"]' }), (ok) => ok);
+    expect(await readUntil(read, (t) => t.includes('checkbox" checked'))).toContain('<input type="checkbox" checked>');
+    await readUntil(() => act({ sel: 'input[type="radio"]:not(:checked)' }), (ok) => ok);
+    expect(await readUntil(read, (t) => t.includes('name="g" checked>\n'))).toContain('<input type="radio" name="g"> <input type="radio" name="g" checked>');
+    await readUntil(() => act({ sel: 'select' }), (ok) => ok);
+    expect(await readUntil(read, (t) => t.includes('selected'))).toContain('<option>One</option><option selected>Two</option>');
+    await readUntil(() => act({ sel: 'details' }), (ok) => ok);
+    expect(await readUntil(read, (t) => t.includes('<details open>'))).toContain('<details open>\n<summary>More</summary>');
+  });
+
+  it('writes a box ticked in live preview into the editor\'s text', async function () {
+    await openNote('Politics/Live controls.md', 'First line\n\nTick <input type="checkbox"> here\n', 'source');
+    await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.setCursor({ line: 0, ch: 0 }));
+    await readUntil(() => browser.execute(() => {
+      const box = document.querySelector('.workspace-leaf.mod-active .cm-content input[type="checkbox"]');
+      if (box) box.click();
+      return !!box;
+    }), (ok) => ok);
+    const text = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('checked'));
+    expect(text).toBe('First line\n\nTick <input type="checkbox" checked> here\n');
+  });
+
+  it('draws totals from the note in reading view and live preview: its tasks done, the sum of a column, drawn again when a task elsewhere is ticked', async function () {
+    const text = 'Done: <progress data-of="tasks"></progress> Sum: <output data-sum="Price"></output>\n\n- [x] one\n- [ ] two\n- [ ] three\n\n| Item | Price |\n| --- | --- |\n| Tea | 2.5 |\n| Cake | 3 |\n';
+    await openNote('Politics/Totals.md', text);
+    const look = (where) => browser.execute((where) => {
+      const root = document.querySelector(`.workspace-leaf.mod-active ${where}`);
+      const bar = root && root.querySelector('progress[data-of]');
+      const sum = root && root.querySelector('output[data-sum]');
+      return bar && sum ? [bar.value, bar.max, sum.textContent] : null;
+    }, where);
+    expect(await readUntil(() => look('.markdown-reading-view'), (r) => r && r[1] === 3)).toEqual([1, 3, '5.5']);
+    await browser.executeObsidian(async ({ app }) => {
+      const file = app.vault.getAbstractFileByPath('Politics/Totals.md');
+      await app.vault.modify(file, (await app.vault.read(file)).replace('- [ ] two', '- [x] two'));
+    });
+    expect(await readUntil(() => look('.markdown-reading-view'), (r) => r && r[0] === 2)).toEqual([2, 3, '5.5']);
+    await browser.executeObsidian(async ({ app }) => { await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Totals.md', mode: 'source' } }); app.workspace.activeLeaf.view.editor.setCursor({ line: 4, ch: 0 }); });
+    expect(await readUntil(() => look('.markdown-source-view'), (r) => r && r[0] === 2)).toEqual([2, 3, '5.5']);
+  });
 });

@@ -135,5 +135,39 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.strictEqual(await w.app.vault.read(w.file('Politics/Mine.html')), '<p>my own</p>');
   });
 
+  await check('a control set is written into the note: a box ticked or not, a fold open or not, a radio picked and the rest of its group left, a list\'s choice; nothing where it is so already', () => {
+    const set = (text, kind, index, value, from) => dr.applyChanges(text, dr.controlChanges(text, kind, index, value, from));
+    assert.strictEqual(set('<input type="checkbox"> <input type="checkbox">', 'checkbox', 1, true), '<input type="checkbox"> <input type="checkbox" checked>');
+    assert.strictEqual(set('<input type="checkbox" checked/>', 'checkbox', 0, false), '<input type="checkbox"/>');
+    assert.deepStrictEqual(dr.controlChanges('<input type="checkbox" title="is checked now">', 'checkbox', 0, false), []);
+    assert.strictEqual(set('<input type="radio" name="a" checked> <input type="radio" name="a"> <input type="radio" name="b" checked>', 'radio', 1, true), '<input type="radio" name="a"> <input type="radio" name="a" checked> <input type="radio" name="b" checked>');
+    assert.strictEqual(set('<select><option selected>a</option><option>b</option></select>', 'select', 0, 1), '<select><option>a</option><option selected>b</option></select>');
+    assert.strictEqual(set('<details>\n<summary>s</summary>\n\nx\n\n</details>', 'details', 0, true), '<details open>\n<summary>s</summary>\n\nx\n\n</details>');
+    assert.strictEqual(set('<details open><summary>a</summary></details>\n<details open><summary>b</summary></details>', 'details', 0, false, 10), '<details open><summary>a</summary></details>\n<details><summary>b</summary></details>');
+    assert.deepStrictEqual(dr.controlChanges('`<input type="checkbox">`', 'checkbox', 0, true), []);
+  });
+
+  await check('totals drawn from the note: its tasks done of all, the sum of a column of its tables; code passed over', () => {
+    const note = '- [x] one\n- [ ] two\n1. [-] three\n```\n- [ ] not\n```\n\n| Item | Price |\n| --- | ---: |\n| Tea | 2.50 |\n| Cake | €3 |\n| Note | n/a |\n\n| price |\n|---|\n| 4 |';
+    assert.deepStrictEqual(dr.tasksOf(note), { done: 2, all: 3 });
+    assert.strictEqual(dr.columnSum(note, 'Price'), 9.5);
+    assert.strictEqual(dr.columnSum(note, 'Nothing'), 0);
+    const doc = new (require('jsdom').JSDOM)('<p><progress data-of="tasks"></progress><output data-sum="Price"></output><progress value="1"></progress></p>').window.document;
+    dr.fillTotals(doc.body, note);
+    const [bar, , own] = doc.querySelectorAll('progress, output');
+    assert.deepStrictEqual([bar.value, bar.max, bar.getAttribute('aria-valuetext'), doc.querySelector('output').textContent, own.value], [2, 3, '2 of 3 done', '9.5', 1]);
+    assert.deepStrictEqual(dr.progressBars('<progress data-of="tasks"></progress><progress value="2" max="5"></progress>').map((b) => b.value), [2]);
+  });
+
+  await check('every fold of a note opened, or closed, by a command', async () => {
+    const w = await world({ 'F.md': '<details>\n<summary>a</summary>\n\nx\n\n</details>\n\n<details open><summary>b</summary>y</details>' });
+    const controls = feature(w, 'NoteControls');
+    const run = (id) => controls.actions().find((a) => a.id === id).run({ file: w.file('F.md') });
+    await run('open-all-folds');
+    assert.strictEqual(await w.app.vault.read(w.file('F.md')), '<details open>\n<summary>a</summary>\n\nx\n\n</details>\n\n<details open><summary>b</summary>y</details>');
+    await run('close-all-folds');
+    assert.strictEqual(await w.app.vault.read(w.file('F.md')), '<details>\n<summary>a</summary>\n\nx\n\n</details>\n\n<details><summary>b</summary>y</details>');
+  });
+
   check.done();
 })();

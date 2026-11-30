@@ -155,3 +155,87 @@ export function partOf(selected) {
   marks.sort((a, b) => b[0] - a[0]).forEach(([i, m]) => { out = out.slice(0, i) + m + out.slice(i); });
   return out;
 }
+
+/* Controls a note holds, set by the person and written back: a box to tick (<input type="checkbox">), one of a
+   group (<input type="radio" name>), a choice from a list (<select>), and a fold (<details>) left open or closed. */
+
+const KIND_OF = (text, el) => {
+  if (el.name === 'select' || el.name === 'details') return el.name;
+  if (el.name !== 'input') return null;
+  const type = /\stype\s*=\s*["']?([a-z]+)/i.exec(text.slice(el.from, el.openTo));
+  return type && ['checkbox', 'radio'].includes(type[1].toLowerCase()) ? type[1].toLowerCase() : null;
+};
+
+/** The controls written in `text` at or after `from`, of `kind` ('checkbox', 'radio', 'select', 'details'), in order. */
+export function controlsOf(text, kind, from = 0) {
+  return htmlElements(text).filter((el) => el.from >= from && KIND_OF(text, el) === kind);
+}
+
+/** The change that gives the opening tag `from`–`to` of `text` a flag (checked, selected, open) or takes it off: { from, to, insert }, or null when it is so. */
+export function flagChange(text, from, to, name, on) {
+  const tag = text.slice(from, to);
+  const attr = Array.from(tag.matchAll(/\s([a-z-]+)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi)).find((m) => m.index > 0 && m[1].toLowerCase() === name);
+  if (!on) return attr ? { from: from + attr.index, to: from + attr.index + attr[0].length, insert: '' } : null;
+  if (attr) return null;
+  const end = /\s*\/?>$/.exec(tag);
+  return { from: from + end.index, to: from + end.index, insert: ` ${name}` };
+}
+
+/**
+ * The changes that set the `index`th control of `kind` at or after `from` in `text` to `value`: a box ticked or
+ * not, a fold open or not, a radio picked (the others of its group left), a list's `value`th choice picked.
+ * [{ from, to, insert }], none where it is so already.
+ */
+export function controlChanges(text, kind, index, value, from = 0) {
+  const el = controlsOf(text, kind, from)[index];
+  if (!el) return [];
+  const flag = (e, name, on) => flagChange(text, e.from, e.openTo, name, on);
+  if (kind === 'checkbox') return [flag(el, 'checked', !!value)].filter(Boolean);
+  if (kind === 'details') return [flag(el, 'open', !!value)].filter(Boolean);
+  if (kind === 'radio') {
+    const groupOf = (r) => { const m = /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(text.slice(r.from, r.openTo)); return m && m[1]; };
+    const group = groupOf(el);
+    const others = group ? controlsOf(text, 'radio').filter((r) => r !== el && groupOf(r) === group) : [];
+    return [flag(el, 'checked', true), ...others.map((r) => flag(r, 'checked', false))].filter(Boolean);
+  }
+  const options = htmlElements(text).filter((o) => o.name === 'option' && o.from > el.from && o.to < el.to);
+  return options.map((o, i) => flag(o, 'selected', i === value)).filter(Boolean);
+}
+
+/** `text` with changes made: their places are in the text as it was. */
+export const applyChanges = (text, changes) => changes.slice().sort((a, b) => b.from - a.from).reduce((t, c) => t.slice(0, c.from) + c.insert + t.slice(c.to), text);
+
+/** A note's tasks: { done, all }, its code passed over. */
+export function tasksOf(text) {
+  const lines = text.split('\n');
+  const code = codeLines(lines);
+  let done = 0;
+  let all = 0;
+  lines.forEach((line, i) => {
+    const m = !code.has(i) && /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]/.exec(line);
+    if (!m) return;
+    all += 1;
+    if (m[1] !== ' ') done += 1;
+  });
+  return { done, all };
+}
+
+/** The sum of the numbers under `column` (a heading of a Markdown table, any case) in the note's tables. */
+export function columnSum(text, column) {
+  const lines = text.split('\n');
+  const code = codeLines(lines);
+  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const want = String(column).trim().toLowerCase();
+  let sum = 0;
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (code.has(i) || !lines[i].includes('|') || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1])) continue;
+    const at = cells(lines[i]).findIndex((c) => c.toLowerCase() === want);
+    let j = i + 2;
+    for (; j < lines.length && lines[j].includes('|') && !code.has(j); j++) {
+      const n = at >= 0 ? parseFloat((cells(lines[j])[at] || '').replace(/[^\d.-]/g, '')) : NaN;
+      if (Number.isFinite(n)) sum += n;
+    }
+    i = j - 1;
+  }
+  return Math.round(sum * 100) / 100;
+}

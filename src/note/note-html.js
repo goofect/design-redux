@@ -209,7 +209,8 @@ export class NoteHtml extends Feature {
    * written into the note's text (the bar's place found from the block it is drawn in).
    */
   controlBars(root, ctx) {
-    const bars = Array.from(root.querySelectorAll('progress'));
+    // A bar of the note's tasks is drawn from them (html-controls.js), not set.
+    const bars = Array.from(root.querySelectorAll('progress:not([data-of])'));
     if (!bars.length || !ctx || typeof ctx.getSectionInfo !== 'function') return;
     bars.forEach((bar, index) => {
       const max = Number(bar.max) || 1;

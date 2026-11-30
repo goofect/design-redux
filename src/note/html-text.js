@@ -62,9 +62,9 @@ export function progressTag(value = 0, max = 10) {
   return `<progress value="${value}" max="${max}"></progress>`;
 }
 
-/** The progress bars in a text, in order: [{ from, to, value, max }]. */
+/** The progress bars in a text a person sets, in order: [{ from, to, value, max }]. A bar of the note's tasks (data-of) is drawn, not set. */
 export function progressBars(text) {
-  return Array.from(text.matchAll(PROGRESS)).map((m) => ({ from: m.index, to: m.index + m[0].length, value: attr(m[0], 'value') || 0, max: attr(m[0], 'max') || 1 }));
+  return Array.from(text.matchAll(PROGRESS)).filter((m) => !/\sdata-of\s*=/i.test(m[0])).map((m) => ({ from: m.index, to: m.index + m[0].length, value: attr(m[0], 'value') || 0, max: attr(m[0], 'max') || 1 }));
 }
 
 /** A value kept within a bar, on its steps (whole numbers, or hundredths of a bar that is one or less). */
@@ -125,6 +125,10 @@ export const HTML_PARTS = [
   { name: 'A line break inside a line', markup: '<br>' },
   { name: 'A progress bar', markup: '<progress value="⟨0⟩" max="10"></progress>' },
   { name: 'A gauge', markup: '<meter value="⟨0.6⟩"></meter>' },
+  { name: 'A box to tick', markup: '<input type="checkbox">' },
+  { name: 'A choice from a list', markup: '<select><option>⟦One⟧</option><option>Two</option><option>Three</option></select>' },
+  { name: 'How many of this note’s tasks are done', markup: '<progress data-of="tasks"></progress>' },
+  { name: 'The sum of a column of this note’s tables', markup: '<output data-sum="⟨Price⟩"></output>' },
 ];
 
 const SLOT = /⟦([^⟧]*)⟧|⟨([^⟩]*)⟩/g;
