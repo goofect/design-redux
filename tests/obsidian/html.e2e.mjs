@@ -184,6 +184,27 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     expect(await readUntil(look, (r) => r && r[0] === '12.5')).toEqual(['12.5', 1, 2, '2 of 3']);
   });
 
+  it('folds HTML over several lines by Obsidian\'s own fold command, its closing tag in sight; pastes copied HTML clean', async function () {
+    await openNote('Politics/Folding.md', 'Top\n\n<details>\n<summary>A</summary>\n\nBody\n\n</details>\n\nEnd\n', 'source');
+    const lines = await browser.executeObsidian(async ({ app }) => {
+      const view = app.workspace.activeLeaf.view;
+      view.editor.setCursor({ line: 2, ch: 3 });
+      app.commands.executeCommandById('editor:toggle-fold');
+      await new Promise((r) => setTimeout(r, 300));
+      return Array.from(view.containerEl.querySelectorAll('.cm-line')).map((l) => l.textContent).slice(0, 4);
+    });
+    expect(lines).toEqual(['Top', '', '<details>…', '</details>']);
+    const pasted = await browser.executeObsidian(async ({ app }) => {
+      require('electron').clipboard.write({ html: '<meta charset="utf-8"><p class="x"><span style="font-weight:700">Bold</span> and <a href="https://example.com/">link</a></p>', text: 'Bold and link' });
+      const editor = app.workspace.activeLeaf.view.editor;
+      editor.setValue('');
+      await app.commands.executeCommandById('design-redux:paste-html');
+      await new Promise((r) => setTimeout(r, 300));
+      return editor.getValue();
+    });
+    expect(pasted).toBe('<p><b>Bold</b> and <a href="https://example.com/">link</a></p>');
+  });
+
   it('draws totals from the note in reading view and live preview: its tasks done, the sum of a column, drawn again when a task elsewhere is ticked', async function () {
     const text = 'Done: <progress data-of="tasks"></progress> Sum: <output data-sum="Price"></output>\n\n- [x] one\n- [ ] two\n- [ ] three\n\n| Item | Price |\n| --- | --- |\n| Tea | 2.5 |\n| Cake | 3 |\n';
     await openNote('Politics/Totals.md', text);

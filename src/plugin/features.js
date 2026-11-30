@@ -20,6 +20,7 @@ import { NoteLayout } from '../note/note-layout.js';
 import { WebSite } from '../note/web-site.js';
 import { HtmlTables } from '../note/html-table.js';
 import { HtmlAssist } from '../note/html-assist.js';
+import { HtmlMoves } from '../note/html-moves.js';
 import { NoteHtml } from '../note/note-html.js';
 import { Maps } from '../maps/map-view.js';
 import { PropertyClipboard } from '../tools/clipboard.js';
@@ -31,5 +32,5 @@ import { PropertyTools } from '../tools/property-tools.js';
 import { PropertyRules } from '../tools/rules.js';
 import { PropertySchemas } from '../tools/schemas.js';
 
-export const FEATURES = [Appearance, Library, AlbumRefactor, AlbumProperty, SavedViews, LibraryCheck, NotePage, NotePages, Footnotes, NoteHtml, NoteControls, NoteContents, NoteLayout, WebSite, HtmlTables, HtmlAssist, MarkedLists, NoteOut,
+export const FEATURES = [Appearance, Library, AlbumRefactor, AlbumProperty, SavedViews, LibraryCheck, NotePage, NotePages, Footnotes, NoteHtml, NoteControls, NoteContents, NoteLayout, WebSite, HtmlTables, HtmlAssist, HtmlMoves, MarkedLists, NoteOut,
   PropertyTools, PropertyClipboard, PropertySchemas, PropertyRules, GraphFilter, GraphRoutes, Graph3D, Maps, MenuFilter, ActionsMenu, FullPane, Diagnostics, GuideCheck, Backup];

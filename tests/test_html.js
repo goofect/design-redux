@@ -545,5 +545,62 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(dr.htmlProblems('<img src="a.png"> <img src="b.png" alt=""> <a>x</a> <a id="top"></a> <a href="#">y</a>').map((p) => p.words.split(':')[0]), ['An image with no alt', 'A link with no address']);
   });
 
+  await check('round the HTML: a selection made wider (words, the element, the one round it), the other tag, an element renamed (both tags), moved past the one beside it', () => {
+    const text = 'A <div>\n<p>One <b>two</b></p>\n<p>Three</p>\n</div> z';
+    const at = (w) => text.indexOf(w);
+    const wide = (from, to) => { const r = dr.widerSelection(text, from, to); return r && text.slice(r[0], r[1]); };
+    assert.strictEqual(wide(at('two') + 1, at('two') + 1), 'two');
+    assert.strictEqual(wide(at('two'), at('two') + 3), '<b>two</b>');
+    assert.strictEqual(wide(at('<b>'), at('</p>')), 'One <b>two</b>');
+    assert.strictEqual(wide(at('One'), at('</p>')), '<p>One <b>two</b></p>');
+    assert.strictEqual(wide(at('<p>'), at('</p>') + 4), '<p>One <b>two</b></p>\n<p>Three</p>', 'the words of the element round it');
+    assert.strictEqual(wide(at('<p>'), at('Three</p>') + 9), '<div>\n<p>One <b>two</b></p>\n<p>Three</p>\n</div>');
+    assert.strictEqual(wide(0, text.length), null);
+    assert.strictEqual(text.slice(dr.otherTag(text, at('<b>') + 1), dr.otherTag(text, at('<b>') + 1) + 1), 'b', 'from the opening tag to the closing one');
+    assert.strictEqual(dr.otherTag(text, at('</b>') + 2), at('<b>') + 1);
+    assert.strictEqual(dr.otherTag(text, at('Three')), at('<p>Three') + 1, 'in its words: its opening tag');
+    assert.strictEqual(dr.otherTag(text, 0), null);
+    assert.strictEqual(dr.applyChanges(text, dr.renameChanges(text, at('Three'), 'h2')), text.replace('<p>Three</p>', '<h2>Three</h2>'));
+    const down = dr.moveChanges(text, at('One'), 1);
+    assert.strictEqual(dr.applyChanges(text, down.changes), 'A <div>\n<p>Three</p>\n<p>One <b>two</b></p>\n</div> z');
+    assert.strictEqual(dr.applyChanges(text, down.changes).slice(down.offset, down.offset + 3), 'One', 'the cursor goes with it');
+    assert.strictEqual(dr.moveChanges(text, at('Three'), 1), null, 'nothing after the last');
+    const up = dr.moveChanges(text, at('Three'), -1);
+    assert.strictEqual(dr.applyChanges(text, up.changes), 'A <div>\n<p>Three</p>\n<p>One <b>two</b></p>\n</div> z');
+    assert.strictEqual(dr.applyChanges(text, up.changes).slice(up.offset, up.offset + 5), 'Three');
+  });
+
+  await check('in the editor: HTML over several lines folds from the line it opens on, its closing tag left in sight; one on a line, a void element and code do not', () => {
+    const { Text } = require('@codemirror/state');
+    const doc = Text.of(['<details>', '<summary>A</summary>', '', 'Body', '', '</details>', '<span>one</span>', '```', '<div>', '</div>', '```', 'x <div>', '</div>']);
+    const folds = dr.htmlFoldsIn(doc);
+    assert.deepStrictEqual([...folds.keys()], [1]);
+    const f = folds.get(1);
+    assert.strictEqual(doc.sliceString(f.from, f.to), '\n<summary>A</summary>\n\nBody\n');
+  });
+
+  await check('copied HTML made ready for a note: wrappers, scripts and styles out, classes, ids and styles off, a block a line and no blank line, a table a row a line', () => {
+    const page = '<html><head><style>p{}</style><meta charset="utf-8"></head><body><!-- c --><b style="font-weight:normal" id="docs-internal-guid-1"><p class="x" style="color: red">A <span>plain</span> <span style="color:red">red</span> <a href="https://x.com" class="l">link</a></p>\n\n<table class="t"><tbody><tr><th>N</th><th colspan="2">M</th></tr><tr><td>1</td><td>2</td><td>3</td></tr></tbody></table><script>x()</script><o:p></o:p></b></body></html>';
+    assert.strictEqual(dr.cleanHtml('<p><span style="font-weight:700">Bold</span> <span style="font-style: italic; text-decoration: underline">both</span></p>', window.document), '<p><b>Bold</b> <i><u>both</u></i></p>', 'marked by a style, kept as a tag');
+    assert.strictEqual(dr.cleanHtml(page, window.document), '<p>A plain red <a href="https://x.com">link</a></p>\n<table>\n<tbody>\n<tr><th>N</th><th colspan="2">M</th></tr>\n<tr><td>1</td><td>2</td><td>3</td></tr>\n</tbody>\n</table>');
+  });
+
+  await check('in the editor: an element renamed through a sheet, the cursor kept in its words; moved as one change; the selection widened; offered only in HTML', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const moves = feature(w, 'HtmlMoves');
+    const act = (id) => moves.actions().find((a) => a.id === id);
+    const ed = editor('<p>One</p>\n<p>Two</p>', { line: 1, ch: 4 });
+    const done = act('rename-html').run({ editor: ed });
+    await answer('blockquote');
+    await done;
+    assert.strictEqual(ed.getValue(), '<p>One</p>\n<blockquote>Two</blockquote>');
+    assert.strictEqual(ed.getLine(1).slice(ed.getCursor().ch, ed.getCursor().ch + 2), 'wo');
+    act('move-html-up').run({ editor: ed });
+    assert.strictEqual(ed.getValue(), '<blockquote>Two</blockquote>\n<p>One</p>');
+    act('select-html-wider').run({ editor: ed });
+    assert.strictEqual(ed.getSelection(), 'Two');
+    assert.ok(!act('rename-html').when({ editor: editor('plain', { line: 0, ch: 1 }) }));
+  });
+
   check.done();
 })();
