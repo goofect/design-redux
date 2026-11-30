@@ -240,7 +240,9 @@ const OUTLINE = `(sel, depth, most) => {
     const kids = Array.from(el.children).filter(shown);
     const pad = '  '.repeat(d);
     if (d >= depth || !kids.length) return void lines.push(pad + name(el) + words(el));
-    lines.push(pad + name(el));
+    // Its own words beside its elements (a link's item with words after it), shown too.
+    const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim());
+    lines.push(pad + name(el) + (own ? words(el) : ''));
     for (let i = 0; i < kids.length;) {
       let j = i + 1;
       const leaf = (k) => d + 1 >= depth || !Array.from(k.children).some(shown);
