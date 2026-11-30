@@ -170,6 +170,12 @@ class MetadataCache extends Events {
   constructor(app) { super(); this.app = app; }
   getFileCache(file) { const text = this.app.vault.text.get(file.path); return text == null ? null : parseNote(text); }
   getCache(path) { const f = this.app.vault.getFileByPath(path); return f ? this.getFileCache(f) : null; }
+  // Obsidian's: the shortest name that finds the file, as a link writes it.
+  fileToLinktext(file, from, omitMd = true) {
+    const unique = this.app.vault.getMarkdownFiles().filter((f) => f.basename === file.basename).length === 1;
+    const name = unique ? file.basename : file.path.replace(/\.md$/, '');
+    return omitMd || file.extension !== 'md' ? name : `${name}.md`;
+  }
   getFirstLinkpathDest(link, from) {
     const vault = this.app.vault;
     const name = String(link).replace(/\.md$/, '');

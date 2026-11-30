@@ -55,6 +55,7 @@ const TAGS = [
   ['sub', 'Subscript', '<sub>⟦⟧</sub>'],
   ['kbd', 'A key on the keyboard', '<kbd>⟦⟧</kbd>'],
   ['abbr', 'An abbreviation and what it stands for', '<abbr title="">⟦⟧</abbr>'],
+  ['dfn', 'A term, defined where it stands', '<dfn>⟦⟧</dfn>'],
   ['q', 'A quotation inside a line', '<q>⟦⟧</q>'],
   ['cite', 'The title of a work, or who said it', '<cite>⟦⟧</cite>'],
   ['time', 'A date or a time', '<time>⟦⟧</time>'],
@@ -83,7 +84,7 @@ const OWN = {
   option: [['selected', 'The one chosen', true]],
   progress: [['value', 'How far'], ['max', 'How far is full'], ['data-of', 'tasks: drawn from the note’s tasks'], ['data-under', 'The heading whose tasks it counts']], meter: [['value', 'Its value'], ['min', 'The least'], ['max', 'The most']],
   label: [['for', 'The id of the box or field it names']],
-  ol: [['start', 'The first number'], ['reversed', 'Counting down', true]], abbr: [['title', 'What it stands for']],
+  ol: [['start', 'The first number'], ['reversed', 'Counting down', true]], abbr: [['title', 'What it stands for']], dfn: [['title', 'Its meaning, where the sentence round it says more']],
   output: [['data-sum', 'The column it sums'], ['data-average', 'The column it averages'], ['data-min', 'The column whose least it shows'], ['data-max', 'The column whose most it shows'], ['data-count', 'The column whose numbers it counts'], ['data-in', 'folder: a property of the notes in its folder, not a column'], ['data-of', 'tasks: how many are done, in words'], ['data-under', 'The heading whose tasks it counts']],
 };
 

@@ -676,5 +676,41 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.ok(ed.getValue().includes('border-color: teal'));
   });
 
+  await check('terms: marked where defined, the meaning its paragraph or its title, code passed over; looked up across the vault, the note opened at the one chosen; a glossary of the folder written, and again where it stands', async () => {
+    const text = '# Logic\n\nA <dfn>proof</dfn> is an argument\nthat **leaves** no [[Doubt|doubt]].\n\n- <dfn title="A true thing">Axiom</dfn> is used.\n\n```\n<dfn>not</dfn>\n```\n`<dfn>nor</dfn>`';
+    assert.deepStrictEqual(dr.termsIn(text).map((t) => [t.term, t.meaning, t.line, t.heading]), [
+      ['proof', 'A proof is an argument that leaves no doubt.', 2, 'Logic'],
+      ['Axiom', 'A true thing', 5, 'Logic'],
+    ]);
+    const w = await world({ 'Maths/Logic.md': text, 'Maths/Sets.md': 'A <dfn>set</dfn> holds things.', 'Maths/Index.md': 'Start\n', 'Other/Far.md': 'The <dfn>far term</dfn> lives elsewhere.' });
+    const terms = feature(w, 'Terms');
+    const act = (id) => terms.actions().find((a) => a.id === id);
+    const ed = editor('Say proof here', { line: 0, ch: 4 });
+    ed.setSelection({ line: 0, ch: 3 }, { line: 0, ch: 10 });
+    assert.ok(act('mark-term').when({ editor: ed }));
+    act('mark-term').run({ editor: ed });
+    assert.strictEqual(ed.getValue(), 'Say <dfn>proof</dfn> here');
+    assert.strictEqual(ed.getSelection(), 'proof');
+    assert.ok(!act('mark-term').when({ editor: ed }), 'not round a term again');
+
+    const done = act('look-up-term').run({});
+    await settle();
+    const m = front();
+    assert.deepStrictEqual(m.getItems().map((t) => t.term), ['Axiom', 'far term', 'proof', 'set']);
+    m.pick(m.getItems().find((t) => t.term === 'set'));
+    await done;
+    assert.strictEqual(w.app.workspace.getActiveFile().path, 'Maths/Sets.md');
+
+    const index = w.file('Maths/Index.md');
+    const g = editor('Start\n', { line: 1, ch: 0 });
+    await act('write-glossary').run({ editor: g, file: index });
+    assert.strictEqual(g.getValue(), 'Start\n\n<section class="glossary">\n\n- [[Logic#Logic|Axiom]]: A true thing\n- [[Logic#Logic|proof]]: A proof is an argument that leaves no doubt.\n- [[Sets|set]]: A set holds things.\n\n</section>\n');
+    await w.app.vault.modify(w.file('Maths/Sets.md'), 'A <dfn>set</dfn> holds many things.');
+    g.setCursor({ line: 0, ch: 0 });
+    await act('write-glossary').run({ editor: g, file: index });
+    assert.ok(g.getValue().includes('- [[Sets|set]]: A set holds many things.\n\n</section>\n'), 'written again where it stands, the note read again once changed');
+    assert.strictEqual(dr.htmlBlocks(g.getValue().split('\n')).length, 1);
+  });
+
   check.done();
 })();

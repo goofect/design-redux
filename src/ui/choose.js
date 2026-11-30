@@ -5,8 +5,8 @@
 import { AbstractInputSuggest, FuzzySuggestModal } from 'obsidian';
 
 /**
- * Offers `items` in Obsidian's suggester. { placeholder, name(item), note(item) (a line under the name, in
- * Obsidian's own place for one) }. Resolves the item chosen, or null when it is closed without one.
+ * Offers `items` in Obsidian's suggester. { placeholder, query (typed in already), name(item), note(item) (a line
+ * under the name, in Obsidian's own place for one) }. Resolves the item chosen, or null when it is closed without one.
  */
 export function choose(app, items, opts = {}) {
   return new Promise((resolve) => {
@@ -33,6 +33,10 @@ export function choose(app, items, opts = {}) {
     })(app);
     if (opts.placeholder && typeof modal.setPlaceholder === 'function') modal.setPlaceholder(opts.placeholder);
     modal.open();
+    if (opts.query && modal.inputEl) {
+      modal.inputEl.value = opts.query;
+      modal.inputEl.dispatchEvent(new modal.inputEl.ownerDocument.defaultView.Event('input'));
+    }
   });
 }
 

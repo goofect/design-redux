@@ -48,9 +48,11 @@
     "keep-html-part",
     "library-check",
     "library-inbox",
+    "look-up-term",
     "make-lettered-list",
     "make-outline-list",
     "make-roman-numeral-list",
+    "mark-term",
     "merge-properties",
     "move-html-down",
     "move-html-up",
@@ -115,7 +117,8 @@
     "toggle-graph-3d",
     "toggle-graph-routes",
     "undo-bulk-change",
-    "write-contents"
+    "write-contents",
+    "write-glossary"
   ],
   "views": [
     "design-redux-browse",
