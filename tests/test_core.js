@@ -22,13 +22,13 @@ const lifecycle = JSON.parse(fs.readFileSync(path.join(__dirname, 'snapshots', '
   });
 
   await check('an old data.json is converted once and saved: what is still read kept, the rest dropped, no copy written', async () => {
-    const old = { settingsVersion: 34, library: false, coverProperty: 'art', folderCovers: { Logic: 'img/a.png' }, albumOrders: { Logic: { names: ['B.md', 'A.md'] } }, pinOrder: ['Logic/A.md'], gridDensity: 'large', coverDesigns: { Logic: { kind: 3 } }, lookScope: 'window', propertyRules: [{ id: 1 }], contextStrip: true, pagesOpen: 'broken' };
+    const old = { settingsVersion: 34, library: false, coverProperty: 'art', folderCovers: { Logic: 'img/a.png' }, albumOrders: { Logic: { names: ['B.md', 'A.md'] } }, pinOrder: ['Logic/A.md'], gridDensity: 'large', coverDesigns: { Logic: { kind: 3 } }, lookScope: 'window', smartAlbumList: [{ id: 1 }], contextStrip: true, pagesOpen: 'broken' };
     const w = await world({ 'Logic/A.md': '' }, old);
     const s = w.plugin.settings;
     assert.strictEqual(s.library, false);
     assert.ok(!('coverProperty' in s) && !('folderCovers' in s), 'covers came through');
     assert.deepStrictEqual(s.albumOrders, { Logic: { names: ['B.md', 'A.md'] } });
-    assert.deepStrictEqual(s.propertyRules, [{ id: 1 }]);
+    assert.deepStrictEqual(s.smartAlbumList, [{ id: 1 }]);
     assert.ok(!('contextStrip' in s), 'the strip\'s switch, retired, came through');
     assert.strictEqual(s.lookScope, 'window');
     assert.strictEqual(s.look, 'redux');
@@ -58,21 +58,21 @@ const lifecycle = JSON.parse(fs.readFileSync(path.join(__dirname, 'snapshots', '
   });
 
   await check('a 4.x file: what was cut since is dropped, the values kept before under retired too, nothing else touched', () => {
-    const saved = { settingsVersion: 106, alwaysShowLabels: false, coverColors: { Logic: 'red' }, albumRollups: true, retired: { folderGlyphs: { Logic: 'cat' } }, look: 'redux', propertyRules: [{ id: 'r' }] };
+    const saved = { settingsVersion: 106, alwaysShowLabels: false, coverColors: { Logic: 'red' }, albumRollups: true, retired: { folderGlyphs: { Logic: 'cat' } }, look: 'redux', smartAlbumList: [{ id: 'r' }] };
     const { settings, converted } = dr.migrateSettings(saved);
     assert.strictEqual(converted, true);
     ['alwaysShowLabels', 'coverColors', 'albumRollups', 'retired'].forEach((k) => assert.ok(!(k in settings), `${k} is still kept`));
     ['alwaysShowLabels', 'coverColors', 'albumRollups', 'retired'].forEach((k) => assert.ok(dr.RETIRED[k], `${k} retired without a reason`));
-    assert.deepStrictEqual(settings.propertyRules, [{ id: 'r' }]);
+    assert.deepStrictEqual(settings.smartAlbumList, [{ id: 'r' }]);
     assert.strictEqual(settings.settingsVersion, dr.SETTINGS_VERSION);
   });
 
   await check('path-keyed settings follow a rename and a delete', async () => {
     const w = await world({ 'School/Logic/A.md': '', 'School/Logic/B.md': '', 'Other/C.md': '' });
     const s = w.plugin.settings;
-    Object.assign(s, { folderDefaults: { School: 'moss', 'School/Logic': 'rust' }, pinOrder: ['School/Logic/A.md'], albums: { Other: { includes: ['School/Logic/B.md'] } }, albumOrders: { 'School/Logic': { names: ['B.md', 'A.md'] } }, pagesOpen: { 'School/Logic/A.md': 'Two' } });
+    Object.assign(s, { besideNames: { School: 'moss', 'School/Logic': 'rust' }, pinOrder: ['School/Logic/A.md'], albums: { Other: { includes: ['School/Logic/B.md'] } }, albumOrders: { 'School/Logic': { names: ['B.md', 'A.md'] } }, pagesOpen: { 'School/Logic/A.md': 'Two' } });
     await w.app.vault.rename(w.file('School'), 'University');
-    assert.deepStrictEqual([s.folderDefaults.University, s.folderDefaults['University/Logic'], s.folderDefaults.School], ['moss', 'rust', undefined]);
+    assert.deepStrictEqual([s.besideNames.University, s.besideNames['University/Logic'], s.besideNames.School], ['moss', 'rust', undefined]);
     assert.deepStrictEqual(s.pinOrder, ['University/Logic/A.md']);
     assert.deepStrictEqual(s.albums.Other.includes, ['University/Logic/B.md']);
     assert.deepStrictEqual(s.pagesOpen, { 'University/Logic/A.md': 'Two' });
@@ -84,7 +84,7 @@ const lifecycle = JSON.parse(fs.readFileSync(path.join(__dirname, 'snapshots', '
     await w.app.vault.delete(w.file('Other/B.md'));
     assert.deepStrictEqual([s.pinOrder, s.albums.Other.includes], [['University/Logic/Alpha.md'], []]);
     await w.app.vault.delete(w.file('University/Logic'));
-    assert.deepStrictEqual([s.folderDefaults.University, 'University/Logic' in s.folderDefaults], ['moss', false]);
+    assert.deepStrictEqual([s.besideNames.University, 'University/Logic' in s.besideNames], ['moss', false]);
     assert.deepStrictEqual(s.pinOrder, []);
   });
 

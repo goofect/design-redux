@@ -50,6 +50,28 @@ export function propOf(props, key) {
   return k === undefined ? undefined : props[k];
 }
 
+/** The type Obsidian keeps for a property ('text', 'multitext', 'number', 'checkbox', 'date', 'datetime', …), or null where it keeps none (not public, so behind a check). */
+export function assignedType(app, key) {
+  const types = app.metadataTypeManager;
+  return types && typeof types.getAssignedWidget === 'function' ? types.getAssignedWidget(key) || null : null;
+}
+
+const KIND_WORDS = { number: 'a number', checkbox: 'yes or no', date: 'a date', datetime: 'a date and time' };
+
+/** Why a value does not fit a property's type, in words; null when it fits, is empty, or the type takes anything. */
+export function typeFault(type, value) {
+  if (!KIND_WORDS[type] || blank(value) || (Array.isArray(value) && !value.length)) return null;
+  if (Array.isArray(value)) return `a list, where ${KIND_WORDS[type]} goes`;
+  const text = String(value);
+  const fits = {
+    number: () => typeof value === 'number' || /^-?\d+(\.\d+)?$/.test(text),
+    checkbox: () => typeof value === 'boolean' || /^(true|false)$/i.test(text),
+    date: () => /^\d{4}-\d{2}-\d{2}$/.test(text),
+    datetime: () => /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/.test(text),
+  }[type]();
+  return fits ? null : `not ${KIND_WORDS[type]}`;
+}
+
 /** A value as a list of plain strings: "a", ["a", "b"], "[[a]]" all read. */
 export function valuesOf(value) {
   if (blank(value)) return [];
@@ -123,20 +145,9 @@ export class Notes {
     return propOf(this.props(file), key);
   }
 
-  /** Rules for what a property may hold, `{ check(file, key, value), allowed(file, key) }`, from the feature that keeps them. Returns how to take them back. */
-  useChecks(checks) {
-    this.checks = checks;
-    return () => { if (this.checks === checks) this.checks = null; };
-  }
-
-  /** What is wrong with a property's value by the rules, or null. */
+  /** What is wrong with a property's value for the type Obsidian keeps for it, in words, or null. */
   check(file, key, value) {
-    return this.checks ? this.checks.check(file, key, value) : null;
-  }
-
-  /** The values the rules allow a property, or null for any. */
-  allowed(file, key) {
-    return this.checks ? this.checks.allowed(file, key) : null;
+    return typeFault(assignedType(this.app, key), value);
   }
 
   /**

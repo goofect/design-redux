@@ -14,8 +14,7 @@
 import { MarkdownView, TFile } from 'obsidian';
 import { asButton, clear, el, nameRegion } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
-import { ask } from '../ui/sheet.js';
-import { addProperty, addRow, drawLedger } from './ledger.js';
+import { addProperty, addRow, drawLedger, renameHere } from './ledger.js';
 import { clearLinkedFrom, drawLinkedFrom } from './linked-from.js';
 
 /** Where a note is laid out, each holding its inline title: the editor's sizer and reading view's header. The note's own, not an embed's. */
@@ -231,20 +230,10 @@ export class NotePage extends Feature {
   actions() {
     return [
       { id: 'add-property', icon: 'circle-plus', name: 'Add a property to this note', on: 'note', group: 'Properties', menu: 'Add a property', run: (ctx) => this.addTo(ctx.file) },
-      // In a folder, the properties listed first there; at the vault's top, everywhere's.
-      { id: 'panel-folder-properties', icon: 'list-start', name: 'Properties listed first in this folder…', on: 'folder', group: 'Properties', menu: 'Listed first…', run: async (ctx) => {
-        const top = ctx.folder.path === '/';
-        const views = Object.assign({}, this.settings.panelFolderViews);
-        const now = views[ctx.folder.path];
-        const main = await ask(this.app, { title: top ? 'Listed first, everywhere' : `Listed first, in ${ctx.folder.name}`, label: 'Properties, with commas between', value: now && !top ? now.main : this.settings.panelPrimaryProps, action: 'Keep' });
-        if (main === null) return;
-        const kept = String(main).trim();
-        if (top) this.settings.panelPrimaryProps = kept;
-        else if (kept) views[ctx.folder.path] = { main: kept };
-        else delete views[ctx.folder.path];
-        this.settings.panelFolderViews = views;
-        await this.plugin.saveSettings();
-      } },
+      // On a property's row: renamed or taken out of this note, or another added where they stand.
+      { id: 'property-rename', icon: 'pencil', name: 'Rename…', on: 'property', palette: false, when: (ctx) => ctx.present, run: (ctx) => renameHere(this.plugin, ctx.file, ctx.key) },
+      { id: 'property-add', icon: 'circle-plus', name: 'Add a property', on: 'property', palette: false, run: (ctx) => (ctx.host ? addRow(this.plugin, ctx.host, ctx.file) : this.addTo(ctx.file)) },
+      { id: 'property-remove', icon: 'trash-2', name: 'Remove', on: 'property', palette: false, section: 'danger', when: (ctx) => ctx.present, run: (ctx) => this.plugin.notes.write(ctx.file, (fm) => delete fm[ctx.key], { undo: `${ctx.key} removed.` }) },
     ];
   }
 }

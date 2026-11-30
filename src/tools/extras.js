@@ -18,7 +18,7 @@ export function diagnosticsText(plugin) {
     `Look: ${s.look}, ${s.lookScope}`,
     `Features on: ${on.join(', ')}`,
     `Notes: ${plugin.index.markdown().length}; folders: ${plugin.index.folders().length}`,
-    `Settings: ${Object.keys(s).length} keys; path-keyed entries: ${['albums', 'albumOrders', 'propertySchemas'].map((k) => `${k} ${Object.keys(s[k] || {}).length}`).join(', ')}`,
+    `Settings: ${Object.keys(s).length} keys; path-keyed entries: ${['albums', 'albumOrders', 'besideNames'].map((k) => `${k} ${Object.keys(s[k] || {}).length}`).join(', ')}`,
   ];
   return lines.join('\n');
 }

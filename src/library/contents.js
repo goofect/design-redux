@@ -5,12 +5,14 @@
 /* parted by space, pinned first. Its folders are in the sidebar's     */
 /* tree. The vault's page is the index: the notes at its top, then    */
 /* each of its folders, its name over its notes, side by side as a     */
-/* catalogue's sections. No covers, no glyphs, counts or numbers.      */
+/* catalogue's sections. A folder may show one property's value before */
+/* each name, as a catalogue's code. No covers, glyphs or counts.      */
 /* ------------------------------------------------------------------ */
 
 import { asButton, el, nameRegion } from '../core/dom.js';
 import { row, rows } from '../ui/row.js';
 import { sayso } from '../ui/state.js';
+import { valuesOf } from '../core/notes.js';
 import { listedNotes, pins } from './order.js';
 
 /** The folders of `folder` that are shown: empty ones left out (but the one picked). */
@@ -19,12 +21,19 @@ export function shownFolders(plugin, folder) {
   return all.filter((f) => plugin.index.count(f) > 0 || plugin.index.subfolders(f).length > 0 || plugin.selection.is(f));
 }
 
-/** A folder's notes in rows: one pressed opens; the one open is marked, and so is the one picked. */
-function noteRows(screen, host, notes) {
+/**
+ * A folder's notes in rows: one pressed opens; the one open is marked, and so is the one picked. Where the folder
+ * shows a property beside the names, its value stands before each name, grey, in a column of its own.
+ */
+function noteRows(screen, host, notes, folder) {
+  const plugin = screen.plugin;
+  const beside = folder ? (plugin.settings.besideNames || {})[folder.path] : null;
   const list = rows(host);
+  if (beside) list.classList.add('dr-beside');
   notes.forEach((note) => {
     const open = screen.openFile() === note;
-    row(list, { name: note.basename, path: note.path, run: (e) => screen.openNote(note, e), current: open ? 'page' : false, selected: !open && screen.plugin.selection.is(note) });
+    const node = row(list, { name: note.basename, path: note.path, run: (e) => screen.openNote(note, e), current: open ? 'page' : false, selected: !open && plugin.selection.is(note) });
+    if (beside) el(node, 'span', 'dr-row-beside dr-muted dr-clip', valuesOf(plugin.notes.get(note, beside)).join(', '));
   });
   screen.roving(list, '.dr-row', () => 1);
   return list;
@@ -56,7 +65,7 @@ export function drawFolderPage(screen, host, folder) {
   crumbs(screen, host, folder);
   const notes = pinnedFirst(screen.plugin, folder, listedNotes(screen.plugin, folder));
   if (!notes.length) return void sayso(host, { label: 'No notes in this folder.', button: { text: 'New note', run: () => screen.plugin.files.newNote(folder) } });
-  return noteRows(screen, host, notes);
+  return noteRows(screen, host, notes, folder);
 }
 
 /** The index, the vault's page: its own notes, then each of its folders, its name (pressed, its page) over its notes. */
@@ -72,7 +81,7 @@ export function drawIndex(screen, host) {
     // A section's title, a heading; a folder's name in it goes to its page.
     const name = el(el(section, 'h2', 'dr-index-name'), 'span', null, folder === root ? screen.app.vault.getName() : `${folder.name}/`);
     if (folder !== root) asButton(name, null, () => screen.go(folder));
-    if (notes.length) noteRows(screen, section, notes);
+    if (notes.length) noteRows(screen, section, notes, folder);
   });
   if (!index.childElementCount) sayso(index, { label: 'No notes yet.', button: { text: 'New note', run: () => plugin.files.newNote(root) } });
   return index;

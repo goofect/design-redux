@@ -1,20 +1,20 @@
 /* ------------------------------------------------------------------ */
-/* Property tools: a change made everywhere a property is used         */
+/* Property tools: a property changed everywhere it is used            */
 /*                                                                     */
-/* Rename a property, merge two, rename a tag or a value, clean up a   */
-/* property's values, change its type, find the notes that lack it,    */
-/* add or remove properties in a folder, and a folder's defaults for   */
-/* the notes made in it. Each says what would change, asks, and is one */
-/* Undo (tools/bulk.js).                                               */
+/* Rename a property (into one that exists: the two are one), rename  */
+/* one of its values or a tag, change its type, remove it; and give    */
+/* one note's value to every note beside it. Each says what would      */
+/* change, asks, and is one Undo (tools/bulk.js). From the palette,    */
+/* and from a property's row in the ledger, where it acts on that one. */
 /* ------------------------------------------------------------------ */
 
-import { Notice, TFile } from 'obsidian';
+import { Notice } from 'obsidian';
 import { Feature } from '../core/feature.js';
-import { keyOf, namesIn, valuesOf } from '../core/notes.js';
-import { choose, chooseFolder } from '../ui/choose.js';
-import { field } from '../ui/field.js';
+import { assignedType, blank, copyValue, keyOf, namesIn, offerUndo, sameValue, valuesOf } from '../core/notes.js';
+import { counted } from '../core/text.js';
+import { choose } from '../ui/choose.js';
 import { Sheet, ask } from '../ui/sheet.js';
-import { Bulk, FRONTMATTER, VALUE_TYPES, joinValues, renameKey, renameTagInText, replaceValue, retype } from './bulk.js';
+import { Bulk, FRONTMATTER, VALUE_TYPES, renameKey, renameTagInText, replaceValue, retype } from './bulk.js';
 
 /** Every property name in use, most used first: [[name, count]]. */
 export const propertyNames = (plugin, files) => namesIn(plugin.app, files || plugin.index.markdown());
@@ -22,46 +22,13 @@ export const propertyNames = (plugin, files) => namesIn(plugin.app, files || plu
 /** The values a property takes, most used first: [[value, count]]. */
 export const propertyValues = (plugin, key) => plugin.index.values(key);
 
-/** Values that are one value written several ways (capitals, spaces round it): Map(the way most used → the other ways). */
-export function valueVariants(values) {
-  const groups = new Map();
-  values.forEach(([value, n]) => {
-    const key = value.trim().toLowerCase();
-    groups.set(key, (groups.get(key) || []).concat([[value, n]]));
-  });
-  const out = new Map();
-  groups.forEach((ways) => {
-    if (ways.length < 2 && ways[0][0] === ways[0][0].trim()) return;
-    const best = ways.slice().sort((a, b) => b[1] - a[1])[0][0].trim();
-    const others = ways.map((w) => w[0]).filter((w) => w !== best);
-    if (others.length) out.set(best, others);
-  });
-  return out;
-}
-
-/** A folder's defaults as { key: value }, whichever way they were kept ([{ key, value }] or an object). */
-export function defaultsOf(settings, folderPath) {
-  const kept = (settings.folderDefaults || {})[folderPath];
-  if (Array.isArray(kept)) return Object.fromEntries(kept.filter((p) => p && p.key).map((p) => [p.key, p.value === undefined ? '' : p.value]));
-  return kept && typeof kept === 'object' ? Object.assign({}, kept) : {};
-}
+// Obsidian's own icon for each type, as its properties show them.
+const TYPE_ICONS = { text: 'text', multitext: 'list', number: 'binary', checkbox: 'check-square', date: 'calendar', datetime: 'clock' };
 
 export class PropertyTools extends Feature {
   constructor(plugin) {
     super(plugin);
     this.bulk = new Bulk(plugin);
-  }
-
-  enable() {
-    // A note made in a folder with defaults is given them, once it exists and is still empty of properties.
-    this.listen(this.app.vault, 'create', (file) => {
-      if (!(file instanceof TFile) || file.extension !== 'md' || !file.parent) return;
-      const defaults = defaultsOf(this.settings, file.parent.path);
-      if (!Object.keys(defaults).length) return;
-      setTimeout(() => {
-        if (this.on && !Object.keys(this.plugin.notes.props(file)).length) this.plugin.notes.write(file, (fm) => Object.assign(fm, defaults), { failure: false });
-      }, 0);
-    });
   }
 
   notes(folder) {
@@ -86,21 +53,6 @@ export class PropertyTools extends Feature {
     if (!to && !(await this.bulk.ask(`Rename ${key} to ${name}`, files, `${key} becomes ${name}`))) return 0;
     const n = await this.bulk.run(files, `${key} renamed to ${name}`, (fm) => void renameKey(fm, key, name));
     return n;
-  }
-
-  async mergeProperties(from, into) {
-    const a = from || (await this.chooseKey('Merge which property…'));
-    const b = a ? into || (await this.chooseKey(`…into which? ${a} goes.`)) : null;
-    if (!a || !b || a === b) return 0;
-    const files = this.having(a);
-    if (!into && !(await this.bulk.ask(`Merge ${a} into ${b}`, files, `${a}’s values join ${b}’s and ${a} goes`))) return 0;
-    return this.bulk.run(files, `${a} merged into ${b}`, (fm) => {
-      const ka = keyOf(fm, a);
-      const kb = keyOf(fm, b) || b;
-      if (!ka) return;
-      fm[kb] = joinValues(fm[kb], fm[ka]);
-      delete fm[ka];
-    });
   }
 
   async renameTag(from, to) {
@@ -131,22 +83,6 @@ export class PropertyTools extends Feature {
     return this.bulk.run(this.having(k), `${k}: “${picked}” renamed to “${next}”`, (fm) => void replaceValue(fm, k, picked, next));
   }
 
-  async cleanValues(key) {
-    const k = key || (await this.chooseKey('Clean up which property’s values?'));
-    if (!k) return 0;
-    const variants = valueVariants(propertyValues(this.plugin, k));
-    if (!variants.size) return void new Notice(`${k}’s values are already written one way each.`), 0;
-    const said = Array.from(variants.entries()).map(([best, others]) => `${others.join(', ')} → ${best}`).join('; ');
-    if (!key && !(await this.bulk.ask(`Clean up ${k}`, this.having(k), said))) return 0;
-    return this.bulk.run(this.having(k), `${k} cleaned up`, (fm) => variants.forEach((others, best) => others.forEach((o) => {
-      const kk = keyOf(fm, k);
-      const exact = (v) => String(v) === o;
-      if (!kk) return;
-      if (Array.isArray(fm[kk])) { if (fm[kk].some(exact)) fm[kk] = [...new Set(fm[kk].map((v) => (exact(v) ? best : v)))]; }
-      else if (exact(fm[kk])) fm[kk] = best;
-    })));
-  }
-
   async changeType(key, type) {
     const k = key || (await this.chooseKey('Change which property’s type?'));
     const t = k ? type || (await choose(this.app, Object.keys(VALUE_TYPES), { placeholder: `${k} becomes…`, name: (id) => VALUE_TYPES[id] })) : null;
@@ -165,76 +101,74 @@ export class PropertyTools extends Feature {
     return n;
   }
 
-  async findMissing(key) {
-    const k = key || (await this.chooseKey('Notes missing which property?'));
-    if (!k) return null;
-    await this.plugin.showFiltered({ prop: `!${k}` }, `Missing ${k}`);
-    return this.notes().filter((f) => this.plugin.notes.get(f, k) === undefined);
+  /** Removes a property from every note that has it. */
+  async removeEverywhere(key) {
+    const k = key || (await this.chooseKey('Remove which property everywhere?'));
+    if (!k) return 0;
+    const files = this.having(k);
+    if (!(await this.bulk.ask(`Remove ${k} everywhere`, files, `${k} and its value go`))) return 0;
+    return this.bulk.run(files, `${k} removed`, (fm) => Object.keys(fm).filter((x) => x.toLowerCase() === k.toLowerCase()).forEach((x) => delete fm[x]));
   }
 
-  /** Asks for "key: value" lines. Resolves { key: value }, or null. */
-  askProps(title, text, start) {
-    return new Promise((resolve) => {
-      let out = null;
-      let box = null;
-      const sheet = new Sheet(this.app, {
-        title,
-        text,
-        build: (matter) => { box = field(matter, { label: 'Properties', value: start || '', placeholder: 'status: draft, course: Logic' }); },
-        actions: [{ text: 'Cancel' }, { text: 'OK', run: () => {
-          out = {};
-          box.drInput.value.split(',').map((s) => s.trim()).filter(Boolean).forEach((part) => { const at = part.indexOf(':'); out[(at < 0 ? part : part.slice(0, at)).trim()] = at < 0 ? '' : part.slice(at + 1).trim(); });
-          if (!Object.keys(out).length) return void box.drSay('Name at least one property.', true), false;
-          return true;
-        } }],
-      });
-      sheet.closed = () => resolve(out);
-      sheet.open();
-    });
+  /** Gives `key`'s value on `file` to the other notes of its folder. `replace`: also where a note has its own. */
+  async give(file, key, replace) {
+    const value = this.plugin.notes.get(file, key);
+    const others = this.plugin.index.notes(file.parent).filter((f) => f !== file);
+    const records = [];
+    for (const note of others) {
+      const own = this.plugin.notes.get(note, key);
+      if (sameValue(own, value) || (!blank(own) && !replace)) continue;
+      // Written under the name as the note spells it ("Status"), never beside it.
+      const record = await this.plugin.notes.write(note, (fm) => (fm[keyOf(fm, key) || key] = copyValue(value)), { failure: false });
+      if (record && Object.keys(record.before).length) records.push(record);
+    }
+    if (records.length) offerUndo(this.plugin, `${key} given to ${counted(records.length, 'note')}.`, () => this.plugin.notes.undo(records));
+    else new Notice('Every note in the folder already has that value.');
+    return records.length;
   }
 
-  async addToFolder(folder, props) {
-    const dir = folder || (await chooseFolder(this.plugin, { placeholder: 'Add properties to the notes in…' }));
-    const add = dir ? props || (await this.askProps(`Add properties in ${dir.path === '/' ? 'the vault' : dir.name}`, 'A note that already has one keeps its own value.')) : null;
-    if (!dir || !add) return 0;
-    return this.bulk.run(this.notes(dir), `Properties added in ${dir.name || 'the vault'}`, (fm) => Object.keys(add).forEach((k) => { if (keyOf(fm, k) === undefined) fm[k] = add[k]; }));
+  /** Gives a note's value to its folder, asking first where notes there have one of their own. */
+  giveToFolder(file, key) {
+    const value = this.plugin.notes.get(file, key);
+    const own = this.plugin.index.notes(file.parent).filter((f) => f !== file && !blank(this.plugin.notes.get(f, key)) && !sameValue(this.plugin.notes.get(f, key), value));
+    if (!own.length) return this.give(file, key, false);
+    new Sheet(this.app, {
+      title: `${key} for the whole folder`,
+      text: `${counted(own.length, 'note has', 'notes have')} a value of ${own.length === 1 ? 'its' : 'their'} own.`,
+      actions: [{ text: 'Cancel' }, { text: 'Keep theirs', run: () => void this.give(file, key, false) }, { text: 'Replace theirs', run: () => void this.give(file, key, true) }],
+    }).open();
+    return null;
   }
 
-  async removeFromFolder(folder, keys) {
-    const dir = folder || (await chooseFolder(this.plugin, { placeholder: 'Remove properties from the notes in…' }));
-    const files = dir ? this.notes(dir) : [];
-    const gone = dir ? keys || [await this.chooseKey('Remove which property?', files)].filter(Boolean) : [];
-    if (!dir || !gone.length) return 0;
-    const touched = files.filter((f) => gone.some((k) => this.plugin.notes.get(f, k) !== undefined));
-    if (!keys && !(await this.bulk.ask(`Remove ${gone.join(', ')}`, touched, `${gone.join(', ')} is removed`))) return 0;
-    return this.bulk.run(touched, `${gone.join(', ')} removed in ${dir.name || 'the vault'}`, (fm) => gone.forEach((g) => Object.keys(fm).filter((k) => k.toLowerCase() === g.toLowerCase()).forEach((k) => delete fm[k])));
-  }
-
-  async folderDefaults(folder, props) {
-    const now = defaultsOf(this.settings, folder.path);
-    const next = props || (await this.askProps(`Defaults for ${folder.name}`, 'A note made in this folder starts with these.', Object.keys(now).map((k) => `${k}: ${now[k]}`).join(', ')));
-    if (!next) return false;
-    (this.settings.folderDefaults || (this.settings.folderDefaults = {}))[folder.path] = Object.keys(next).map((key) => ({ key, value: next[key] }));
-    await this.plugin.saveSettings();
-    return true;
+  /** One of a property's values renamed everywhere: the one it has, or of a list, the one picked. */
+  async renameOneValue(key, value) {
+    const values = valuesOf(value);
+    const one = values.length === 1 ? values[0] : await choose(this.app, values, { placeholder: `Which value of ${key}?` });
+    return one == null ? 0 : this.renameValue(key, one);
   }
 
   actions() {
+    const types = Object.keys(VALUE_TYPES).map((t) => ({
+      id: `property-type-${t}`, icon: TYPE_ICONS[t], name: VALUE_TYPES[t], on: 'property', palette: false, group: 'Type',
+      checked: (ctx) => (assignedType(this.app, ctx.key) || 'text') === t,
+      run: (ctx) => this.changeType(ctx.key, t),
+    }));
     return [
       { id: 'rename-property-everywhere', name: 'Rename a property everywhere…', run: () => this.renameProperty() },
-      { id: 'merge-properties', name: 'Merge properties…', run: () => this.mergeProperties() },
-      { id: 'rename-tag-everywhere', name: 'Rename a tag everywhere…', run: () => this.renameTag() },
       { id: 'rename-value-everywhere', name: 'Rename a property value everywhere…', run: () => this.renameValue() },
-      { id: 'clean-up-property-values', name: 'Clean up a property’s values…', run: () => this.cleanValues() },
       { id: 'change-property-type', name: 'Change a property’s type…', run: () => this.changeType() },
-      { id: 'find-missing-properties', name: 'Find notes missing a property…', run: () => this.findMissing() },
-      { id: 'add-properties-to-folders', name: 'Add properties to folders…', run: () => this.addToFolder() },
-      { id: 'remove-properties-from-folders', name: 'Remove properties from folders…', run: () => this.removeFromFolder() },
-      { id: 'folder-default-properties', icon: 'list-checks', name: 'Default properties for this folder…', on: 'folder', group: 'Properties', menu: 'Defaults…', run: (ctx) => this.folderDefaults(ctx.folder) },
+      { id: 'remove-property-everywhere', name: 'Remove a property everywhere…', run: () => this.removeEverywhere() },
+      { id: 'rename-tag-everywhere', name: 'Rename a tag everywhere…', run: () => this.renameTag() },
       { id: 'undo-bulk-change', name: 'Undo the last bulk change', when: () => !!this.bulk.last, run: () => this.bulk.undo() },
+      // On a property's row: the same, for that property.
+      { id: 'property-rename-everywhere', icon: 'pencil-line', name: 'Rename everywhere…', on: 'property', palette: false, run: (ctx) => this.renameProperty(ctx.key) },
+      { id: 'property-value-everywhere', icon: 'replace', name: 'Rename this value everywhere…', on: 'property', palette: false, when: (ctx) => ctx.present && valuesOf(ctx.value).length > 0, run: (ctx) => this.renameOneValue(ctx.key, ctx.value) },
+      ...types,
+      { id: 'property-to-album', icon: 'folder-up', name: 'Give this value to the folder…', on: 'property', palette: false, when: (ctx) => ctx.present && !!ctx.file.parent, run: (ctx) => this.giveToFolder(ctx.file, ctx.key) },
+      { id: 'property-remove-everywhere', icon: 'trash', name: 'Remove everywhere…', on: 'property', palette: false, section: 'danger', run: (ctx) => this.removeEverywhere(ctx.key) },
     ];
   }
 }
 PropertyTools.title = 'Property tools';
 PropertyTools.section = 'Tools';
-PropertyTools.about = 'Rename, merge, clean up and retype properties everywhere, each in one Undo.';
+PropertyTools.about = 'Rename, retype or remove a property everywhere, rename a value or a tag, give a value to a folder; each one Undo.';

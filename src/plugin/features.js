@@ -4,7 +4,6 @@
 
 import { Appearance } from '../core/appearance.js';
 import { Backup } from '../backup/backup.js';
-import { AlbumProperty } from '../library/album-property.js';
 import { LibraryCheck } from '../library/check.js';
 import { Library } from '../library/library.js';
 import { AlbumRefactor } from '../library/refactor.js';
@@ -24,14 +23,11 @@ import { HtmlAssist } from '../note/html-assist.js';
 import { HtmlMoves } from '../note/html-moves.js';
 import { NoteHtml } from '../note/note-html.js';
 import { Maps } from '../maps/map-view.js';
-import { PropertyClipboard } from '../tools/clipboard.js';
 import { ActionsMenu, Diagnostics, FullPane, MenuFilter } from '../tools/extras.js';
 import { Graph3D } from '../tools/graph-3d.js';
 import { GuideCheck } from '../tools/guide-check.js';
 import { GraphFilter, GraphRoutes } from '../tools/graph-routes.js';
 import { PropertyTools } from '../tools/property-tools.js';
-import { PropertyRules } from '../tools/rules.js';
-import { PropertySchemas } from '../tools/schemas.js';
 
-export const FEATURES = [Appearance, Library, AlbumRefactor, AlbumProperty, SavedViews, LibraryCheck, NotePage, NotePages, Footnotes, NoteHtml, NoteControls, NoteContents, Terms, NoteLayout, WebSite, HtmlTables, HtmlAssist, HtmlMoves, MarkedLists, NoteOut,
-  PropertyTools, PropertyClipboard, PropertySchemas, PropertyRules, GraphFilter, GraphRoutes, Graph3D, Maps, MenuFilter, ActionsMenu, FullPane, Diagnostics, GuideCheck, Backup];
+export const FEATURES = [Appearance, Library, AlbumRefactor, SavedViews, LibraryCheck, NotePage, NotePages, Footnotes, NoteHtml, NoteControls, NoteContents, Terms, NoteLayout, WebSite, HtmlTables, HtmlAssist, HtmlMoves, MarkedLists, NoteOut,
+  PropertyTools, GraphFilter, GraphRoutes, Graph3D, Maps, MenuFilter, ActionsMenu, FullPane, Diagnostics, GuideCheck, Backup];

@@ -12,7 +12,7 @@ suite('Design Redux in Obsidian: the app', function () {
         commands: Object.keys(app.commands.commands).filter((id) => id.startsWith('design-redux:')).length,
       };
     });
-    expect(got.features).toBe(34);
+    expect(got.features).toBe(30);
     expect(got.commands).toBeGreaterThanOrEqual(59);
   });
 
@@ -101,7 +101,7 @@ suite('Design Redux in Obsidian: the app', function () {
 
   it('gives every control of its own a name, the keys, and room for a finger: 24 by 24, or 24 apart (WCAG 2.2)', async function () {
     // The library sidebar, the index, a note's head and its foot, all on screen at once, measured as drawn.
-    // A note made for it, with a link among its values and one wrong for its folder's schema, and one that links to it,
+    // A note made for it, with a link among its values, the rows of its folder's form it lacks, and one that links to it,
     // taken away after.
     await browser.executeObsidian(async ({ app }) => {
       app.commands.executeCommandById('design-redux:open-library');
@@ -268,7 +268,7 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(seen.nodes.filter((id) => !id.startsWith(`${seen.path}/`))).toEqual([]);
   });
 
-  it('fuses a folder\'s kin entries into one each: New, Open as, Properties', async function () {
+  it('fuses a folder\'s kin entries into one each: New, Open as; a property beside the names its own entry', async function () {
     // Obsidian may draw its menus natively, out of the page, so the menu is read as it is shown, not from the DOM.
     const seen = await browser.executeObsidian(async ({ app, obsidian }) => {
       app.commands.executeCommandById('design-redux:open-library');
@@ -286,15 +286,14 @@ suite('Design Redux in Obsidian: the app', function () {
       }
       const titles = (m) => (m && Array.isArray(m.items) ? m.items.filter((i) => i.titleEl).map((i) => i.titleEl.textContent) : []);
       const sub = (t) => titles((shown.items.find((i) => i.titleEl && i.titleEl.textContent === t) || {}).submenu);
-      return shown && { titles: titles(shown), open: sub('Open as'), props: sub('Properties'), made: sub('New') };
+      return shown && { titles: titles(shown), open: sub('Open as'), made: sub('New') };
     });
     expect(seen).not.toBe(null);
-    ['New', 'Open as', 'Properties', 'Sort by'].forEach((t) => expect(seen.titles).toContain(t));
-    ['New note', 'Map', 'Schema…'].forEach((t) => expect(seen.titles).not.toContain(t));
+    ['New', 'Open as', 'Beside the names…', 'Sort by'].forEach((t) => expect(seen.titles).toContain(t));
+    ['New note', 'Map', 'Schema…', 'Properties'].forEach((t) => expect(seen.titles).not.toContain(t));
     expect(seen.titles.length).toBeLessThanOrEqual(10);
     expect(seen.made).toEqual(['Note', 'Folder']);
     expect(seen.open.slice().sort()).toEqual(['Graph', 'Map']);
-    expect(seen.props).toContain('Schema…');
   });
 
   it('gives every entry it puts in a menu its words and an icon; the text\'s menu one HTML entry, opening what applies there, and Obsidian\'s entries that say the same again left out', async function () {

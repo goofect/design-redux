@@ -223,14 +223,13 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     const row = s.host.querySelector('[data-path="Logic"]');
     row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     const menu = obsidian.Menu.shown;
-    const base = ['Open', 'New', 'Pin', 'Sort by', 'Properties', 'Open as', 'Rename…', 'Move to…', 'Delete folder'];
+    const base = ['Open', 'New', 'Pin', 'Sort by', 'Beside the names…', 'Open as', 'Rename…', 'Move to…', 'Delete folder'];
     assert.strictEqual(menu.items.find((i) => i.title === 'Open as').section, 'open', 'Open as is not with Open');
     assert.deepStrictEqual(menu.titles().filter((t) => base.includes(t)), base);
     assert.ok(menu.titles().length <= 10, `a folder's menu has ${menu.titles().length} entries: ${menu.titles().join(', ')}`);
     const sub = (t) => menu.items.find((i) => i.title === t).submenu.titles();
     assert.deepStrictEqual(sub('New'), ['Note', 'Folder']);
     assert.deepStrictEqual(sub('Open as').slice().sort(), ['Graph', 'Map']);
-    assert.deepStrictEqual(sub('Properties').slice().sort(), ['Copy as a table', 'Defaults…', 'Listed first…', 'Schema…', 'Update from a table']);
     assert.ok(!menu.titles().includes('Glyph…'), 'a folder still offers a glyph');
     ['Cover…', 'Colour…', 'Kind…', 'Merge into…', 'Split notes off…'].forEach((t) => assert.ok(!menu.titles().includes(t), `a folder still offers ${t}`));
     await menu.click('Pin');
@@ -250,7 +249,35 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.ok(!w.file('Inbox'));
     const note = dr.noteMenu(w.plugin, w.file('Logic/Validity.md'));
     assert.deepStrictEqual(note.titles().slice(0, 3), ['Open', 'Open in a new tab', 'Pin']);
-    assert.deepStrictEqual(note.items.find((i) => i.title === 'Properties').submenu.titles().slice().sort(), ['Add a property', 'Give a property to the folder…']);
+    assert.ok(note.titles().includes('Add a property') && !note.titles().includes('Properties'), 'a note\'s menu holds more than Add a property under Properties');
+  });
+
+  await check('a property beside the names: chosen from the folder\'s form in its menu, its value before each note\'s name in the folder\'s page and the index, grey; Nothing takes it away', async () => {
+    const w = await world(Object.assign({}, VAULT, { 'Codes/One.md': '---\ncode: AR-01\n---\n', 'Codes/Two.md': '---\ncode: AR-02\n---\n', 'Codes/Three.md': '' }));
+    const codes = w.file('Codes');
+    const pick = async (what) => {
+      const asking = w.app.commands.commands['design-redux:show-beside-names'];
+      w.plugin.selection.pick(codes);
+      asking.checkCallback(false);
+      await settle();
+      const m = front();
+      m.pick(m.getItems().find((i) => m.getItemText(i) === what));
+      await settle();
+    };
+    await pick('code');
+    assert.deepStrictEqual(w.plugin.settings.besideNames, { Codes: 'code' });
+    const p = await page(w, codes);
+    await settle();
+    const list = p.host.querySelector('.dr-rows');
+    assert.ok(list.classList.contains('dr-beside'));
+    assert.deepStrictEqual(Array.from(list.querySelectorAll('.dr-row')).map((r) => [r.querySelector('.dr-row-beside').textContent, r.querySelector('.dr-row-name').textContent]), [['AR-01', 'One'], ['', 'Three'], ['AR-02', 'Two']]);
+    p.go(null);
+    await settle();
+    const section = Array.from(p.body.querySelectorAll('.dr-index > section')).find((sec) => sec.querySelector('h2').textContent === 'Codes/');
+    assert.deepStrictEqual(Array.from(section.querySelectorAll('.dr-row-beside')).map((b) => b.textContent), ['AR-01', '', 'AR-02']);
+    assert.ok(!p.body.querySelector('.dr-index > section:first-child .dr-row-beside'), 'a property beside the names in a folder that shows none');
+    await pick('Nothing');
+    assert.deepStrictEqual(w.plugin.settings.besideNames, {});
   });
 
   await check('dropping a note on a folder moves it there, with an Undo', async () => {

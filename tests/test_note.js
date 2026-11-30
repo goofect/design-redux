@@ -112,7 +112,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(view.contentEl.querySelector('.dr-note-folder').textContent, 'Logic');
     // The properties as the ledger: a ruled row each, name and value, no box, no heading, no button.
     const ledger = () => Array.from(head.querySelectorAll('.dr-note-props .dr-ledger > .dr-prop')).map((c) => [c.dataset.key, c.querySelector('.dr-prop-value').textContent]);
-    assert.deepStrictEqual(ledger(), [['domain', 'logic, proof'], ['status', 'draft']]);
+    assert.deepStrictEqual(ledger(), [['status', 'draft'], ['domain', 'logic, proof']]);
     assert.ok(!head.querySelector('.dr-chip, .dr-section, .dr-button, .dr-icon-button, svg'), 'a chip, a heading, a button or a glyph in the ledger');
     // A value is edited where it stands: Enter writes it, a list stays a list.
     head.querySelector('.dr-prop[data-key="domain"]').click();
@@ -121,7 +121,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await settle();
     assert.deepStrictEqual(w.plugin.notes.get(w.file('Logic/A.md'), 'domain'), ['logic', 'proof', 'sets']);
-    assert.deepStrictEqual(ledger()[0], ['domain', 'logic, proof, sets']);
+    assert.deepStrictEqual(ledger()[1], ['domain', 'logic, proof, sets']);
     // A value being typed survives what would draw the head again: a change in another note, a layout change.
     head.querySelector('.dr-prop[data-key="status"]').click();
     const typing = head.querySelector('.dr-prop[data-key="status"] input');
@@ -238,7 +238,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(paste(field, 'author: Frege\nborn: 1848\n'), true);
     await adding;
     assert.deepStrictEqual([w.plugin.notes.get(file, 'author'), w.plugin.notes.get(file, 'born')], ['Frege', 1848]);
-    await dr.propertyMenu(w.plugin, file, 'course').click('Remove property');
+    await dr.propertyMenu(w.plugin, file, 'course').click('Remove');
     assert.ok(!('course' in w.plugin.notes.props(file)));
     // The panel is gone: its view type still opens (a saved layout names it) and closes itself; its commands are gone.
     assert.ok(w.app.viewRegistry['design-redux-properties'], 'the panel\'s view type is no longer registered');
@@ -331,7 +331,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(w.app.workspace.getActiveFile().path, 'A.md');
   });
 
-  await check('a value typed in the ledger: the values used for it offered, most used first, once a key is pressed; one taken is written, in a list added; a schema\'s values offered instead', async () => {
+  await check('a value typed in the ledger: its folder\'s values offered first, then the vault\'s, most used first, once a key is pressed; one taken is written, in a list added', async () => {
     const w = await world({ 'Logic/A.md': '---\nstatus: draft\ntags: [a]\n---\n', 'Logic/B.md': '---\nstatus: done\ntags: [logic, sets]\n---\n', 'Logic/C.md': '---\nstatus: done\ntags: [logic]\n---\n', 'D.md': '---\nstatus: dormant\n---\n', 'E.md': '---\nstatus: ordered\n---\n' });
     const file = w.file('Logic/A.md');
     const host = w.doc.body.appendChild(w.doc.createElement('div'));
@@ -346,7 +346,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     host.querySelector('.dr-prop[data-key="status"]').click();
     assert.deepStrictEqual(obsidian.AbstractInputSuggest.last.shown, [], 'offered before a key was pressed');
     const offered = (key, value) => type(key, value).shown.map((s) => s.text);
-    assert.deepStrictEqual(offered('status', ''), ['done', 'dormant', 'draft', 'ordered'], 'not most used first');
+    assert.deepStrictEqual(offered('status', ''), ['done', 'draft', 'dormant', 'ordered'], 'not the folder\'s first, most used first');
     assert.deepStrictEqual(offered('status', 'O'), ['ordered', 'done', 'dormant'], 'not those it starts first, then those it is in');
     assert.deepStrictEqual(offered('status', 'ra'), ['draft']);
     assert.deepStrictEqual(offered('status', 'done'), [], 'the value typed offered again');
@@ -365,9 +365,6 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle();
     assert.deepStrictEqual(w.plugin.notes.get(file, 'tags'), ['a', 'logic']);
-    // The folder's schema says which values: only those are offered.
-    w.plugin.settings.propertySchemas = { Logic: [{ key: 'status', type: 'text', values: ['draft', 'review', 'done'] }] };
-    assert.deepStrictEqual(offered('status', ''), ['draft', 'review', 'done']);
   });
 
   await check('scripts: the short spelling found (not ~~struck~~), put on and taken off, raised in reading view', async () => {
@@ -694,17 +691,52 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(row('related').querySelector('input').value, '[[B]]', 'the row no longer edits its value');
   });
 
-  await check('the properties listed first: a folder\'s own, and at the vault\'s top everywhere\'s', async () => {
-    const w = await world({ 'Logic/A.md': '', 'B.md': '' });
-    const run = () => w.app.commands.commands['design-redux:panel-folder-properties'].checkCallback(false);
-    w.plugin.selection.pick(w.file('Logic'));
-    run();
-    await answer(w, 'week, status');
-    assert.deepStrictEqual(w.plugin.settings.panelFolderViews, { Logic: { main: 'week, status' } });
-    w.plugin.selection.pick(w.app.vault.getRoot());
-    run();
-    await answer(w, 'course');
-    assert.deepStrictEqual([w.plugin.settings.panelPrimaryProps, dr.primaryProps(w.plugin.settings, w.file('B.md')), dr.primaryProps(w.plugin.settings, w.file('Logic/A.md'))], ['course', 'course', 'week, status']);
+  await check('a folder\'s form, learned from its notes: what half of them have (two at the least), in its usual order and spelling; a note shows those it lacks as empty rows to fill, a value wrong for its type red with why', async () => {
+    const w = await world({
+      'Books/A.md': '---\nauthor: Frege\nyear: 1879\nstatus: read\n---\n',
+      'Books/B.md': '---\nAuthor: Hume\nyear: 1748\ncssclasses: [wide]\n---\n',
+      'Books/C.md': '---\nauthor: Kant\nyear: soon\nmood: grim\n---\n',
+      'Books/D.md': '',
+      'Lone/E.md': '---\nauthor: Me\n---\n',
+    });
+    assert.deepStrictEqual(w.plugin.index.form(w.file('Books')), [{ key: 'author', values: ['Frege', 'Hume', 'Kant'] }, { key: 'year', values: ['1748', '1879', 'soon'] }]);
+    assert.deepStrictEqual(w.plugin.index.form(w.file('Lone')), [], 'one note is no form');
+    const types = { year: 'number' };
+    w.app.metadataTypeManager = { getAssignedWidget: (k) => types[k], setType: (k, t) => { types[k] = t; } };
+    const file = w.file('Books/D.md');
+    const host = w.doc.body.appendChild(w.doc.createElement('div'));
+    const draw = () => { host.textContent = ''; dr.drawLedger(w.plugin, host, file, draw); };
+    draw();
+    const rows = () => Array.from(host.querySelectorAll('.dr-prop')).map((r) => [r.dataset.key, r.querySelector('.dr-prop-value').textContent, r.dataset.form || '']);
+    assert.deepStrictEqual(rows(), [['author', '—', 'true'], ['year', '—', 'true']]);
+    // An empty row filled where it stands is written to the note, and becomes the note's own.
+    host.querySelector('.dr-prop[data-key="author"]').click();
+    const input = host.querySelector('.dr-prop input');
+    input.value = 'Mill';
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    assert.strictEqual(w.plugin.notes.get(file, 'author'), 'Mill');
+    assert.deepStrictEqual(rows(), [['author', 'Mill', ''], ['year', '—', 'true']]);
+    // A note with its own, the form's it lacks after them; a value its type can't read red, the reason with it.
+    const c = w.file('Books/C.md');
+    host.textContent = '';
+    dr.drawLedger(w.plugin, host, c, () => {});
+    assert.deepStrictEqual(Array.from(host.querySelectorAll('.dr-prop')).map((r) => r.dataset.key), ['author', 'year', 'mood']);
+    assert.strictEqual(host.querySelector('.dr-prop[data-key="year"] .dr-prop-why').textContent, 'not a number');
+    assert.ok(!host.querySelector('.dr-prop[data-key="author"] .dr-prop-why'));
+    // A row's menu: what applies to the note's own property, and to one of the form's it lacks.
+    const titles = (f, k) => dr.propertyMenu(w.plugin, f, k).titles();
+    assert.deepStrictEqual(titles(c, 'year').slice().sort(), ['Add a property', 'Give this value to the folder…', 'Notes here without it', 'Notes with this value', 'Remove', 'Remove everywhere…', 'Rename everywhere…', 'Rename this value everywhere…', 'Rename…', 'Type'].sort());
+    assert.deepStrictEqual(titles(file, 'year').slice().sort(), ['Add a property', 'Notes here without it', 'Remove everywhere…', 'Rename everywhere…', 'Type'].sort());
+    const type = dr.propertyMenu(w.plugin, c, 'year').items.find((i) => i.title === 'Type');
+    assert.deepStrictEqual(type.submenu.titles(), ['Text', 'List', 'Number', 'Checkbox', 'Date', 'Date & time']);
+    assert.deepStrictEqual(type.submenu.items.filter((i) => i.checked).map((i) => i.title), ['Number']);
+    // Notes with this value: the library's page, filtered.
+    await dr.propertyMenu(w.plugin, c, 'author').click('Notes with this value');
+    await settle();
+    const screen = w.app.workspace.getLeavesOfType('design-redux-browse')[0].view.screen;
+    assert.deepStrictEqual([screen.filter.prop, screen.filterName], ['author=Kant', 'author: Kant']);
+    host.remove();
   });
 
   await check('the ledger edits a value in the browser\'s own field for its kind: a date, a date and time, a number; one written another way stays text, never emptied; a yes or no turns where it stands', async () => {

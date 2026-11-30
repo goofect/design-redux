@@ -9,6 +9,9 @@
 /*   file    the file open, of any kind: { file }                      */
 /*   editor  the note being written in: { file, editor, view }         */
 /*   folder  the folder open or picked, or the open note's: { folder } */
+/*   property one of a note's properties, its row in the ledger (from  */
+/*           the palette, the row the keys are on): { file, key,       */
+/*           value, present (the note has it, not only its folder) }   */
 /* Commands are made from the list (the id is the old plugin's: a      */
 /* hotkey hangs on it), and so are the entries of a menu of that       */
 /* thing. `menu: false` keeps one off menus; `palette: false` off the  */
@@ -39,7 +42,19 @@ export const ACTION_CONTEXTS = {
     const folder = plugin.currentFolder ? plugin.currentFolder() : null;
     return folder instanceof TFolder ? { folder } : null;
   },
+  property: (plugin) => {
+    const file = plugin.app.workspace.getActiveFile();
+    const at = activeWindow.document.activeElement;
+    const row = at && at.closest ? at.closest('.dr-note-head .dr-prop[data-key]') : null;
+    return row && file instanceof TFile ? propertyContext(plugin, file, row.dataset.key) : null;
+  },
 };
+
+/** A property of a note as an action acts on it. */
+export function propertyContext(plugin, file, key) {
+  const props = plugin.notes.props(file);
+  return { file, key, value: props[key], present: key in props };
+}
 
 /** The context an action would run in from the palette, or null. */
 export function actionContext(plugin, action) {
@@ -74,7 +89,7 @@ export function submenu(item) {
 }
 
 // The icon of an entry that opens a group's actions.
-export const GROUP_ICONS = { Properties: 'list', 'Open as': 'layout-grid', Share: 'share', HTML: 'code-xml', Table: 'table' };
+export const GROUP_ICONS = { Properties: 'list', 'Open as': 'layout-grid', Share: 'share', HTML: 'code-xml', Table: 'table', Type: 'shapes' };
 
 /**
  * Adds to a menu the actions that act on `on` and apply to `ctx`. Actions of

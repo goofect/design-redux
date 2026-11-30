@@ -169,7 +169,7 @@ const VAULT = {
     const tab = new dr.SettingsTab(w.app, w.plugin);
     tab.display();
     const rows = Array.from(tab.containerEl.querySelectorAll('.setting-item:not(.setting-item-heading)'));
-    assert.ok(rows.length === 5 && rows.every((r) => r.querySelector('.setting-item-description').textContent.length > 0), 'a switch without words saying what it does');
+    assert.ok(rows.length === 4 && rows.every((r) => r.querySelector('.setting-item-description').textContent.length > 0), 'a switch without words saying what it does');
     assert.deepStrictEqual(Array.from(tab.containerEl.querySelectorAll('.setting-item-heading')).map((h) => h.textContent), ['Features']);
     assert.deepStrictEqual(Array.from(tab.containerEl.querySelectorAll('[class*="dr"]')).map((n) => n.className), [], 'the plugin’s own look on the settings tab');
     assert.ok(!tab.containerEl.classList.contains('dr-settings'));

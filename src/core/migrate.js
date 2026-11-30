@@ -47,6 +47,14 @@ const RETIRED_SINCE_4 = {
   routeImages: 'the image router is gone: Obsidian\'s own setting says where a pasted image goes',
   imageFolder: 'the image router is gone',
   notePageChips: 'the reset: the note\'s head always shows its main properties on a line; no switch that only chose what a page showed',
+  panelPrimaryProps: 'the properties rework: the ledger shows a note\'s properties as written, then its folder\'s form; nothing listed first',
+  panelFolderViews: 'the properties rework: nothing listed first by folder; a folder\'s form is learned from its notes',
+  folderDefaults: 'the properties rework: a folder\'s form, learned from its notes, stands as empty rows in a new note\'s ledger',
+  propertySchemas: 'the properties rework: a folder\'s form is learned, not set; a value is checked against Obsidian\'s own type for it',
+  propertyRules: 'the properties rework: rules are gone; a note moved into a folder shows the folder\'s form as empty rows to fill',
+  propertyRulesOn: 'the properties rework: rules are gone',
+  propertyRulesDryRun: 'the properties rework: rules are gone',
+  propertySets: 'the properties rework: sets are gone; a folder\'s form, or Obsidian\'s own templates, give a note its properties',
   ...Object.fromEntries(['Chrome', 'Tabs', 'Sidebars', 'Editor', 'Overlays', 'Library', 'Note', 'Strip', 'Panel', 'Canvas', 'Graph', 'Maps', 'Icons', 'Compat']
     .map((r) => [`lookRegion${r}`, 'the reset: no switch a region; the look is on or off, on what the plugin draws or the whole window'])),
 };

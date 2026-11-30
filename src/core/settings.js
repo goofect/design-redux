@@ -14,7 +14,7 @@ export const REGIONS = ['chrome', 'sidebars', 'editor', 'overlays', 'canvas', 'g
 export const OBSIDIAN_REGIONS = ['chrome', 'sidebars', 'editor', 'overlays', 'canvas', 'graph', 'icons'];
 
 /** Marks a data.json this plugin wrote; the old plugin's stopped at 34. Each step past 100 is one change of a default, made once (core/migrate.js). */
-export const SETTINGS_VERSION = 111;
+export const SETTINGS_VERSION = 112;
 
 /** A data.json marked lower is the old plugin's, converted once. */
 export const REWRITE_VERSION = 100;
@@ -44,18 +44,8 @@ export const DEFAULTS = {
   pagesOpen: {}, // by note path: the page left open
   htmlParts: [], // the person's own parts for Add HTML…: { name, markup }
 
-  // The ledger: the properties listed first, everywhere and by folder
-  panelPrimaryProps: 'type, domain, status',
-  panelFolderViews: {},
-
-
-  // Property tools
-  propertySets: {},
-  folderDefaults: {},
-  propertySchemas: {},
-  propertyRules: [],
-  propertyRulesOn: false,
-  propertyRulesDryRun: true,
+  // Properties: by folder path, the one shown before each note's name in its lists
+  besideNames: {},
 
   // The graph
   graphFilters: {},
@@ -66,7 +56,7 @@ export const DEFAULTS = {
 };
 
 /** Settings whose keys are paths: a rename moves the key, a delete drops it. */
-export const PATH_KEYED = ['albums', 'albumSorts', 'albumOrders', 'folderDefaults', 'propertySchemas', 'panelFolderViews', 'pagesOpen'];
+export const PATH_KEYED = ['albums', 'albumSorts', 'albumOrders', 'besideNames', 'pagesOpen'];
 
 /** `path` after `from` became `to`: itself, or moved with the folder it was under. */
 export function movedPath(path, from, to) {

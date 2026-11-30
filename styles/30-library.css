@@ -150,6 +150,29 @@
   }
 }
 
+/* A folder's notes with a property beside the names: its values a column of their own before the names, grey, as wide
+   as the widest up to twenty units, a unit from the names; each row on the list's columns. */
+.dr-rows.dr-beside {
+  grid-template-columns: fit-content(calc(20 * var(--dr-u))) minmax(0, 1fr);
+  column-gap: var(--dr-u);
+}
+
+/* Drawn whole: a row drawn only when in sight is contained, and a contained row can't take its list's columns. */
+.dr-rows.dr-beside > .dr-row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  content-visibility: visible;
+}
+
+.dr-rows.dr-beside > .dr-row > .dr-row-beside {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.dr-rows.dr-beside > .dr-row > .dr-row-name {
+  grid-column: 2;
+}
+
 /* Where a dragged note would land: the focus outline, inside. */
 .dr-library [data-drop] {
   outline: var(--dr-ring) solid var(--dr-ink);

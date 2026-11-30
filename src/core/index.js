@@ -1,14 +1,16 @@
 /* ------------------------------------------------------------------ */
 /* The library index: what screens read of the vault                   */
 /*                                                                     */
-/* Folders, the notes in each, and who links to whom, worked out once  */
-/* and kept until a file is made, moved or deleted, or a link changes. */
+/* Folders, the notes in each, who links to whom, and each folder's    */
+/* form (the properties most of its notes have), worked out once and   */
+/* kept until a file is made, moved or deleted, a link or a property   */
+/* changes.                                                            */
 /* A screen asks here instead of walking the vault, which is what      */
 /* keeps a vault of thousands of notes instant.                        */
 /* ------------------------------------------------------------------ */
 
 import { TFile, TFolder } from 'obsidian';
-import { tally, valuesOf } from './notes.js';
+import { noteProps, tally, valuesOf } from './notes.js';
 import { byName } from './text.js';
 
 export class LibraryIndex {
@@ -16,16 +18,53 @@ export class LibraryIndex {
     this.plugin = plugin;
     this.tree = null;
     this.links = null;
+    this.forms = new Map();
   }
 
   get app() {
     return this.plugin.app;
   }
 
-  /** Forgets what was worked out about files (`links` only: about links). */
+  /** Forgets what was worked out about files (`links` only: about links and properties). */
   forget(linksOnly) {
     this.links = null;
+    this.forms.clear();
     if (!linksOnly) this.tree = null;
+  }
+
+  /** Forgets the folders' forms, when a note's properties change. */
+  forgetForms() {
+    this.forms.clear();
+  }
+
+  /**
+   * A folder's form: the properties at least half of its notes have (and two at the least), learned from them, never
+   * set. [{ key, values }] in the order they are usually written, each its name as most notes spell it and its values
+   * most used first. Obsidian's own list of a note's classes is no part of it.
+   */
+  form(folder) {
+    const at = folder ? folder.path : '/';
+    if (this.forms.has(at)) return this.forms.get(at);
+    const notes = this.notes(folder);
+    const seen = new Map(); // by name in small letters: { spellings, places, values }
+    notes.forEach((note) => {
+      const keys = Object.keys(noteProps(this.app, note)).filter((k) => !/^cssclass(es)?$/i.test(k));
+      keys.forEach((key, i) => {
+        const id = key.toLowerCase();
+        if (!seen.has(id)) seen.set(id, { spellings: [], places: [], values: [] });
+        const one = seen.get(id);
+        one.spellings.push([key]);
+        one.places.push(i / Math.max(1, keys.length - 1));
+        one.values.push(valuesOf(this.plugin.notes.get(note, key)));
+      });
+    });
+    const enough = Math.max(2, Math.ceil(notes.length / 2));
+    const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const form = Array.from(seen.values()).filter((one) => one.places.length >= enough)
+      .sort((a, b) => mean(a.places) - mean(b.places))
+      .map((one) => ({ key: tally(one.spellings)[0][0], values: tally(one.values).map(([v]) => v) }));
+    this.forms.set(at, form);
+    return form;
   }
 
   build() {

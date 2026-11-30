@@ -37,17 +37,6 @@ const VAULT = {
     assert.strictEqual(w.plugin.colourOf, undefined, 'a folder still has a colour');
   });
 
-  await check('a property for the whole folder: given where there is none, asked about where there is, one Undo', async () => {
-    const w = await world(Object.assign({}, VAULT, { 'Logic/Third.md': '' }));
-    const give = feature(w, 'AlbumProperty');
-    const n = await give.give(w.file('Logic/Truth tables.md'), 'status', false);
-    assert.strictEqual(n, 1);
-    assert.deepStrictEqual(['Third', 'Validity'].map((x) => w.plugin.notes.get(w.file(`Logic/${x}.md`), 'status')), ['draft', 'done']);
-    await w.plugin.lastUndo.run();
-    assert.strictEqual(w.plugin.notes.get(w.file('Logic/Third.md'), 'status'), undefined);
-    assert.strictEqual(await give.give(w.file('Logic/Truth tables.md'), 'status', true), 2);
-  });
-
   await check('filters: by folder, tag, property (has, lacks, equals), date and looseness; kept as a saved view and opened again', async () => {
     const w = await world(VAULT);
     const names = (f) => dr.matchNotes(w.plugin, f, 1e6).map((n) => n.path).sort();

@@ -1,7 +1,7 @@
 /*
- * The tools: the strip; property tools, each one Undo; the clipboard and
- * sets; folder schemas; rules (a dry run first, never firing themselves);
- * history; the graph's routes and filter; the 3D graph; maps (one model,
+ * The tools: property tools, each one Undo (rename, retype, remove a
+ * property everywhere, rename a value or a tag, give a value to a folder);
+ * the graph's routes and filter; the 3D graph; maps (one model,
  * smooth at 500 nodes, worked from the keys); the menu filter, the actions
  * menu and diagnostics.
  */
@@ -14,8 +14,6 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
 const answer = async (pick) => { await settle(); const m = front(); pick(m); await settle(); };
 const key = (el, k) => el.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 const props = (w, p) => w.plugin.notes.props(w.file(p));
-// A rule as settings keep it: { id, on, when, set, name }.
-const keptRule = (when, set) => ({ id: `rule-${when.kind}`, on: true, when, set, name: dr.ruleName({ when, set }) });
 
 // The clipboard, stood in for.
 let board = '';
@@ -50,21 +48,46 @@ const VAULT = {
     assert.deepStrictEqual(Object.keys(props(w, 'Logic/A.md')), ['status', 'course', 'tags', 'week']);
   });
 
-  await check('merge properties; rename a value; clean up a property\'s values; change a type', async () => {
-    const w = await world(Object.assign({}, VAULT, { 'Logic/F.md': '---\nstatus: draft\n---\n' }));
+  await check('rename into a name that is taken: the two are one; rename a value; change a type, dates too; remove one everywhere, asked first', async () => {
+    const w = await world(Object.assign({}, VAULT, { 'Logic/F.md': '---\nstatus: draft\ndue: "2026-01-05T09:30"\n---\n' }));
     const tools = feature(w, 'PropertyTools');
-    await tools.mergeProperties('course', 'domain');
+    await tools.renameProperty('course', 'domain');
     assert.deepStrictEqual(props(w, 'Logic/A.md').domain, 'logic');
     assert.ok(!('course' in props(w, 'Logic/A.md')));
     await tools.renameValue('status', 'done', 'finished');
     assert.strictEqual(props(w, 'Reading/D.md').status, 'finished');
-    assert.deepStrictEqual(dr.valueVariants([['draft', 3], ['Draft', 1], ['done', 1]]), new Map([['draft', ['Draft']]]));
-    assert.strictEqual(await tools.cleanValues('status'), 1);
-    assert.strictEqual(props(w, 'Logic/A.md').status, 'draft');
     assert.strictEqual(await tools.changeType('week', 'number'), 1);
     assert.deepStrictEqual([props(w, 'Logic/A.md').week, props(w, 'Logic/Sub/S.md').week], [3, 'three']);
     assert.ok(obsidian.Notice.log.some((m) => /1 could not be read as number/.test(m)));
     assert.deepStrictEqual([dr.retype('yes', 'checkbox'), dr.retype('a, b', 'multitext'), dr.retype(['x'], 'text'), dr.retype(['x', 'y'], 'number')], [true, ['a', 'b'], 'x', undefined]);
+    assert.deepStrictEqual([dr.retype('2026-01-05T09:30', 'date'), dr.retype('2026-01-05', 'datetime'), dr.retype('soon', 'date')], ['2026-01-05', '2026-01-05T00:00', undefined]);
+    await tools.changeType('due', 'date');
+    assert.strictEqual(props(w, 'Logic/F.md').due, '2026-01-05');
+    // Removed everywhere once the sheet is answered; Cancel leaves every note as it was.
+    const removing = tools.removeEverywhere('status');
+    await answer((m) => m.contentEl.querySelector('.dr-sheet-actions > .dr-button:first-child').click());
+    assert.strictEqual(await removing, 0);
+    const removed = tools.removeEverywhere('status');
+    await answer((m) => m.contentEl.querySelector('.dr-sheet-actions > .dr-button:last-child').click());
+    assert.strictEqual(await removed, 5);
+    assert.deepStrictEqual(['Logic/A.md', 'Logic/B.md', 'Logic/C.md', 'Logic/F.md', 'Reading/D.md'].filter((p) => Object.keys(props(w, p)).some((k) => k.toLowerCase() === 'status')), []);
+    await tools.bulk.undo();
+    assert.strictEqual(props(w, 'Logic/B.md').Status, 'draft');
+  });
+
+  await check('a value given to the whole folder: where a note has none, or, asked, where it has its own too; one Undo', async () => {
+    const w = await world(Object.assign({}, VAULT, { 'Logic/G.md': '' }));
+    const tools = feature(w, 'PropertyTools');
+    assert.strictEqual(await tools.give(w.file('Logic/A.md'), 'course', false), 3);
+    assert.deepStrictEqual(['B', 'C', 'G'].map((x) => props(w, `Logic/${x}.md`).course), ['logic', 'logic', 'logic']);
+    await w.plugin.lastUndo.run();
+    assert.strictEqual(props(w, 'Logic/G.md').course, undefined);
+    // Where notes have their own, a sheet asks whether to keep theirs.
+    tools.giveToFolder(w.file('Logic/A.md'), 'status');
+    await answer((m) => m.contentEl.querySelector('.dr-sheet-actions > .dr-button:last-child').click());
+    await settle();
+    assert.deepStrictEqual(['B', 'C', 'G'].map((x) => w.plugin.notes.get(w.file(`Logic/${x}.md`), 'status')), ['Draft', 'Draft', 'Draft']);
+    assert.deepStrictEqual(Object.keys(props(w, 'Logic/B.md')), ['Status'], 'a second spelling of the name written beside the note\'s own');
   });
 
   await check('rename a tag everywhere: in properties and text, nested ones too, not in code or a longer tag; one Undo puts the text back', async () => {
@@ -90,130 +113,6 @@ const VAULT = {
     await tools.bulk.undo();
     assert.ok(w.text('Logic/A.md').includes('Written since.'));
     assert.ok(w.text('Logic/A.md').includes('Text #rigorous'));
-  });
-
-  await check('properties added and removed in a folder; a folder\'s defaults given to a note made there; notes missing one found', async () => {
-    const w = await world(VAULT);
-    const tools = feature(w, 'PropertyTools');
-    await tools.addToFolder(w.file('Logic'), { reviewed: 'no', status: 'x' });
-    assert.deepStrictEqual([props(w, 'Logic/A.md').reviewed, props(w, 'Logic/A.md').status, props(w, 'Logic/Sub/S.md').reviewed], ['no', 'Draft', 'no']);
-    assert.ok(!('reviewed' in props(w, 'Reading/D.md')));
-    await tools.removeFromFolder(w.file('Logic'), ['week']);
-    assert.ok(!('week' in props(w, 'Logic/A.md')) && !('week' in props(w, 'Logic/Sub/S.md')));
-    await tools.folderDefaults(w.file('Reading'), { source: 'book' });
-    assert.deepStrictEqual(w.plugin.settings.folderDefaults.Reading, [{ key: 'source', value: 'book' }]);
-    await w.app.vault.create('Reading/New.md', '');
-    await settle();
-    assert.deepStrictEqual(props(w, 'Reading/New.md'), { source: 'book' });
-    w.plugin.settings.folderDefaults.Logic = { kind: 'lecture' };
-    assert.deepStrictEqual(dr.defaultsOf(w.plugin.settings, 'Logic'), { kind: 'lecture' }, 'the old way of keeping defaults is not read');
-    const missing = await tools.findMissing('status');
-    assert.deepStrictEqual(missing.map((f) => f.path).sort(), ['Reading/E.md', 'Reading/New.md'], 'S was given a status above');
-    const screen = w.app.workspace.getLeavesOfType('design-redux-browse')[0].view.screen;
-    assert.deepStrictEqual(screen.filter, { prop: '!status' });
-  });
-
-  await check('the clipboard: a folder\'s properties as a table and back; sorted; sets kept and stamped', async () => {
-    const w = await world(VAULT);
-    const clip = feature(w, 'PropertyClipboard');
-    ['copy-properties', 'copy-some-properties', 'paste-properties'].forEach((id) => assert.ok(!w.app.commands.commands[`design-redux:${id}`], `${id} is still a command`));
-    await dr.pasteProps(w.plugin, w.file('Reading/E.md'), dr.readProps(dr.propsText(props(w, 'Reading/D.md'))));
-    assert.deepStrictEqual(props(w, 'Reading/E.md'), { status: 'done', domain: ['ethics'] });
-    await clip.copyTable(w.file('Reading'));
-    const table = dr.readTable(board);
-    assert.deepStrictEqual(table.keys, ['status', 'domain']);
-    board = board.replace('D\tdone\tethics', 'D\tread\tethics; law').replace('E\tdone\tethics', 'E\t\tethics');
-    assert.strictEqual(await clip.pasteTable(w.file('Reading')), 2);
-    assert.deepStrictEqual(props(w, 'Reading/D.md'), { status: 'read', domain: ['ethics', 'law'] });
-    assert.deepStrictEqual(props(w, 'Reading/E.md'), { domain: ['ethics'] });
-    await clip.sort(w.file('Logic/A.md'));
-    assert.deepStrictEqual(Object.keys(props(w, 'Logic/A.md')), ['course', 'status', 'tags', 'week']);
-    await clip.saveSet(w.file('Reading/D.md'), 'Reading note');
-    await clip.applySet(w.file('Logic/B.md'), 'Reading note');
-    assert.deepStrictEqual(props(w, 'Logic/B.md'), { Status: 'draft', status: 'read', domain: ['ethics', 'law'] });
-    await clip.removeSet('Reading note');
-    assert.deepStrictEqual(w.plugin.settings.propertySets, {});
-  });
-
-  await check('schemas: written as lines and read back; a value that doesn\'t fit says why, in the ledger too; folders below inherit', async () => {
-    const entries = dr.parseSchema('status: text, required, draft | done; week: number');
-    assert.deepStrictEqual(entries, [{ key: 'status', type: 'text', required: true, values: ['draft', 'done'] }, { key: 'week', type: 'number' }]);
-    assert.deepStrictEqual(dr.parseSchema(dr.schemaText(entries)), entries);
-    assert.deepStrictEqual([dr.valueFault(entries[0], ''), dr.valueFault(entries[0], 'Done'), dr.valueFault(entries[0], 'drafty'), dr.valueFault(entries[1], 'three'), dr.valueFault(entries[1], '3')], ['required here, and missing', null, '“drafty” is not one of draft, done', 'not a number', null]);
-    const w = await world(Object.assign({}, VAULT, { 'Logic/G.md': '---\nstatus: drafty\n---\n' }), { settingsVersion: 100, propertySchemas: { Logic: entries } });
-    const schemas = feature(w, 'PropertySchemas');
-    assert.deepStrictEqual(schemas.faults(w.file('Logic/Sub/S.md')), [{ key: 'status', fault: 'required here, and missing' }, { key: 'week', fault: 'not a number' }]);
-    assert.deepStrictEqual(schemas.check().map((x) => x.file.basename).sort(), ['G', 'S']);
-    front().close();
-    const host = w.doc.createElement('div');
-    dr.drawLedger(w.plugin, host, w.file('Logic/G.md'), () => {});
-    const row = host.querySelector('.dr-prop[data-key="status"]');
-    const value = row.querySelector('.dr-prop-value');
-    assert.deepStrictEqual([value.getAttribute('aria-invalid'), row.querySelector('.dr-prop-why').textContent], ['true', '“drafty” is not one of draft, done']);
-  });
-
-  await check('the rules sheet: each rule its sentence and a toggle beside it, no numbers; a new one written as a sentence with fields', async () => {
-    const w = await world(VAULT, { settingsVersion: 100, propertyRules: [keptRule({ kind: 'folder', folder: 'Reading' }, [{ key: 'shelf', value: 'reading' }])] });
-    const sheet = feature(w, 'PropertyRules').edit();
-    const m = sheet.dialog;
-    const said = () => Array.from(m.querySelectorAll('.dr-rule-name')).map((n) => n.textContent);
-    assert.deepStrictEqual(said(), ['When a note comes into Reading, set shelf to reading']);
-    assert.ok(!m.querySelector('.dr-slot'), 'the rules are numbered');
-    const toggle = m.querySelector('.dr-rule .checkbox-container');
-    assert.ok(toggle.classList.contains('is-enabled'), 'a rule that is on shows off');
-    toggle.click();
-    await settle();
-    assert.strictEqual(w.plugin.settings.propertyRules[0].on, false);
-    const kind = m.querySelector('.dr-rule-sentence select');
-    kind.value = 'tag';
-    kind.dispatchEvent(new window.Event('change'));
-    const [what, key, value] = Array.from(m.querySelectorAll('.dr-rule-sentence input'));
-    assert.strictEqual(what.placeholder, 'tag');
-    Object.assign(what, { value: 'formal' });
-    Object.assign(key, { value: 'reviewed' });
-    Object.assign(value, { value: 'yes' });
-    Array.from(m.querySelectorAll('.dr-button')).find((b) => b.textContent === 'Add rule').click();
-    await settle();
-    assert.deepStrictEqual(said(), ['When a note comes into Reading, set shelf to reading', 'When a note gets #formal, set reviewed to yes']);
-    sheet.close();
-  });
-
-  await check('rules: said as a sentence; a dry run says and sets nothing; live, one write, which fires no rule of its own', async () => {
-    const rule = keptRule({ kind: 'tag', tag: 'formal' }, [{ key: 'reviewed', value: 'yes' }, { key: 'stage', value: '1' }]);
-    assert.deepStrictEqual([rule.when, rule.set, rule.name], [{ kind: 'tag', tag: 'formal' }, [{ key: 'reviewed', value: 'yes' }, { key: 'stage', value: '1' }], 'When a note gets #formal, set reviewed to yes and stage to 1']);
-    // Written in the sheet's sentence: "When a note [comes into] [Logic], set [status] to [draft]".
-    const made = dr.ruleOf({ kind: 'folder', what: '/Logic/', key: 'status', value: 'draft' });
-    assert.deepStrictEqual([made.when, made.set, made.name], [{ kind: 'folder', folder: 'Logic' }, [{ key: 'status', value: 'draft' }], 'When a note comes into Logic, set status to draft']);
-    assert.strictEqual(dr.ruleOf({ kind: 'tag', what: '', key: 'x' }), null);
-    const w = await world(VAULT, { settingsVersion: 100, propertyRulesOn: true, propertyRules: [rule, keptRule({ kind: 'folder', folder: 'Reading' }, [{ key: 'shelf', value: 'reading' }])] });
-    let writes = 0;
-    const write = w.plugin.notes.write.bind(w.plugin.notes);
-    w.plugin.notes.write = async (...a) => { const r = await write(...a); if (r && Object.keys(r.before).length) writes++; return r; };
-    await w.plugin.notes.write(w.file('Reading/E.md'), (fm) => (fm.tags = ['formal']));
-    await settle();
-    assert.ok(obsidian.Notice.log.some((m) => /^Dry run: “When a note gets #formal, set reviewed to yes and stage to 1” would set reviewed, stage on E/.test(m)));
-    assert.ok(!('reviewed' in props(w, 'Reading/E.md')));
-    assert.ok(!w.app.commands.executeCommandById('design-redux:property-rules-dry-run'), 'already a dry run');
-    w.app.commands.executeCommandById('design-redux:property-rules-live');
-    await settle();
-    assert.strictEqual(w.plugin.settings.propertyRulesDryRun, false);
-    writes = 0;
-    await w.plugin.notes.write(w.file('Reading/D.md'), (fm) => (fm.tags = ['formal']));
-    await settle();
-    assert.deepStrictEqual([props(w, 'Reading/D.md').reviewed, props(w, 'Reading/D.md').stage, writes], ['yes', '1', 2]);
-    writes = 0;
-    await w.plugin.notes.write(w.file('Logic/A.md'), (fm) => (fm.week = 5));
-    await settle();
-    assert.deepStrictEqual([props(w, 'Logic/A.md').reviewed, writes], [undefined, 1], 'a rule fired on a note that already had its tag');
-    await w.app.vault.create('Reading/Made.md', '');
-    await settle(6);
-    assert.strictEqual(props(w, 'Reading/Made.md').shelf, 'reading', 'a rule did not fire for a note made in its folder');
-    await w.plugin.lastUndo.run();
-    await settle(6);
-    assert.ok(!('shelf' in props(w, 'Reading/Made.md')), 'the rule fired again after its write was undone');
-    await w.app.vault.rename(w.file('Logic/B.md'), 'Reading/B.md');
-    await settle();
-    assert.strictEqual(props(w, 'Reading/B.md').shelf, 'reading', 'a rule did not fire for a note moved into its folder');
   });
 
   await check('graph routes: the long lines worked out from links alone; left out of a graph only once turned on for its kind', async () => {

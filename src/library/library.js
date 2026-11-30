@@ -6,9 +6,11 @@
 /* library can do.                                                     */
 /* ------------------------------------------------------------------ */
 
-import { View } from 'obsidian';
+import { Notice, View } from 'obsidian';
 import { Feature } from '../core/feature.js';
 import { iconId } from '../core/icons.js';
+import { valuesOf } from '../core/notes.js';
+import { choose } from '../ui/choose.js';
 import { neighbours } from './order.js';
 import { NoteSwipe } from './swipe.js';
 import { BROWSE_VIEW, BrowseView, LIBRARY_VIEW, LibraryView, openScreens } from './views.js';
@@ -94,6 +96,21 @@ export class Library extends Feature {
     return (leaf.view && leaf.view.screen) || null;
   }
 
+  /** Asks which property a folder's lists show before each name: one of its form's, or none. */
+  async besideNames(folder) {
+    const now = (this.settings.besideNames || {})[folder.path];
+    const keys = this.plugin.index.form(folder).map((f) => f.key);
+    const offered = (now ? ['Nothing'] : []).concat(keys.filter((k) => k !== now));
+    if (!offered.length) return void new Notice('No property is on most of this folder’s notes yet.');
+    const picked = await choose(this.app, offered, { placeholder: `Beside the names in ${folder.path === '/' ? 'the vault' : folder.name}…` });
+    if (!picked) return;
+    const all = Object.assign({}, this.settings.besideNames);
+    if (picked === 'Nothing') delete all[folder.path];
+    else all[folder.path] = picked;
+    this.settings.besideNames = all;
+    await this.plugin.saveSettings();
+  }
+
   /** Steps to the note before or after the open one in its folder. */
   /** Opens the note `by` places from `file` in its folder (-1 the one before, 1 the next), in `leaf` or the active one. */
   step(file, by, leaf) {
@@ -117,6 +134,11 @@ export class Library extends Feature {
       { id: 'go-forward', name: 'Go forward', when: () => !!screen() && screen().ahead.length > 0, run: () => screen().forward() },
       { id: 'new-note-here', name: 'New note in the current folder', on: 'folder', menu: false, run: (ctx) => this.plugin.files.newNote(ctx.folder) },
       { id: 'new-folder-here', name: 'New folder in the current folder', on: 'folder', menu: false, run: (ctx) => this.plugin.files.newFolder(ctx.folder) },
+      // On a property's row: the notes that share its value, or the notes beside it that lack it, in the page.
+      { id: 'property-notes-with', icon: 'filter', name: 'Notes with this value', on: 'property', palette: false, section: 'view', when: (ctx) => ctx.present && valuesOf(ctx.value).length === 1, run: (ctx) => this.plugin.showFiltered({ prop: `${ctx.key}=${valuesOf(ctx.value)[0]}` }, `${ctx.key}: ${valuesOf(ctx.value)[0]}`) },
+      { id: 'property-notes-without', icon: 'filter-x', name: 'Notes here without it', on: 'property', palette: false, section: 'view', run: (ctx) => this.plugin.showFiltered({ folder: ctx.file.parent && ctx.file.parent.path !== '/' ? ctx.file.parent.path : '', prop: `!${ctx.key}` }, `Without ${ctx.key}`) },
+      // A folder's notes listed with one of its properties before each name, as a catalogue's codes.
+      { id: 'show-beside-names', icon: 'columns-2', name: 'Show a property beside the names…', on: 'folder', group: 'Properties', menu: 'Beside the names…', run: (ctx) => this.besideNames(ctx.folder) },
       { id: 'previous-in-album', name: 'Previous note in folder', on: 'note', menu: false, when: (ctx) => !!neighbours(this.plugin, ctx.file)[0], run: (ctx) => this.step(ctx.file, -1) },
       { id: 'next-in-album', name: 'Next note in folder', on: 'note', menu: false, when: (ctx) => !!neighbours(this.plugin, ctx.file)[1], run: (ctx) => this.step(ctx.file, 1) },
     ];

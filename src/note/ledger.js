@@ -2,21 +2,24 @@
 /* The ledger: a note's properties as rows                             */
 /*                                                                     */
 /* A spec sheet under the note's title: each property a row, its name  */
-/* grey in a fixed column and its value in ink, parted by space, like  */
-/* the folder page's list. A value is edited where it stands           */
-/* (Enter writes it, with an Undo; Escape leaves it); a row's menu     */
-/* renames or removes it; a value the folder's schema finds wrong is   */
-/* red, the reason after it. No heading, no buttons, no icons: a       */
-/* property is added where they stand, a row at the ledger's foot that */
-/* its command or a row's menu opens, name and value typed in place.   */
+/* grey in a fixed column and its value in ink, parted by space. The   */
+/* note's own properties as written, then those of its folder's form   */
+/* it lacks (what most notes beside it have), empty, to fill. A value  */
+/* is edited where it stands (Enter writes it, with an Undo; Escape    */
+/* leaves it); a value wrong for its type is red, the reason after it. */
+/* A row's menu holds what can be done to the property, here and       */
+/* everywhere: the actions on a property, from every feature. No       */
+/* heading, no buttons, no icons: a property is added where they       */
+/* stand, a row at the ledger's foot, name and value typed in place.   */
 /* Properties copy and paste as text does: rows selected, or one       */
 /* focused, and ⌘C; ⌘V on a row, or several lines pasted into a field. */
 /* They travel as "name: value" lines. While a value is typed, the     */
-/* values it may take are offered: its folder's schema's, else those   */
-/* used for it across the vault, most used first.                      */
+/* values it may take are offered: those its folder uses first, then  */
+/* those used for it across the vault, most used first.                */
 /* ------------------------------------------------------------------ */
 
 import { Keymap, Menu, parseYaml, stringifyYaml } from 'obsidian';
+import { addActionItems, propertyContext } from '../core/actions.js';
 import { clear, clipboardText, copyText, el } from '../core/dom.js';
 import { copyValue, keyOf, linkOf, namesIn, setInOrder, valueShown, valuesOf } from '../core/notes.js';
 import { counted, listOf } from '../core/text.js';
@@ -71,16 +74,6 @@ export function nativeField(input, kind, text) {
   if (kind === 'number') input.step = 'any';
   input.value = text;
   return input.value === text;
-}
-
-/** The properties listed first: those set for the note's folder (or the nearest above it that has some), else everywhere's. */
-export function primaryProps(settings, file) {
-  const views = settings.panelFolderViews || {};
-  for (let dir = file.parent; dir && dir.path !== '/'; dir = dir.parent) {
-    const view = views[dir.path];
-    if (view && typeof view.main === 'string') return view.main;
-  }
-  return settings.panelPrimaryProps;
 }
 
 const HAS_IT = 'This note already has it.';
@@ -225,24 +218,29 @@ export function addRow(plugin, host, file) {
 }
 
 /** A property's own menu: rename it, remove it, add another in the ledger at `host` (or in a sheet). */
+/** A property's menu: every action on a property that applies to it, from every feature. `host` is the ledger's head, where a property is added in place. */
 export function propertyMenu(plugin, file, key, host) {
   const menu = new Menu();
-  menu.addItem((i) => i.setTitle('Rename property…').setSection('action').onClick(async () => {
-    const to = await ask(plugin.app, { title: `Rename ${key}`, value: key, action: 'Rename', check: (v) => (v !== key && v in plugin.notes.props(file) ? HAS_IT : null) });
-    if (!to || to === key) return;
-    await plugin.notes.write(file, (fm) => setInOrder(fm, Object.keys(fm).map((k) => [k === key ? to : k, fm[k]])), { undo: `${key} renamed to ${to}.` });
-  }));
-  menu.addItem((i) => i.setTitle('Add a property').setSection('action').onClick(() => (host ? addRow(plugin, host, file) : addProperty(plugin, file))));
-  menu.addItem((i) => i.setTitle('Remove property').setSection('danger').onClick(() => plugin.notes.write(file, (fm) => delete fm[key], { undo: `${key} removed.` })));
+  // What changes the property first, then the notes it leads to, then what takes it away (Obsidian's own order of
+  // sections, not public, so behind a check; without it, the order the entries come in).
+  if (typeof menu.addSections === 'function') menu.addSections(['action', 'view', 'danger']);
+  addActionItems(menu, plugin.actions(), 'property', Object.assign(propertyContext(plugin, file, key), { host }));
   return menu;
 }
 
-/** A note's property keys, those listed first at the top. */
+/** Renames a property in one note, in its place among the others. */
+export async function renameHere(plugin, file, key) {
+  const to = await ask(plugin.app, { title: `Rename ${key}`, value: key, action: 'Rename', check: (v) => (v !== key && v in plugin.notes.props(file) ? HAS_IT : null) });
+  if (!to || to === key) return null;
+  return plugin.notes.write(file, (fm) => setInOrder(fm, Object.keys(fm).map((k) => [k === key ? to : k, fm[k]])), { undo: `${key} renamed to ${to}.` });
+}
+
+/** The ledger's rows: the note's own properties as written, then those of its folder's form it lacks. [{ key, present }]. */
 export function ledgerKeys(plugin, file) {
   const props = plugin.notes.props(file);
-  const all = Object.keys(props);
-  const first = listOf(primaryProps(plugin.settings, file)).map((k) => keyOf(props, k)).filter(Boolean);
-  return first.concat(all.filter((k) => !first.includes(k)));
+  const own = Object.keys(props).map((key) => ({ key, present: true }));
+  const lacks = plugin.index.form(file.parent).filter((f) => keyOf(props, f.key) === undefined).map((f) => ({ key: f.key, present: false }));
+  return own.concat(lacks);
 }
 
 /** One property's row: edited where it stands, a menu of its own, red where its folder's schema says it is wrong. */
@@ -299,14 +297,18 @@ export function ledgerRow(plugin, host, file, key, value, redraw) {
   return node;
 }
 
-/** The ledger: every property of the note as a ruled row, or nothing at all when it has none. */
+/** The ledger: every property of the note as a row, then its folder's it lacks, empty; nothing at all when there are none. */
 export function drawLedger(plugin, host, file, redraw) {
   const keys = ledgerKeys(plugin, file);
   if (!keys.length) return null;
   const props = plugin.notes.props(file);
   const list = termList(host);
   list.classList.add('dr-ledger');
-  keys.forEach((key) => ledgerRow(plugin, list, file, key, props[key], redraw));
+  keys.forEach(({ key, present }) => {
+    const row = ledgerRow(plugin, list, file, key, props[key], redraw);
+    // A property of the folder's the note lacks: no copy of a value it has not got.
+    if (!present) row.dataset.form = 'true';
+  });
   // Rows selected as text are copied as properties: "name: value", a line each.
   list.addEventListener('copy', (e) => {
     const sel = list.ownerDocument.getSelection();
@@ -325,10 +327,12 @@ function selecting(node) {
   return !!sel && !sel.isCollapsed && node.contains(sel.anchorNode);
 }
 
-/** The values offered while a property is typed: those its folder's schema allows, else those used across the vault. */
+/** The values offered while a property is typed: those its folder uses first, most used first, then the rest of the vault's. */
 export function valueWords(plugin, file, key) {
-  const allowed = plugin.notes.allowed(file, key);
-  return (allowed || plugin.index.values(key).map(([v]) => v)).map((text) => ({ text, shown: valueShown(text) }));
+  const lower = key.toLowerCase();
+  const here = (plugin.index.form(file.parent).find((f) => f.key.toLowerCase() === lower) || { values: [] }).values;
+  const all = here.concat(plugin.index.values(key).map(([v]) => v).filter((v) => !here.includes(v)));
+  return all.map((text) => ({ text, shown: valueShown(text) }));
 }
 
 /** Edits a value where it stands: Enter (or leaving the field) writes it, Escape leaves it as it was; a value offered and taken is written at once, or, in a list, added to it. */

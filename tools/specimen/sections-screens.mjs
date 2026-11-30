@@ -30,7 +30,7 @@ function vault() {
     files[`Logic/${n.title}.md`] = `---\nstatus: ${n.number % 3 ? 'done' : 'draft'}\ncourse: Logic\nweek: ${Math.ceil(n.number / 4)}\n---\n${words(Math.round(n.words / 40))}\n`;
   });
   files['Logic/Truth tables.md'] = [
-    '---', 'status: draft', 'course: Logic', 'week: six', 'domain: formal', 'related: "[[Validity and soundness]]"', '---',
+    '---', 'status: draft', 'week: six', 'domain: formal', 'related: "[[Validity and soundness]]"', '---',
     '%%page: Notes%%', '# What a table shows', 'A truth table lists every way the letters of a formula can be true or false, a row each, and what the formula is in that row. [[Hume]]',
     '## Building one', 'Write the letters across the top, then every row of trues and falses beneath them: two letters give four rows, three give eight.',
     '%%page: Proofs%%', 'A proof that the table and the rules agree.', '%%page: Exercises%%', 'Twelve tables to build.', '',
@@ -41,20 +41,17 @@ function vault() {
 const SETTINGS = {
   settingsVersion: 102,
   notePageChips: true,
-  panelPrimaryProps: 'status, course, week',
   propertyOptions: { status: { draft: { color: 'orange' }, done: { color: 'green' } } },
-  propertySchemas: { Logic: [{ key: 'week', type: 'number' }] },
   recentSearches: ['truth', 'hume'],
-  propertyRules: [
-    { id: 'r1', on: true, name: 'When a note comes into Logic, set course', when: { kind: 'folder', folder: 'Logic' }, set: [{ key: 'course', value: 'Logic' }] },
-    { id: 'r2', on: false, name: 'When a note gets #formal, set reviewed', when: { kind: 'tag', tag: 'formal' }, set: [{ key: 'reviewed', value: 'no' }] },
-  ],
+  besideNames: { Logic: 'status' },
 };
 
 export async function screens() {
   const { load, world, settle } = require(`${root}/tests/harness.js`);
   const dr = load();
   const w = await world(vault(), JSON.parse(JSON.stringify(SETTINGS)));
+  // Obsidian keeps week as a number: "six" is shown wrong for it.
+  w.app.metadataTypeManager = { getAssignedWidget: (k) => (k === 'week' ? 'number' : null) };
   const ws = w.app.workspace;
   const feature = (name) => w.plugin.features.find((f) => f.constructor.name === name);
   const tt = w.file('Logic/Truth tables.md');
@@ -110,8 +107,9 @@ export async function screens() {
   map.draw();
   const mapHtml = map.contentEl.outerHTML;
 
-  // The rules sheet, and the settings page.
-  const sheet = feature('PropertyRules').edit();
+  // A change made everywhere, as it asks first, and the settings page.
+  const sheet = new dr.Sheet(w.app, { title: 'Remove week everywhere', text: 'week and its value go in 22 notes. One Undo takes it back.', actions: [{ text: 'Cancel' }, { text: 'Change' }] });
+  sheet.open();
   const rules = sheet.dialog.outerHTML.replace('<dialog class="dr dr-sheet"', '<dialog class="dr dr-sheet spec-dialog"');
   sheet.close();
   const tab = new dr.SettingsTab(w.app, w.plugin);
@@ -150,15 +148,15 @@ export async function screens() {
   const graph = `<div class="dr dr-graph3d"><div class="dr-head"><span class="dr-head-name dr-clip">3D graph</span>${['fit', 'plus', 'minus'].map((g) => `<div class="dr-icon-button" role="button" aria-label="${g}">${glyph(g)}</div>`).join('')}</div><div class="dr-graph3d-box"><svg class="spec-graph" viewBox="0 0 720 400" width="720" height="400">${sphere}${parts}</svg><div class="dr-graph3d-name dr-text">Proof by contradiction</div></div></div>`;
 
   w.plugin.unload();
-  return section('library', 'The library', 'Drawn by the plugin itself on a sample vault. Two panes on the ground, no frame, no line: names as written, parted by space. The sidebar, no head: the folders, grey but the one open, and under the open one its notes. The page: the path, the folders above grey and this one black, then only the notes in it. The vault’s page, the index: its folders side by side, each its name over its notes.',
+  return section('library', 'The library', 'Drawn by the plugin itself on a sample vault. Two panes on the ground, no frame, no line: names as written, parted by space. The sidebar, no head: the folders, grey but the one open, and under the open one its notes. The page: the path, the folders above grey and this one black, then only the notes in it, here with their status before each name. The vault’s page, the index: its folders side by side, each its name over its notes.',
     `<div class="spec-states is-close">${frame('the sidebar, a folder open', 320, 560, sidebarFolder, 'is-side')}${frame('a folder, in the page', 640, 560, folderPage)}</div>`
     + `<div class="spec-states is-close">${frame('the index, the vault in the page', 960, 480, indexPage)}</div>`)
-    + section('screens-note', 'The note', 'Round the note’s title, in its own column: the path to its folder, grey words, on its line; under it the ledger, each property a row, its name a grey label and its value ink, edited where it stands (a value its folder’s schema finds wrong is red, with why); its pages as words, grey, the open one ink; space; the text. No control, no heading, no panel. Beside it, the HTML a note may hold: a heading group, its line grey; superscript and subscript; a disclosure open and one folded, an ellipsis after it; a progress bar the person sets, done in ink and the rest grey.',
+    + section('screens-note', 'The note', 'Round the note’s title, in its own column: the path to its folder, grey words, on its line; under it the ledger, each property a row, its name a grey label and its value ink, edited where it stands, then its folder’s it lacks, empty, to fill (a value wrong for its type is red, with why); its pages as words, grey, the open one ink; space; the text. No control, no heading, no panel. Beside it, the HTML a note may hold: a heading group, its line grey; superscript and subscript; a disclosure open and one folded, an ellipsis after it; a progress bar the person sets, done in ink and the rest grey.',
     `<div class="spec-states is-close">${frame('a note on its second page', 720, 560, page, 'is-note')}${frame('the HTML a note holds, in reading view', 560, 560, noteHtml, 'is-note')}</div>`)
     + section('screens-library', 'Search, and a filter', 'The sidebar searching: what is typed, and what it finds by name and inside notes. A filter in the browse view: its name large, its parts as words that take themselves off, what passes as rows.',
       `<div class="spec-states is-close">${frame('search: “tab”', 320, 520, searchFound, 'is-side')}${frame('a filter, in the browse view', 640, 520, filtered)}</div>`)
     + section('screens-maps', 'The map and the 3D graph', 'A folder as a tree: words on the ground joined by 1px lines, the one picked underlined, a folded branch marked +. The 3D graph in perspective: notes as spheres lit from the grey to the ink, the more linked the larger; near ones larger and darker, far ones fainter, and the lines between them fainter with distance; the picked note and the open one ringed.',
       `<div class="spec-states is-close">${frame('the map of Projects, Thesis picked', 720, 440, mapHtml)}${frame('the 3D graph', 720, 448, graph)}</div>`)
-    + section('screens-sheets', 'A sheet, and the settings page', 'Property rules: each said as a sentence, its toggle beside it; a new one written as a sentence with fields. The settings page: Obsidian’s own rows, a name, what it does and a toggle each, the features under a heading; nothing else.',
-      `<div class="spec-states is-close">${frame('property rules', 400, null, rules)}${frame('the settings page', 680, null, settingsPage)}</div>`);
+    + section('screens-sheets', 'A sheet, and the settings page', 'A change made everywhere: what goes, in how many notes, and that one Undo takes it back. The settings page: Obsidian’s own rows, a name, what it does and a toggle each, the features under a heading; nothing else.',
+      `<div class="spec-states is-close">${frame('a change made everywhere', 400, null, rules)}${frame('the settings page', 680, null, settingsPage)}</div>`);
 }

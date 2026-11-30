@@ -54,7 +54,7 @@ export function replaceValue(fm, key, from, to) {
 /** A note's properties block at the head of its text, "---" to "---". */
 export const FRONTMATTER = /^---\n[\s\S]*?\n---\n?/;
 
-export const VALUE_TYPES = { text: 'Text', number: 'Number', checkbox: 'Checkbox', multitext: 'List' };
+export const VALUE_TYPES = { text: 'Text', multitext: 'List', number: 'Number', checkbox: 'Checkbox', date: 'Date', datetime: 'Date & time' };
 
 /** A value as another type; undefined when it can't be read as one (the note is then left alone). */
 export function retype(value, type) {
@@ -65,6 +65,10 @@ export function retype(value, type) {
   if (type === 'text') return String(one);
   if (type === 'number') return Number.isFinite(Number(String(one).trim())) && String(one).trim() !== '' ? Number(String(one).trim()) : undefined;
   if (type === 'checkbox') return /^(true|yes|y|1|done)$/i.test(String(one)) ? true : /^(false|no|n|0)$/i.test(String(one)) ? false : undefined;
+  // A date keeps its day; a date and time is a date with its time, midnight where it had none.
+  const day = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/.exec(String(one).trim());
+  if (type === 'date') return day ? day[1] : undefined;
+  if (type === 'datetime') return day ? `${day[1]}${day[2] || 'T00:00'}` : undefined;
   return undefined;
 }
 

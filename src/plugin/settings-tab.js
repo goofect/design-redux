@@ -35,8 +35,7 @@ export class SettingsTab extends PluginSettingTab {
       { name: 'The look', desc: 'The plugin’s panes in black, white and one grey, and Obsidian’s ribbons, right sidebar, status bar and view headers hidden.', on: s.look !== 'theme', set: (on) => save(() => (s.look = on ? 'redux' : 'theme')) },
       { name: 'On Obsidian’s own interface too', desc: 'Obsidian’s menus, sidebars, editor, canvas and graph take the look as well.', on: s.lookScope === 'window', set: (on) => save(() => (s.lookScope = on ? 'window' : 'plugin')) },
       { heading: 'Features', ...keys('Library', 'The folders as a tree in the left sidebar, and a folder’s notes as a list in the page.', 'library') },
-      keys('Note head and pages', 'A note’s folder over its title and its properties under it, edited where they stand; and a note in several pages.', 'notePage', 'notePages'),
-      keys('Property rules', 'When a note comes into a folder, gets a tag or a value, set other properties. A dry run until you let them write.', 'propertyRulesOn'),
+      keys('Note head and pages', 'A note’s path and title on a line, its properties under it with its folder’s it lacks, edited where they stand, the notes that link to it, and a note in several pages.', 'notePage', 'notePages'),
     ];
   }
 

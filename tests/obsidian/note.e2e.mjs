@@ -1240,6 +1240,50 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(open).toBe('Politics/Linked.md');
   });
 
+  it('shows a folder\'s form as empty rows in a note\'s ledger, a value wrong for Obsidian\'s type of it red with why, and on a row a menu of what can be done to the property, in sections, each entry with an icon, its type checked', async function () {
+    const at = await browser.executeObsidian(async ({ app }) => {
+      const dir = `Shelf ${Date.now()}`;
+      await app.vault.createFolder(dir);
+      await app.vault.create(`${dir}/One.md`, '---\ncode: S-01\nyear: 1879\n---\n');
+      await app.vault.create(`${dir}/Two.md`, '---\ncode: S-02\nyear: soon\n---\n');
+      await app.vault.create(`${dir}/Three.md`, 'Empty yet.\n');
+      app.metadataTypeManager.setType('year', 'number');
+      await new Promise((r) => setTimeout(r, 500));
+      await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(`${dir}/Three.md`), { state: { mode: 'source', source: false } });
+      return dir;
+    });
+    const rows = () => browser.execute(() => Array.from(document.querySelectorAll('.workspace-leaf.mod-active .cm-sizer .dr-note-head .dr-prop')).map((r) => [r.dataset.key, r.querySelector('.dr-prop-value').textContent, r.dataset.form || '', (r.querySelector('.dr-prop-why') || {}).textContent || '']));
+    expect(await readUntil(rows, (r) => r.length === 2)).toEqual([['code', '—', 'true', ''], ['year', '—', 'true', '']]);
+    await browser.executeObsidian(async ({ app }, dir) => {
+      await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(`${dir}/Two.md`), { state: { mode: 'source', source: false } });
+    }, at);
+    expect(await readUntil(rows, (r) => r.length === 2 && r[0][1] === 'S-02')).toEqual([['code', 'S-02', '', ''], ['year', 'soon', '', 'not a number']]);
+    // The row's menu, read as it is shown (Obsidian may draw menus natively, out of the page).
+    const menu = await browser.executeObsidian(({ obsidian }) => {
+      const row = document.querySelector('.workspace-leaf.mod-active .cm-sizer .dr-prop[data-key="year"]');
+      const proto = obsidian.Menu.prototype;
+      const was = proto.showAtMouseEvent;
+      let shown = null;
+      proto.showAtMouseEvent = function () { shown = this; return this; };
+      try {
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      } finally {
+        proto.showAtMouseEvent = was;
+      }
+      const entries = (m) => m.items.filter((i) => i.titleEl).map((i) => ({ title: i.titleEl.textContent, section: i.section, icon: !!(i.iconEl && i.iconEl.querySelector('svg')), checked: !!i.checked }));
+      const type = shown.items.find((i) => i.titleEl && i.titleEl.textContent === 'Type');
+      return { entries: entries(shown), order: Array.isArray(shown.sections) ? shown.sections : null, types: type && type.submenu ? entries(type.submenu) : null };
+    });
+    // Drawn section by section, in the order the menu was given: what changes it, the notes it leads to, what takes it away.
+    const of = (section) => menu.entries.filter((e) => e.section === section).map((e) => e.title);
+    expect(menu.order).toEqual(['action', 'view', 'danger']);
+    expect([of('action'), of('view'), of('danger')]).toEqual([['Rename…', 'Add a property', 'Rename everywhere…', 'Rename this value everywhere…', 'Type', 'Give this value to the folder…'], ['Notes with this value', 'Notes here without it'], ['Remove', 'Remove everywhere…']]);
+    expect(menu.entries.filter((e) => !e.icon).map((e) => e.title)).toEqual([]);
+    expect(menu.types.map((t) => t.title)).toEqual(['Text', 'List', 'Number', 'Checkbox', 'Date', 'Date & time']);
+    expect(menu.types.filter((t) => t.checked).map((t) => t.title)).toEqual(['Number']);
+    await browser.executeObsidian(({ app }) => app.metadataTypeManager.setType('year', 'text'));
+  });
+
   it('adds a property where the properties stand: a row at the ledger\'s foot, typed with the keys, its name offered, Enter to the value and Enter writes it', async function () {
     await browser.executeObsidian(async ({ app }) => {
       const make = async (path, text) => app.vault.getAbstractFileByPath(path) || app.vault.create(path, text);

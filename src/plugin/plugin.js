@@ -117,7 +117,10 @@ export class DesignRedux extends Plugin {
       this.index.forget(true);
       workspace.trigger('design-redux:links');
     }));
-    this.registerEvent(metadataCache.on('changed', (file) => workspace.trigger('design-redux:props', file)));
+    this.registerEvent(metadataCache.on('changed', (file) => {
+      this.index.forgetForms();
+      workspace.trigger('design-redux:props', file);
+    }));
   }
 
   /** Reads data.json. One written by an older version is converted once and saved, so nothing unused stays in it. */

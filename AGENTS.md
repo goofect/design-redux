@@ -44,7 +44,11 @@ something away.
    directly in it; its subfolders live in the tree. A note shows its path
    and title on one line, under them its properties as a ledger (rows, name
    grey, value ink, edited where they stand), its text, and at its foot the
-   notes that link to it. The ledger is the one place properties are shown;
+   notes that link to it. The ledger is the one place properties are shown:
+   the note's own as written, then those of its folder's form it lacks,
+   empty, to fill. A folder's form is what most of its notes have, learned
+   from them, never set: no schema, default, rule or list to keep. All that
+   can be done to a property, here or everywhere, is on its row's menu.
    Obsidian's own properties block is hidden, and nothing returns the
    right sidebar.
 4. **Names as written, labels like a catalogue's codes.** One face, the
