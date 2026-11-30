@@ -1,0 +1,9 @@
+{
+  "id": "graphify-probe",
+  "name": "Graphify probe",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Uses each registration API once, so Obsidian's registries show what a plugin adds.",
+  "author": "obsidian-graphify",
+  "isDesktopOnly": true
+}

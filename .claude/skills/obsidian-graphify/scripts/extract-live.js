@@ -2,8 +2,10 @@
 // returns its components as graphify node-link JSON ({ nodes, links, inventory }).
 // ci/extract.e2e.mjs runs it through WebdriverIO; it also works pasted into
 // DevTools as `await (async function (app, obsidian, options) { … })(app, require('obsidian'), {})`.
-// options: depth (the object walk, default 2), domDepth (default 7), census (false: no
-// developer mode), defaultEnabled (the core plugins on by default, to record).
+// options: depth (the object walk, default 2), domDepth (default 16), census (false: no
+// developer mode), defaultEnabled (the core plugins on by default, to record), content (true:
+// walk the classes inside the person's notes too; only in a throwaway vault), snapshot (a
+// step's name: only keep the DOM's regions now, for the final run to join).
 //
 // Ids follow graphify's code ids for obsidian.d.ts (obsidian_d_<class>[_<method>]), so
 // public classes and methods merge with a code graph of the typings; everything only the
@@ -133,7 +135,8 @@ function walkedClass(ctor, path, pub, methods) {
   return ic;
 }
 
-// Breadth first from app; returns every Events object met, with its path, for section 5.
+// Breadth first from app; returns every Events object met, with its path, for section 5, and
+// each object's path, for the run's trace (section 11).
 function walkApp() {
   const maxDepth = options.depth ?? 2;
   const limit = (p) => maxDepth + (DEEPER.test(p) ? 2 : 0);
@@ -173,10 +176,16 @@ function walkApp() {
         const size = v.length ?? v.size;
         meta[`${key}.size`] = size;
         const items = v instanceof Map ? [...v.entries()] : [...v].map((x, i) => [i, x]);
-        if (size > ITEMS || items.some(([k]) => dataKey(k))) continue;
-        for (const [k, x] of items)                            // a list's class instances are components; its plain records are data
-          if (!notAnObject(x) && !isRecord(x))
-            follow(x, pathOf.get(x) ?? (typeof k === 'number' ? `${path}.${key}[${k}]` : `${path}.${key}.${k}`));
+        if (items.some(([k]) => dataKey(k))) continue;
+        // A list's class instances are components, its plain records data; a long list is
+        // sampled, one instance of each class.
+        const sampled = new Set();
+        if (size > ITEMS) meta[`${key}.sampled`] = true;
+        for (const [k, x] of items) {
+          if (notAnObject(x) || isRecord(x)) continue;
+          if (size > ITEMS) { if (sampled.has(x.constructor)) continue; sampled.add(x.constructor); }
+          follow(x, pathOf.get(x) ?? (typeof k === 'number' ? `${path}.${key}[${k}]` : `${path}.${key}.${k}`));
+        }
         continue;
       }
       const keys = Object.keys(v);
@@ -184,7 +193,7 @@ function walkApp() {
       follow(v, pathOf.get(v) ?? `${path}.${key}`);
     }
   }
-  return emitters;
+  return { emitters, pathOf };
 }
 
 // ---- 3. Core plugins, community plugins, views and file types --------------------------------
@@ -241,21 +250,49 @@ function settings() {
 }
 
 // ---- 7. The DOM's regions, and the body's classes --------------------------------------------
+// Every element with a class of its own is a region, inside the nearest region above it; an
+// element with none is passed through. All of body is walked, so modals, menus, popovers and
+// notices are found beside .app-container, and views are walked inside. What the person wrote
+// (a note's rendering, the editor's lines) is left out unless options.content (a throwaway
+// vault): then its classes, never its text, show the syntax tokens and the editor's parts.
+// The run takes a snapshot while a menu, modal or suggestion is open (options.snapshot); those
+// regions are kept in the window and join the tree at the end, marked with what opened them.
+const DOM_KEY = '__obsidianGraphifyDom';
+const PERSONS = '.markdown-preview-sizer, .markdown-rendered, .cm-content, .canvas-node-content';
 function dom() {
   const domId = (cls) => id('obsidian_dom', cls);
+  const mods = (el) => [...el.classList].filter((c) => /^(mod-|is-)/.test(c)).slice(0, 8);
   const walk = (el, parentCls, depth) => {
-    if (depth > (options.domDepth ?? 7)) return;
+    if (depth > (options.domDepth ?? 16)) return;
     for (const child of el.children) {
-      const cls = [...child.classList].find((c) => !/^(is-|mod-|cm-|svg-icon|lucide)/.test(c));
-      if (!cls || child.closest('.markdown-preview-view, .cm-content, .view-content > *')) continue; // the person's content
-      const nid = node(domId(cls), `.${cls}`, 'dom-region', { tag: child.tagName.toLowerCase(), mods: [...child.classList].filter((c) => /^(mod-|is-)/.test(c)).slice(0, 8) });
-      if (parentCls) link(domId(parentCls), nid, 'contains_dom');
-      walk(child, cls, depth + 1);
+      const own = [...child.classList].filter((c) => !/^(is-|mod-|svg-icon|lucide)/.test(c));
+      const cls = own[0];                                   // the region; its other classes go with it
+      for (const c of own) node(domId(c), `.${c}`, 'dom-region', { tag: child.tagName.toLowerCase(), mods: mods(child), ...(options.snapshot ? { openedBy: options.snapshot } : {}) });
+      if (cls && parentCls) link(domId(parentCls), domId(cls), 'contains_dom');
+      for (const c of own.slice(1)) link(domId(cls), domId(c), 'also_class');
+      if (!options.content && child.matches(PERSONS)) continue;
+      walk(child, cls ?? parentCls, depth + 1);
     }
   };
-  node(domId('app-container'), '.app-container', 'dom-region');
-  walk(document.querySelector('.app-container') ?? document.body, 'app-container', 0);
-  for (const cls of document.body.classList) link(node(id('obsidian_dom', 'body'), 'body', 'dom-region'), node(id('obsidian_body_class', cls), `body.${cls}`, 'body-class'), 'has_class');
+  node(domId('body'), 'body', 'dom-region');
+  walk(document.body, 'body', 0);
+  if (options.snapshot) return;
+  for (const cls of document.body.classList) link(domId('body'), node(id('obsidian_body_class', cls), `body.${cls}`, 'body-class'), 'has_class');
+  // The regions the run's snapshots found, first met there.
+  const kept = window[DOM_KEY];
+  for (const n of kept?.nodes ?? []) if (!nodes.has(n.id)) nodes.set(n.id, n);
+  for (const e of kept?.links ?? []) link(e.source, e.target, e.relation);
+}
+
+// A snapshot: the regions now in the DOM, kept in the window for the final run.
+function snapshot() {
+  dom();
+  const kept = (window[DOM_KEY] ??= { nodes: [], links: [], steps: [] });
+  const known = new Set(kept.nodes.map((n) => n.id));
+  for (const n of nodes.values()) if (!known.has(n.id)) kept.nodes.push(n);
+  kept.links.push(...links);
+  kept.steps.push(options.snapshot);
+  return { snapshot: options.snapshot, regions: nodes.size };
 }
 
 // ---- 8. Command line handlers, and the globals Obsidian adds ---------------------------------
@@ -428,9 +465,90 @@ async function developerMode() {
   return census;
 }
 
+// ---- 11. What the run saw happen: events fired, menus shown, modals opened --------------------
+// ci/extract.e2e.mjs wraps Events.trigger, Menu.showAtPosition and Modal.open before its steps
+// (window.__obsidianGraphifyTrace), so an event no one listens to still has its emitter, and a
+// menu its items. An emitter the walk reached is named by its path; else by its class.
+const TRACE_KEY = '__obsidianGraphifyTrace';
+function traced(pathOf) {
+  const t = window[TRACE_KEY];
+  if (!t) return { traced: false };
+  const eventName = (ev) => node(id('obsidian_event_name', ev), `'${ev}' (event)`, 'event-name');
+  let fired = 0;
+  for (const [em, names] of t.emitted) {
+    const path = pathOf.get(em);
+    for (const [ev, n] of names) {
+      fired++;
+      if (path) {
+        const name = path.replace(/^app\.?/, '') || 'app';
+        link(rt(path), node(id('obsidian_event', name, ev), `${name}.on('${ev}')`, 'event', { emitter: name, triggered: n }), 'emits');
+      } else {
+        const { pub } = classOf(em);
+        const owner = internalClass.get(em.constructor) ?? (pub ? publicId(pub) : null);
+        if (owner) link(owner, eventName(ev), 'triggers', 'INFERRED');
+      }
+    }
+  }
+  for (const m of t.menus) {
+    const name = m.event ?? m.step ?? 'menu';
+    const mid = node(id('obsidian_menu', name), `${name} (menu)`, 'menu', { openedBy: m.step ?? null });
+    if (m.event) link(eventName(m.event), mid, 'opens_menu');
+    for (const it of m.items) {
+      if (!it.title) continue;
+      const iid = node(id('obsidian_menu_item', name, it.title), `${it.title} (menu item)`, 'menu-item', { section: it.section, icon: it.icon });
+      link(mid, iid, 'has_item');
+      if (it.section) link(iid, node(id('obsidian_menu_section', it.section), `${it.section} (menu section)`, 'menu-section'), 'in_section');
+      const icon = [it.icon, it.icon?.replace(/^lucide-/, '')].find((x) => x && nodes.has(id('obsidian_icon', x)));
+      if (icon) link(iid, id('obsidian_icon', icon), 'uses_icon');
+    }
+  }
+  for (const { modal, step } of t.modals) {
+    const cid = censusClass(modal);
+    nodes.get(cid).metadata.openedBy ??= step;
+    link(cid, id('obsidian_d', 'Modal'), 'inherits');
+  }
+  t.restore?.();
+  return { traced: true, events: fired, menus: t.menus.length, modals: t.modals.length };
+}
+
+// ---- 12. Settings rows: each tab's settings, as the run saw them ------------------------------
+// The run visits every tab and keeps its rows (name, description, control) in the window.
+const SETTINGS_KEY = '__obsidianGraphifySettings';
+function settingRows() {
+  let count = 0;
+  for (const [tab, rows] of Object.entries(window[SETTINGS_KEY] ?? {})) {
+    const tid = node(id('obsidian_settings_tab', tab), `${tab} (settings tab)`, 'settings-tab');
+    let group = null;
+    for (const r of rows) {
+      if (r.heading) { group = node(id('obsidian_setting_group', tab, r.name), `${r.name} (settings heading)`, 'setting-heading', { tab }); link(tid, group, 'has_row'); continue; }
+      link(group ?? tid, node(id('obsidian_setting_row', tab, r.name), `${r.name} (setting)`, 'setting-row', { tab, control: r.control, description: r.desc }), 'has_row');
+      count++;
+    }
+  }
+  return count;
+}
+
+// ---- 13. The editor's CodeMirror view plugins (the note in front) -----------------------------
+function editorParts() {
+  const cm = app.workspace.activeEditor?.editor?.cm;
+  if (!cm || !Array.isArray(cm.plugins)) return 0;
+  const MD = id('obsidian_d', 'MarkdownView');
+  let count = 0;
+  for (const p of cm.plugins) {
+    const v = p?.value;
+    if (!v || typeof v !== 'object') continue;
+    const methods = [...internalMethodsOf(v)].filter((m) => !/^(update|destroy|docViewUpdate)$/.test(m));
+    const hint = hintOf(v) ?? (methods.length ? methods.slice(0, 3).join(', ') : v.constructor?.name || 'anonymous');
+    link(MD, node(id('obsidian_cm_plugin', hint), `${hint} (editor view plugin)`, 'editor-extension', { minified: v.constructor?.name || null, methods: methods.slice(0, 40) }), 'uses_cm_extension');
+    count++;
+  }
+  return count;
+}
+
 // ---- The run ---------------------------------------------------------------------------------
+if (options.snapshot) return snapshot();
 const exported = publicApi();
-const emitters = walkApp();
+const { emitters, pathOf } = walkApp();
 pluginsAndViews();
 commands();
 events(emitters);
@@ -439,13 +557,20 @@ dom();
 commandLine();
 globals();
 registries();
+const settingsRows = settingRows();
+const cmPlugins = editorParts();
 const census = await developerMode();
+const trace = traced(pathOf);
 
 const inventory = {
   version: obsidian.apiVersion ?? null,
   exports: exported,
   appId: app.appId,
   census,
+  trace,
+  settingsRows,
+  cmPlugins,
+  snapshots: window[DOM_KEY]?.steps ?? [],
   counts: [...nodes.values()].reduce((m, n) => ((m[n.type] = (m[n.type] || 0) + 1), m), {}),
 };
 node('obsidian', `Obsidian ${inventory.version ?? ''}`.trim(), 'app', inventory);

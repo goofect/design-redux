@@ -21,13 +21,13 @@ format. With that graph, an AI can answer questions with `graphify query`, `expl
 It needs no model at any step: extraction is code, and graphify's clustering and community
 names run with `GRAPHIFY_BACKEND=none`.
 
-## What it captures (Obsidian 1.15.1: 10,630 nodes, 21,473 links)
+## What it captures (Obsidian 1.15.1: 11,396 nodes, 24,453 links)
 
 | Source | Node kinds | Relations |
 | --- | --- | --- |
-| **The live app** (`scripts/extract-live.js`, run inside Obsidian) | every export of `obsidian` (101 classes with 1,238 methods, 36 static methods and 15 getters, 51 functions, 7 objects); the `app` object and what it holds, lists and maps included (454 runtime objects: `app.workspace`, `app.vault.adapter`, `app.internalPlugins`, …); 180 internal classes with their 2,083 methods; all 30 core plugins (each turned on, which were on by default recorded) and the community plugins; 23 view types and 25 file extensions; 227 commands by owner; 84 events with live listeners, on every emitter; 116 CLI handlers; 48 DOM regions; body classes; 60 globals; 1,979 icons; property types, settings tabs, ribbon actions, embeds, code block languages | `exports`, `method`, `static_method`, `property`, `inherits`, `has`, `instance_of`, `extends_internally`, `contains`, `registers_view`, `opens_in`, `embeds`, `provides_command`, `emits`, `provides_cli`, `contains_dom`, `has_class`, `defines_global`, `has_icon`, `registers_type`, `has_tab`, `has_action`, `renders_code_block` |
+| **The live app** (`scripts/extract-live.js`, run inside Obsidian) | every export of `obsidian` (101 classes with 1,238 methods, 36 static methods and 15 getters, 51 functions, 7 objects); the `app` object and what it holds, lists and maps included (454 runtime objects: `app.workspace`, `app.vault.adapter`, `app.internalPlugins`, …); 180 internal classes with their 2,083 methods; all 30 core plugins (each turned on, which were on by default recorded) and the community plugins; 23 view types and 25 file extensions; 228 commands by owner; 93 events with live listeners or fired during the run, on every emitter; 116 CLI handlers; the DOM's regions, all of `body` (views inside, modals, menus, popovers, notices, and the editor's and a rendered note's parts in the throwaway vault), with each element's other classes; body classes; 68 globals; 1,979 icons; property types, settings tabs, ribbon actions, embeds, code block languages; each settings tab's rows (158: name, description, control) under its headings; the menus shown (items, sections, icons); the editor's CodeMirror view plugins | `exports`, `method`, `static_method`, `property`, `inherits`, `has`, `instance_of`, `extends_internally`, `contains`, `registers_view`, `opens_in`, `embeds`, `provides_command`, `emits`, `triggers`, `provides_cli`, `contains_dom`, `also_class`, `has_class`, `defines_global`, `has_icon`, `registers_type`, `has_tab`, `has_row`, `has_action`, `renders_code_block`, `opens_menu`, `has_item`, `in_section`, `uses_icon`, `uses_cm_extension` |
 | **Developer mode** (section 10 of `extract-live.js`: the Chrome DevTools Protocol through Electron's debugger) | every live instance in memory of each public class (1,146 instances of 133 classes), so classes no path from `app` reaches are found too: the views (backlink, outline, search, tag, file explorer, …), the editor, embeds, canvas nodes, the Bases toolbar and table, suggesters named by their field (38 classes found only this way); `metadata.liveInstances` on each public class (`Setting` 343, `View` 40); the scripts, stylesheets and fonts the app loaded | `inherits`, `method`, `implements_view`, `contains_component` (a component's `_children`), `loads` |
-| **The app's code** (`scripts/build-graph.mjs`, from the `.asar` the CI downloads) | 69 triggered event names; 54 settings with defaults; startup stages; URI actions; modules a plugin can `require`; 54 IPC channels; config files; storage; libraries; 1,227 CSS variables in 131 families; every class `app.css` styles (1,634 beyond the live DOM's), with the variables each uses and sets, and the classes it is styled under | `triggers`, `is_event`, `has_setting`, `contains`, `handles_uri`, `provides_to_plugins`, `handles_ipc`, `uses_file`, `stores_in`, `bundles`, `defines`, `styles`, `uses_css_var`, `sets_css_var`, `scoped_by` |
+| **The app's code** (`scripts/build-graph.mjs`, from the `.asar` the CI downloads) | 69 triggered event names; 54 settings with defaults; startup stages; URI actions; modules a plugin can `require`; 54 IPC channels; config files; storage and local storage keys; libraries; 1,227 CSS variables in 131 families; everything `app.css` styles (classes, 149 attributes such as `[data-type="pdf"]`, ids), with the variables each uses and sets, what it is styled under and the 25 `@media` / `@container` / `@supports` conditions it is styled when; the 1,160 classes `app.js` gives the elements it makes; 57 menu sections | `triggers`, `is_event`, `has_setting`, `contains`, `handles_uri`, `provides_to_plugins`, `handles_ipc`, `uses_file`, `stores_in`, `bundles`, `defines`, `styles`, `uses_css_var`, `sets_css_var`, `scoped_by`, `styled_when`, `value_of`, `creates_class`, `has_menu_section` |
 | **The typings** (graphify's own code graph of `obsidian.d.ts`) | every declared class, interface and member | graphify's `contains`, `method`, `inherits`, `implements` |
 
 How the three join:
@@ -43,7 +43,13 @@ How the three join:
   - `obsidian_core_plugin_<id>`, `obsidian_view_<type>`, `obsidian_command_<id>`;
   - `obsidian_event_<emitter>_<name>` (a live listener) and `obsidian_event_name_<name>`;
   - `obsidian_setting_<key>`, `obsidian_css_<--var>`, `obsidian_dom_<class>`,
-    `obsidian_cli_<name>`.
+    `obsidian_cli_<name>`;
+  - `obsidian_css_attr_<name>[_<value>]`, `obsidian_css_id_<id>`, `obsidian_css_at_<condition>`;
+  - `obsidian_setting_row_<tab>_<name>`, `obsidian_menu_<event>`, `obsidian_menu_item_<menu>_<title>`,
+    `obsidian_menu_section_<name>`, `obsidian_cm_plugin_<what it is>`.
+- **Opened by.** A DOM region, menu or modal found only while the run had something open
+  carries `metadata.openedBy`: the step (`command-palette:open`, `file-menu`,
+  `settings: appearance`).
 - **Node metadata.** `metadata.kind` holds the node's kind. A runtime object also records
   its public class, its internal methods and its fields.
 
@@ -74,12 +80,28 @@ Choose versions with environment variables:
 - `OBSIDIAN_GRAPH_DEPTH`: how deep the runtime object walk goes (default 2).
 
 The steps:
-- `ci/wdio.conf.mjs` makes a fresh vault: notes with properties, tasks and links, a
-  canvas and a base, so their views and parsers exist.
-- `ci/extract.e2e.mjs` waits for layout-ready and an empty indexing queue, turns on every
-  core plugin (the vault is thrown away), opens a note, a canvas, a base and every view that
-  needs no file, opens Settings and visits every tab (core and plugin), runs the extractor
-  inside the app, and writes `live.json`.
+- `ci/wdio.conf.mjs` makes a fresh vault: notes with properties, tasks and links, a note
+  with every kind of Markdown (callouts, tables, math, Mermaid, footnotes, embeds), an
+  image, a PDF, a sound, a canvas, a base and a templates folder, with Obsidian's own menus
+  on (not the system's). It installs `ci/probe-plugin/`, which uses each registration API
+  once (view, extension, code block, post-processor, editor extension and suggest, hover
+  source, URI action, command, ribbon, status bar, settings tab, a file menu item).
+- `ci/extract.e2e.mjs` waits for layout-ready and an empty indexing queue, then:
+  - wraps `Events.trigger`, `Menu.showAtPosition` and `Modal.open`, so each event fired,
+    menu shown and modal opened is recorded (the extractor puts them back);
+  - turns on every core plugin (the vault is thrown away) and opens each kind of file and
+    every view that needs none;
+  - opens each thing that exists only while open (`TRANSIENT`: the file, files, editor and
+    tab menus, link and tag suggestions, a hover preview, a notice, the command palette,
+    the switcher and other modals, the find bar), and keeps a DOM snapshot of each in the
+    same call, since a menu closes once the driver moves on;
+  - opens Settings and visits every tab (core and plugin), keeping its rows and a snapshot;
+  - puts the every-syntax note in front, runs the extractor, and writes `live.json`.
+- `build-graph.mjs` also writes `coverage.json`: how many of the classes `app.js` makes and
+  `app.css` styles, the events it fires and the commands it registers the live run found,
+  with the first missing of each. On 1.15.1: classes made 357 of 1,160 (40 before the
+  snapshots and the full DOM walk), styled 402 of 1,549, events 48 of 69, commands 188 of
+  204. Read it after changing the run, to see what a change found.
 
 In CI: `ci/obsidian-graph.yml` is a GitHub Actions workflow.
 - It runs every Monday and on demand, caches Obsidian's downloads and uploads
@@ -92,8 +114,9 @@ Without a CI, `build-graph.mjs` alone still makes the app-code and typings parts
 installed Obsidian's `.asar`, found automatically on macOS and Linux or given with
 `--asar`. `extract-live.js` also runs pasted into DevTools:
 `await (async function (app, obsidian, options) { …file… })(app, require('obsidian'), {})`.
-Its options: `depth` (default 2), `domDepth` (default 7), `census: false` to skip developer
-mode.
+Its options: `depth` (default 2), `domDepth` (default 16), `census: false` to skip developer
+mode. Pasted into a real vault, leave `content` off: it walks the classes inside notes (a tag
+can be one), which only the throwaway vault should.
 
 ## Join a plugin
 
@@ -198,7 +221,12 @@ How to read the answers:
   own names are minified (`Mw`, `ci`). Methods and fields keep their real names.
 - **The runtime walk stops at depth 2**, and two levels deeper for the main services
   (workspace, vault, metadata cache, plugins, CSS, settings, views, keymap). It follows the
-  class instances in a list or map of up to 40. The person's data is counted, never listed: a
+  class instances in a list or map of up to 40; a longer one is sampled, one instance of
+  each class (`metadata["<field>.sampled"]`).
+- **The trace starts after layout-ready**, so events fired while the app starts aren't
+  recorded; a class that overrides `trigger` without calling `Events`' own isn't either.
+- **The DOM regions are what the run opened.** `coverage.json` names the classes the app's
+  code makes that no step showed (most are states, mobile, and rarer modals and views). The person's data is counted, never listed: a
   file or folder, anything keyed by a path, a file name or a content hash, the caches, the
   hotkeys and each settings row.
 - **Community names without a model can take two passes.** The first `cluster-only` may save
@@ -208,7 +236,8 @@ How to read the answers:
   gives `app` objects, so a call through a helper, a parameter or a computed name is not
   linked.
 - **A CSS rule's variables go to what it styles**, its selector's last compound with a class
-  (`.a .b`: `.b`, scoped_by `.a`), not to every class in the selector. A link's
+  (`.a .b`: `.b`, scoped_by `.a`), else with an id, else an attribute, not to every class in
+  the selector. A nested CSS rule counts as its own rule. A link's
   `source_location` is the selector; a variable set only under a scope lists its selectors
   in `selectors`.
 - **graphify's `graph.html` loads vis-network from unpkg**, so it needs the network to
@@ -231,6 +260,8 @@ How to read the answers:
 - **`app.cli.handlers` is a `Map`.**
 - **Running Obsidian's own executable as root needs `--no-sandbox`**, and a container's
   small `/dev/shm` needs `--disable-dev-shm-usage`. `ci/wdio.conf.mjs` sets the second.
+- **macOS shows Obsidian's menus as native ones by default**, which have no DOM; the vault's
+  `app.json` sets `nativeMenus: false`.
 - **The settings defaults are read by evaluating the object literal around
   `alwaysUpdateLinks:` in `app.js`.** If a future version breaks that, the builder skips
   the defaults and says so; it doesn't stop.
@@ -246,6 +277,7 @@ How to read the answers:
 - `scripts/serve.mjs`: serves a plugin's joined graph over MCP and keeps it current.
 - `ci/wdio.conf.mjs`, `ci/extract.e2e.mjs`: the real Obsidian, and the run (each step that
   makes components exist is a named function).
+- `ci/probe-plugin/`: the plugin that uses each registration API once.
 - `ci/obsidian-graph.yml`: the GitHub Actions workflow.
 
 The full skill folder is in the Design Redux repository at

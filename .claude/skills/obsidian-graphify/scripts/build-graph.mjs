@@ -166,59 +166,108 @@ function cssVariables(css, CSS) {
   }
 }
 
-// A selector list's selectors; in each, the classes of what the rule styles apart from those it
-// is only scoped by (ancestors, and :not(), :has(), :is()). What it styles is the last compound
-// with a class of its own (`.controls > *`: .controls), else the classes inside the last
-// compound (`.x :is(.a, .b)`: .a and .b).
-const CLASS = /\.([a-zA-Z][\w-]*)/g;
-const classes = (s) => [...s.matchAll(CLASS)].map((c) => c[1]);
+// What a selector names: classes, ids and attributes (`[data-type="pdf"]`, `[dir]`).
+const KEY = /\.(-?[a-zA-Z_][\w-]*)|#([a-zA-Z_][\w-]*)|\[\s*([\w-]+)\s*(?:[~|^$*]?=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]*)))?[^\]]*\]/g;
+const keysIn = (s) => [...s.matchAll(KEY)].map((m) => m[1] ? { kind: 'class', name: m[1] }
+  : m[2] ? { kind: 'id', name: m[2] } : { kind: 'attr', name: m[3], value: m[4] ?? m[5] ?? m[6] ?? null });
+// A key's node: a class is the DOM's region (`obsidian_dom_<class>`); an attribute with a
+// value also links to the attribute alone, so "every data-type" is one hop.
+function keyNode(k) {
+  if (k.kind === 'class') return node(id('obsidian_dom', k.name), `.${k.name}`, 'css-class', 'app.css');
+  if (k.kind === 'id') return node(id('obsidian_css_id', k.name), `#${k.name}`, 'css-id', 'app.css');
+  const bare = node(id('obsidian_css_attr', k.name), `[${k.name}]`, 'css-attribute', 'app.css');
+  if (k.value == null) return bare;
+  const valued = node(id('obsidian_css_attr', k.name, k.value), `[${k.name}="${k.value}"]`, 'css-attribute', 'app.css');
+  link(valued, bare, 'value_of', 'app.css');
+  return valued;
+}
+
+// A selector list's selectors; in each, what the rule styles apart from what it is only scoped
+// by (ancestors, attributes beside a class, and :not(), :has(), :is()). What it styles is the
+// last compound that names something of its own: its classes, else its ids, else its
+// attributes (`.controls > *`: .controls; `[data-type=pdf]`: that attribute); else what is
+// inside the last compound (`.x :is(.a, .b)`: .a and .b).
 function selectors(list) {
-  let depth = 0;                                            // what is inside () and [] is blanked
-  const flat = list.split('').map((c) => {
-    if (c === '(' || c === '[') { depth++; return '_'; }
-    if (c === ')' || c === ']') { depth--; return '_'; }
-    return depth > 0 ? '_' : c;
-  }).join('');
+  const blank = (open, close) => {                          // what is inside the brackets, blanked
+    let depth = 0;
+    return list.split('').map((c) => {
+      if (open.includes(c)) { depth++; return '_'; }
+      if (close.includes(c)) { depth--; return '_'; }
+      return depth > 0 ? '_' : c;
+    }).join('');
+  };
+  const flat = blank('([', ')]');
+  const noParens = blank('(', ')');
+  const own = (ks) => { for (const kind of ['class', 'id', 'attr']) { const of = ks.filter((k) => k.kind === kind); if (of.length) return of; } return []; };
   const out = [];
   let start = 0;
   for (const piece of flat.split(',')) {
-    const raw = list.slice(start, start + piece.length);    // the same selector, unblanked
+    const at = start;
+    const raw = list.slice(at, at + piece.length);          // the same selector, unblanked
     start += piece.length + 1;
     const text = raw.trim().replace(/\s+/g, ' ');
     const compounds = [...piece.matchAll(/[^\s>+~]+/g)].reverse();
-    const own = compounds.find((c) => classes(c[0]).length);
-    const last = compounds[0];
-    const target = new Set(own ? classes(own[0]) : last ? classes(raw.slice(last.index, last.index + last[0].length)) : []);
-    const scope = [...new Set(classes(text))].filter((c) => !target.has(c));
-    if (target.size) out.push({ text, target: [...target], scope });
+    const span = (c, s) => s.slice(at + c.index, at + c.index + c[0].length);
+    const named = compounds.map((c) => own(keysIn(span(c, noParens)))).find((ks) => ks.length);
+    const target = named ?? (compounds[0] ? own(keysIn(span(compounds[0], list))) : []);
+    if (!target.length) continue;
+    const ids = new Set(target.map(keyNode));
+    out.push({ text, target: [...ids], scope: [...new Set(keysIn(text).map(keyNode))].filter((n) => !ids.has(n)) });
   }
   return out;
 }
 
-// Every class app.css styles (the live DOM's regions are among them), the variables each one
-// uses and sets, and the classes it is styled under (`.is-mobile .x`: .x scoped_by .is-mobile):
-// so "where is --tab-* used" reaches the elements, and "what does .is-mobile change" its rules.
-// A link's source_location is the selector it was found in, an unscoped one first; a variable
-// set only under a scope keeps every selector in `selectors`.
+// A stylesheet's rules with declarations, each with the @media, @container and @supports
+// conditions it is under (CSS nesting aside: a nested rule counts as its own).
+function cssRules(css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [];
+  const stack = [];
+  let start = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '{') {
+      const prelude = src.slice(start, i).trim();
+      const close = src.indexOf('}', i);
+      const open = src.indexOf('{', i + 1);
+      if (!prelude.startsWith('@') && close !== -1 && (open === -1 || close < open)) {
+        rules.push({ prelude, body: src.slice(i + 1, close), at: stack.filter((p) => /^@(media|container|supports)\b/.test(p)) });
+        i = close;
+      } else stack.push(prelude);
+      start = i + 1;
+    } else if (c === '}') { stack.pop(); start = i + 1; }
+    else if (c === ';') start = i + 1;                       // @import, @charset, a declaration in an at-rule
+  }
+  return rules;
+}
+
+// Everything app.css styles (the live DOM's regions are among them): its classes, ids and
+// attributes, the variables each uses and sets, what it is styled under (`.is-mobile .x`: .x
+// scoped_by .is-mobile) and the @media / @container / @supports it is styled when: so "where is
+// --tab-* used" reaches the elements, and "what does .is-mobile change" its rules. A link's
+// source_location is the selector it was found in, an unscoped one first; a variable set only
+// under a scope keeps every selector in `selectors`. Returns the classes it styles.
 function cssClasses(css, CSS) {
   const before = nodes.size;
   const known = (v) => nodes.has(id('obsidian_css', v));
-  const cls = (c) => node(id('obsidian_dom', c), `.${c}`, 'css-class', 'app.css');
-  const vars = new Map();                                   // class|relation|variable → where it was found
-  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-    const uses = [...new Set([...m[2].matchAll(/var\(\s*(--[\w-]+)/g)].map((v) => v[1]))].filter(known);
-    const sets = [...new Set([...m[2].matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)].map((v) => v[1]))].filter(known);
-    for (const { text, target, scope } of selectors(m[1])) {
+  const styled = new Set();
+  const vars = new Map();                                   // target|relation|variable → where it was found
+  for (const { prelude, body, at } of cssRules(css)) {
+    const uses = [...new Set([...body.matchAll(/var\(\s*(--[\w-]+)/g)].map((v) => v[1]))].filter(known);
+    const sets = [...new Set([...body.matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)].map((v) => v[1]))].filter(known);
+    const when = at.map((p) => node(id('obsidian_css_at', p), p.replace(/\s+/g, ' ').slice(0, 120), 'css-condition', 'app.css'));
+    for (const { text, target, scope } of selectors(prelude)) {
       const where = { source_location: text.slice(0, 100) };
-      for (const s of scope) cls(s);
       for (const t of target) {
-        link(CSS, cls(t), 'styles', 'app.css');
-        for (const s of scope) link(id('obsidian_dom', t), id('obsidian_dom', s), 'scoped_by', 'app.css', 'EXTRACTED', where);
+        if (t.startsWith('obsidian_dom_')) styled.add(t);
+        link(CSS, t, 'styles', 'app.css');
+        for (const s of scope) link(t, s, 'scoped_by', 'app.css', 'EXTRACTED', where);
+        for (const w of when) link(t, w, 'styled_when', 'app.css', 'EXTRACTED', where);
         for (const [relation, list] of [['uses_css_var', uses], ['sets_css_var', sets]])
           for (const v of list) {
             const k = `${t}|${relation}|${v}`;
             if (!vars.has(k)) vars.set(k, { t, v, relation, found: [] });
-            vars.get(k).found.push({ text, scoped: scope.length > 0 });
+            vars.get(k).found.push({ text, scoped: scope.length > 0 || when.length > 0 });
           }
       }
     }
@@ -227,9 +276,50 @@ function cssClasses(css, CSS) {
     const plain = found.find((f) => !f.scoped);
     const extra = { source_location: (plain ?? found[0]).text.slice(0, 100) };
     if (!plain) extra.selectors = [...new Set(found.map((f) => f.text))].slice(0, 8);
-    link(id('obsidian_dom', t), id('obsidian_css', v), relation, 'app.css', 'EXTRACTED', extra);
+    link(t, id('obsidian_css', v), relation, 'app.css', 'EXTRACTED', extra);
   }
-  console.log(`app.css   ${nodes.size - before} classes beyond the live DOM's`);
+  console.log(`app.css   ${nodes.size - before} classes, ids, attributes and conditions beyond the live DOM's`);
+  return styled;
+}
+
+// What app.js builds: the classes it gives the elements it makes (cls:, createDiv, addClass,
+// toggleClass), the menu sections it files items under, and what it keeps in local storage.
+// Returns the classes.
+function builds(app, APP) {
+  const made = new Set();
+  for (const m of app.matchAll(/(?:\bcls:\s*\[?|\b(?:createDiv|createSpan|addClass|addClasses|toggleClass|removeClass)\(\s*\[?)"([a-zA-Z][\w -]*)"/g))
+    for (const c of m[1].split(' ')) if (c) made.add(c);
+  for (const c of made) link(APP, node(id('obsidian_dom', c), `.${c}`, 'css-class', 'app.js'), 'creates_class', 'app.js');
+  for (const s of uniq(app, /setSection\("([\w.-]+)"/g))
+    link(APP, node(id('obsidian_menu_section', s), `${s} (menu section)`, 'menu-section', 'app.js'), 'has_menu_section', 'app.js');
+  for (const k of uniq(app, /(?:load|save)LocalStorage\("([\w:.-]+)"/g))
+    link(APP, node(id('obsidian_local_storage', k), `localStorage: ${k}`, 'storage', 'app.js'), 'stores_in', 'app.js');
+  return [...made].map((c) => id('obsidian_dom', c));
+}
+
+// How much of what the app's code names the live run found: the classes app.js makes and
+// app.css styles, the events app.js fires, the commands it registers. Written to
+// <out>/coverage.json with the first of each that is missing, so a change to the run can be
+// measured, not guessed.
+function coverage(app, made, styled) {
+  // A state class (is-active, mod-cta) is no region of its own: live when a region wore it.
+  const worn = new Set([...nodes.values()].flatMap((n) => n.type === 'dom-region' ? n.metadata?.mods ?? [] : []).map((c) => id('obsidian_dom', c)));
+  const live = (nid) => nodes.get(nid)?.source_file === 'obsidian-runtime' || worn.has(nid);
+  const liveLabels = (type) => new Set([...nodes.values()].filter((n) => n.type === type && live(n.id)).map((n) => n.label));
+  const commands = liveLabels('command');
+  const listened = new Set([...liveLabels('event')].map((l) => l.match(/on\('(.+)'\)$/)?.[1]));
+  const report = {};
+  const add = (name, all, found) => {
+    const missing = all.filter((x) => !found(x));
+    report[name] = { inCode: all.length, live: all.length - missing.length, missing: missing.slice(0, 60) };
+  };
+  add('classes app.js makes', made, live);
+  add('classes app.css styles', [...styled], live);
+  add('events app.js fires', uniq(app, /\.trigger\("([\w:-]+)"/g), (ev) => listened.has(ev));
+  add('commands app.js registers', uniq(app, /(?:addCommand|registerGlobalCommand)\(\{id:"([\w:-]+)"/g),
+    (c) => commands.has(c) || [...commands].some((l) => l.endsWith(`:${c}`)));
+  fs.writeFileSync(path.join(out, 'coverage.json'), JSON.stringify(report, null, 1));
+  for (const [name, r] of Object.entries(report)) console.log(`coverage  ${name}: ${r.live} of ${r.inCode} live`);
 }
 
 function fromAppCode(asarPath) {
@@ -251,7 +341,9 @@ function fromAppCode(asarPath) {
   interfaces(app, main, APP, MAIN);
   libraries(pack);
   cssVariables(css, CSS);
-  cssClasses(css, CSS);
+  const styled = cssClasses(css, CSS);
+  const made = builds(app, APP);
+  coverage(app, made, styled);
   console.log(`app code  ${nodes.size - before} nodes from ${path.basename(asarPath)}`);
 }
 

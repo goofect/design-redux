@@ -18,7 +18,8 @@
 //   getLeavesOfType / setViewState type → uses_view    → the view type
 //   getConfig('<key>')                  → reads_setting
 //   internalPlugins.getPluginById('<id>') → uses_core_plugin
-//   CSS: var(--x) of Obsidian's         → uses_css_var;  .class of Obsidian's DOM → styles_region
+//   CSS: var(--x) of Obsidian's         → uses_css_var;  .class of Obsidian's DOM, or an
+//        attribute app.css styles ([data-type="x"]) → styles_region
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,6 +103,11 @@ function linkCss(src, me, rel, count) {
   const bare = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')); // comments out, lines kept
   for (const m of bare.matchAll(/\.([a-z][\w-]+)/g)) hit(id('obsidian_dom', m[1]), 'styles_region', m.index);
   for (const m of src.matchAll(/body\.([\w-]+)/g)) hit(id('obsidian_body_class', m[1]), 'styles_region', m.index);
+  // [data-type="pdf"]: that value of Obsidian's attribute, else the attribute alone.
+  for (const m of bare.matchAll(/\[\s*([\w-]+)\s*(?:[~|^$*]?=\s*["']?([^\]"'\s]*)["']?)?[^\]]*\]/g)) {
+    const valued = m[2] ? id('obsidian_css_attr', m[1], m[2]) : null;
+    hit(valued && nodes.has(valued) ? valued : id('obsidian_css_attr', m[1]), 'styles_region', m.index);
+  }
 }
 
 // The Obsidian object a chain of names reaches: `this.app.workspace` and `plugin.app.workspace`
