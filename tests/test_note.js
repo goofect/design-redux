@@ -553,7 +553,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual(draw(0), [[9, 'line', '50'], [10, 13, '1.1. '], [24, 'line', '50'], [25, 28, '1.2. ']]);
     assert.deepStrictEqual(draw(11), [[9, 'line', '30'], [24, 'line', '50'], [25, 28, '1.2. ']], 'the number is not shown as typed where the cursor is');
 
-    // In reading view: each item of Obsidian's lists labelled, the list given room for its widest label.
+    // In reading view: each item of Obsidian's lists labelled, the lists left at Obsidian's indent.
     const w = await world({ 'A.md': '---\nnumbering: 1.1\n---\n1. Intro\n\t1. Background\n', 'B.md': '1. plain\n' });
     const lists = feature(w, 'MarkedLists');
     const d = w.doc;
@@ -569,8 +569,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     const plain = section.cloneNode(true);
     lists.render(section, { sourcePath: 'A.md' });
     assert.deepStrictEqual(Array.from(section.querySelectorAll('li')).map((li) => li.dataset.drNumber || '-'), ['1.', '1.3.', '1.4.', '-']);
-    assert.strictEqual(sub.style.getPropertyValue('--dr-marker'), '5ch');
-    assert.ok(sub.querySelector('li').classList.contains('dr-numbered-in') && !intro.classList.contains('dr-numbered-in'));
+    assert.ok(!section.querySelector('ol[style]'), 'a numbered list steps in by Obsidian\'s indent, not its widest label');
     lists.render(plain, { sourcePath: 'B.md' });
     assert.ok(!plain.querySelector('[data-dr-number]'), 'a note with no numbering is labelled');
 

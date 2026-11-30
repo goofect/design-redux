@@ -122,8 +122,8 @@ export function outlineToReal(lines, unit = '\t', tab = 4) {
 
 /**
  * Reading view: each item of the numbered lists Obsidian rendered gets its
- * label, which the styles show in the place of the number; a list's room
- * for its widest label is set on it.
+ * label, which the styles show in the place of the number; the list stays
+ * where Obsidian puts it, level by level.
  */
 export function numberRendered(root, numbering) {
   const ordinal = (li) => {
@@ -131,7 +131,6 @@ export function numberRendered(root, numbering) {
     const items = Array.from(list.children).filter((c) => c.tagName === 'LI');
     return (Number(list.getAttribute('start')) || 1) + items.indexOf(li);
   };
-  const lists = new Set();
   root.querySelectorAll('ol > li').forEach((li) => {
     const path = [];
     for (let item = li; item && item.parentElement && item.parentElement.tagName === 'OL'; item = item.parentElement.parentElement && item.parentElement.parentElement.closest('li')) {
@@ -139,12 +138,5 @@ export function numberRendered(root, numbering) {
     }
     li.dataset.drNumber = labelOf(numbering, path);
     li.classList.add('dr-numbered');
-    li.classList.toggle('dr-numbered-in', path.length > 1);
-    lists.add(li.parentElement);
-  });
-  lists.forEach((list) => {
-    list.classList.add('dr-numbered-list');
-    const widest = Math.max(...Array.from(list.querySelectorAll(':scope > .dr-numbered')).map((li) => li.dataset.drNumber.length));
-    list.style.setProperty('--dr-marker', `${widest + 1}ch`);
   });
 }
