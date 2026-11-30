@@ -3,26 +3,52 @@
 /*                                                                     */
 /* The plugin's own elements in the note's own column, wherever the    */
 /* note is laid out (the editor's sizer, reading view's header), so    */
-/* they scroll with the text: the folder's name as a link over the     */
-/* title; under it the ledger (each property a row, its name a grey   */
-/* label, its value ink), the pages as underlined words, then space.   */
+/* they scroll with the text: the path, grey words that go there, on   */
+/* the title's line; under it the ledger (each property a row, its     */
+/* name a grey label, its value ink), the pages as underlined words,   */
+/* then space; under the text, the notes that link to it.              */
 /* Nothing of Obsidian's is moved or restyled here; a lettered or      */
 /* roman item's line hangs, by a width its script measured, and in     */
 /* reading view such items are set as a list of the plugin's own.      */
 /* The note's own text keeps the person's font.                        */
 /* ------------------------------------------------------------------ */
 
-/* Over the title: the folder, a link to it. */
+/* Before the title: the path to its folder, grey words a unit apart, a slash after each, as wide as they are. The
+   script measures that width (its padding is the gap to the title) and the title steps in by it; with the look, the
+   path gives its line back (--dr-lift, set with the width; 42-workspace) so the two read as one, "Architecture / Raw concrete".
+   It lies over the title's line, so its words take the pointer, not the title. */
 .dr-note-place {
-  padding-bottom: var(--dr-u);
+  --dr-lift: 0; /* 1 when the title is beside it: the script sets it with the width */
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--dr-u);
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 var(--dr-u) 0 0;
+  line-height: var(--dr-line-loose);
+  color: var(--dr-muted);
+  background: none;
 }
 
-/* Under the title: no line; space parts it from the text. */
+.dr-note-place .dr-note-folder {
+  cursor: pointer;
+}
+
+@media (any-hover: hover) {
+  .dr-note-place .dr-note-folder:hover {
+    text-decoration: underline;
+    text-underline-offset: var(--dr-ring);
+  }
+}
+
+/* Under the title: no line; three units of space part it from the ledger, and the ledger from the text. */
 .dr-note-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--dr-u);
-  padding: var(--dr-u) 0;
+  padding: calc(3 * var(--dr-u)) 0 0;
   margin-bottom: calc(3 * var(--dr-u));
 }
 
@@ -31,20 +57,23 @@
 }
 
 /* The ledger: the plugin's face and size, its rows flush with the text's column, so their rules are the text's width. */
+/* Each row three units high, the names in a column fourteen units wide, two units from the values. */
 .dr-note-props {
   font-family: var(--dr-font);
   font-size: var(--dr-size);
-  line-height: var(--dr-line);
+  line-height: var(--dr-line-loose);
 }
 
 .dr-note-props .dr-prop {
+  grid-template-columns: calc(14 * var(--dr-u)) minmax(0, 1fr) auto;
+  column-gap: var(--dr-gutter);
+  min-height: calc(3 * var(--dr-u));
   padding: 0;
   cursor: pointer;
 }
 
-/* A property's name and the folder over the title: labels, capitals a little apart. The values are the person's words, as written. */
-.dr-note-props .dr-prop-name,
-.dr-note-place .dr-note-folder {
+/* A property's name: a label, capitals a little apart. The values are the person's words, as written. */
+.dr-note-props .dr-prop-name {
   text-transform: uppercase;
   letter-spacing: var(--dr-tracking);
 }
@@ -75,6 +104,39 @@
   display: flex;
   align-items: center;
   gap: var(--dr-u);
+}
+
+/* Under the text: the notes that link here, under their label, as the ledger's rows: the folder grey in the names'
+   column, the note's name ink beside it. */
+.dr-note-foot {
+  display: grid;
+  gap: 0;
+  margin: calc(3 * var(--dr-u)) 0;
+  padding-top: calc(3 * var(--dr-u));
+  background: none;
+}
+
+.dr-note-foot .dr-section {
+  height: calc(3 * var(--dr-u));
+  margin: 0;
+  padding: 0;
+}
+
+.dr-note-foot .dr-row {
+  grid-template-columns: calc(14 * var(--dr-u)) minmax(0, 1fr);
+  column-gap: var(--dr-gutter);
+  min-height: calc(3 * var(--dr-u));
+  padding: 0;
+  line-height: var(--dr-line-loose);
+}
+
+.dr-note-foot .dr-row-end {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.dr-note-foot .dr-row-name {
+  grid-column: 2;
 }
 
 /* A block of another page, in reading view. The class is the plugin's, put on the block as it is drawn. */

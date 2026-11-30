@@ -96,6 +96,7 @@ export async function screens() {
   const folderPage = browse.host.outerHTML;
   browse.go(null);
   await settle();
+  const indexPage = browse.host.outerHTML;
   browse.setFilter({ folder: 'Logic', prop: 'status=draft' }, 'Drafts in Logic');
   await settle();
   const filtered = browse.host.outerHTML;
@@ -149,9 +150,10 @@ export async function screens() {
   const graph = `<div class="dr dr-graph3d"><div class="dr-head"><span class="dr-head-name dr-clip">3D graph</span>${['fit', 'plus', 'minus'].map((g) => `<div class="dr-icon-button" role="button" aria-label="${g}">${glyph(g)}</div>`).join('')}</div><div class="dr-graph3d-box"><svg class="spec-graph" viewBox="0 0 720 400" width="720" height="400">${sphere}${parts}</svg><div class="dr-graph3d-name dr-text">Proof by contradiction</div></div></div>`;
 
   w.plugin.unload();
-  return section('library', 'The library', 'Drawn by the plugin itself on a sample vault. Two panes on the ground, no frame, no line: labels in capitals, parted by space. The sidebar: VAULT and SETTINGS, then the folders, grey but the one open. The page: the path, the folders above grey and this one black, then only the notes in it.',
-    `<div class="spec-states is-close">${frame('the sidebar, a folder open', 320, 560, sidebarFolder, 'is-side')}${frame('a folder, in the page', 640, 560, folderPage)}</div>`)
-    + section('screens-note', 'The note', 'Round the note’s title, in its own column: the folder’s name as a link over it; under it the ledger, each property a row, its name a grey label and its value ink, edited where it stands (a value its folder’s schema finds wrong is red, with why); its pages as words, grey, the open one ink; space; the text. No control, no heading, no panel. Beside it, the HTML a note may hold: a heading group, its line grey; superscript and subscript; a disclosure open and one folded, an ellipsis after it; a progress bar the person sets, done in ink and the rest grey.',
+  return section('library', 'The library', 'Drawn by the plugin itself on a sample vault. Two panes on the ground, no frame, no line: names as written, parted by space. The sidebar, no head: the folders, grey but the one open, and under the open one its notes. The page: the path, the folders above grey and this one black, then only the notes in it. The vault’s page, the index: its folders side by side, each its name over its notes.',
+    `<div class="spec-states is-close">${frame('the sidebar, a folder open', 320, 560, sidebarFolder, 'is-side')}${frame('a folder, in the page', 640, 560, folderPage)}</div>`
+    + `<div class="spec-states is-close">${frame('the index, the vault in the page', 960, 480, indexPage)}</div>`)
+    + section('screens-note', 'The note', 'Round the note’s title, in its own column: the path to its folder, grey words, on its line; under it the ledger, each property a row, its name a grey label and its value ink, edited where it stands (a value its folder’s schema finds wrong is red, with why); its pages as words, grey, the open one ink; space; the text. No control, no heading, no panel. Beside it, the HTML a note may hold: a heading group, its line grey; superscript and subscript; a disclosure open and one folded, an ellipsis after it; a progress bar the person sets, done in ink and the rest grey.',
     `<div class="spec-states is-close">${frame('a note on its second page', 720, 560, page, 'is-note')}${frame('the HTML a note holds, in reading view', 560, 560, noteHtml, 'is-note')}</div>`)
     + section('screens-library', 'Search, and a filter', 'The sidebar searching: what is typed, and what it finds by name and inside notes. A filter in the browse view: its name large, its parts as words that take themselves off, what passes as rows.',
       `<div class="spec-states is-close">${frame('search: “tab”', 320, 520, searchFound, 'is-side')}${frame('a filter, in the browse view', 640, 520, filtered)}</div>`)

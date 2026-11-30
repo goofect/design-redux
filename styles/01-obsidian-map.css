@@ -185,6 +185,11 @@ body.dr-active.dr-region-workspace {
   --tab-curve: 0;
   --tab-switcher-background: var(--dr-bg);
   --tab-switcher-menubar-background: var(--dr-bg);
+  /* The note's column, where it is read: seventy units, the measure of a catalogue's page. */
+  --file-line-width: calc(70 * var(--dr-u));
+  /* A key in the palette: its words, no box. */
+  --hotkey-background: var(--dr-bg);
+  --hotkey-font: var(--dr-font);
 }
 
 /* Sidebars and the file explorer: rows, grey; the open one ink, as the library's tree. */

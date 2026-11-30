@@ -13,20 +13,26 @@ const lookAt = (mode) => browser.execute(async (mode) => {
   const head = place.querySelector(':scope > .dr-note-head');
   const title = place.querySelector(':scope > .inline-title');
   if (!head || !title) return { order };
+  // The path and the title on one line: the same top, and the title's first letter a unit or two after the path's slash.
+  const path = place.querySelector(':scope > .dr-note-place');
+  const glyph = (node) => { const range = document.createRange(); range.setStart(node, 0); range.setEnd(node, 1); return range.getBoundingClientRect(); };
+  const letter = title.firstChild ? glyph(title.firstChild) : title.getBoundingClientRect();
+  const slash = path ? glyph(Array.from(path.children).filter((c) => c.textContent === '/').pop().firstChild) : null;
+  const line = slash ? [Math.round(slash.top - letter.top), Math.round(letter.left - slash.right)] : null;
   const [h, t] = [head.getBoundingClientRect(), title.getBoundingClientRect()];
   // Whatever the app scrolls the note in: the nearest box round the head that has more to show than it shows.
   let scroller = head.parentElement;
   while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-  if (!scroller) return { order, moved: 0, edges: [Math.round(h.left - t.left), Math.round(h.right - t.right)] };
+  if (!scroller) return { order, line, moved: 0, edges: [Math.round(h.left - t.left), Math.round(h.right - t.right)] };
   scroller.scrollTop = 200;
   await new Promise((r) => setTimeout(r, 400));
   const moved = h.top - head.getBoundingClientRect().top;
   scroller.scrollTop = 0;
-  return { order, moved, edges: [Math.round(h.left - t.left), Math.round(h.right - t.right)] };
+  return { order, line, moved, edges: [Math.round(h.left - t.left), Math.round(h.right - t.right)] };
 }, mode);
 
 suite('Design Redux in Obsidian: notes and graphs', function () {
-  it('puts the folder over the title and the head under it, in both views, as wide as the text, scrolling with it', async function () {
+  it('puts the path on the title\'s line and the head under it, in both views, as wide as the text, scrolling with it', async function () {
     const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1} of the first page.`).join('\n\n');
     await browser.executeObsidian(async ({ app }, lines) => {
       const file = app.vault.getAbstractFileByPath('Politics/Long.md') || (await app.vault.create('Politics/Long.md', `---\nalbum: Politics\n---\n${lines}\n\n%%page: Sources%%\nThe second page.\n`));
@@ -45,6 +51,9 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
       const at = (name) => r.order.indexOf(name);
       expect(at('folder')).toBe(at('title') - 1);
       expect(at('title')).toBeLessThan(at('head'));
+      expect(Math.abs(r.line[0])).toBeLessThanOrEqual(2);
+      expect(r.line[1]).toBeGreaterThanOrEqual(8);
+      expect(r.line[1]).toBeLessThanOrEqual(20);
       if (r.order.includes('text')) expect(at('head')).toBeLessThan(at('text'));
       expect(r.edges).toEqual([0, 0]);
       expect(r.moved).toBeGreaterThan(150);
@@ -963,14 +972,14 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
       // The rules that take the field's glyphs away are there (one pseudo-element the browser didn't know would drop a whole rule).
       const rules = Array.from(document.styleSheets).flatMap((sheet) => { try { return Array.from(sheet.cssRules); } catch (e) { return []; } }).map((r) => r.selectorText || '');
       const glyph = rules.some((t) => t.includes('dr-input::-webkit-calendar-picker-indicator')) && rules.some((t) => t.includes('dr-input::-webkit-datetime-edit'));
-      const seen = { type: input.type, value: input.value, glyph: glyph ? 'none' : 'kept', font: getComputedStyle(input).fontFamily };
+      const seen = { type: input.type, value: input.value, glyph: glyph ? 'none' : 'kept', font: getComputedStyle(input).fontFamily, face: getComputedStyle(document.querySelector('.workspace-leaf.mod-active .dr-note-props')).fontFamily };
       input.value = '2026-03-02';
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       return seen;
     });
     await browser.keys(['Escape']);
     expect(field && [field.type, field.value, field.glyph]).toEqual(['date', '2026-01-05', 'none']);
-    expect(field.font).toMatch(/mono/i);
+    expect(field.font).toBe(field.face);
     const read = () => browser.executeObsidian(({ app }) => app.metadataCache.getFileCache(app.vault.getAbstractFileByPath('Politics/Dated.md')).frontmatter || {});
     expect((await readUntil(read, (fm) => fm.due === '2026-03-02')).due).toBe('2026-03-02');
     const done = await $('.workspace-leaf.mod-active .dr-note-head .dr-prop[data-key="done"]');

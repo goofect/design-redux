@@ -1,29 +1,24 @@
 /* ------------------------------------------------------------------ */
 /* The library screen: one place, one view of it                       */
 /*                                                                     */
-/* The sidebar is a pane headed "Vault" holding the vault's folders    */
-/* as a tree. The browse view is a place you are in (`at`), headed by  */
-/* the path to it, grey words and its own name ink, then its notes in  */
-/* rows, the vault's top like any folder. No buttons at rest;          */
-/* search is a command. Drawing reads the index and nothing else, and  */
-/* is put off to one turn however many things changed at once.         */
+/* The sidebar is a pane with no head holding the vault's folders as  */
+/* a tree. The browse view is a place you are in (`at`), headed by the */
+/* path to it, grey words and its own name ink, then its notes in      */
+/* rows; the vault's own is the index. No buttons at rest; search is a */
+/* command. Drawing reads the index and nothing else, and is put off   */
+/* to one turn however many things changed at once.                    */
 /* ------------------------------------------------------------------ */
 
 import { Keymap, TFile, TFolder } from 'obsidian';
 import { clear, el, nameRegion } from '../core/dom.js';
 import { headRow } from '../ui/head.js';
 import { rove } from '../ui/keys.js';
-import { drawFolderPage } from './contents.js';
+import { drawFolderPage, drawIndex } from './contents.js';
 import { folderMenu, noteMenu, showMenu } from './menus.js';
 import { drawFiltered, isFiltering } from './filters.js';
 import { enableDrop, entryAt } from './drop.js';
 import { drawSearch } from './search.js';
 import { drawTree } from './tree.js';
-
-/** Opens Obsidian's settings, through its own command (an internal, so behind a check). */
-function openSettings(app) {
-  if (app.commands && typeof app.commands.executeCommandById === 'function') app.commands.executeCommandById('app:open-settings');
-}
 
 export class LibraryScreen {
   /** `opts`: { wide (the page, not the sidebar), onGo(folder) }. */
@@ -139,20 +134,20 @@ export class LibraryScreen {
     const folder = this.folder();
     const top = folder.path === '/' && !this.filter;
     const side = !this.opts.wide;
-    // The head: the pane's name, a label.
-    const name = side ? 'Vault' : this.query !== null ? 'Search' : this.filter ? this.filterName || 'Filtered' : top ? 'Vault' : folder.name;
+    // The head: the pane's name, a label, only over search and a filter's notes.
+    const name = this.query !== null ? 'Search' : this.filter ? this.filterName || 'Filtered' : top ? 'Index' : folder.name;
     // The sidebar is the library's navigation; the page is the library's main matter. Named by unseen words, not an
     // aria-label, over which Obsidian would draw a tooltip.
     const pane = el(host, side ? 'nav' : 'main', 'dr-pane');
-    // In the sidebar the head is the vault (pressed, it shows the vault in the page) and one word, Settings, for Obsidian's own,
-    // whose button the bare workspace hides. A folder's page has no head: its path says where it is.
-    if (side || this.query !== null || this.filter) headRow(pane, { label: name, run: side ? () => this.plugin.showFolder(null) : null, link: side ? { text: 'Settings', run: () => openSettings(this.app) } : null });
+    // The sidebar has no head: its folders are it (Obsidian's settings are Cmd-, and the palette's). A folder's page has
+    // none either: its path says where it is.
+    if (!side && (this.query !== null || this.filter)) headRow(pane, { label: name });
     this.body = el(pane, 'div', 'dr-library-body');
     if (this.query !== null) drawSearch(this, this.body);
     else if (side) drawTree(this, this.body);
     else if (this.filter) drawFiltered(this, this.body);
-    // The vault itself shows nothing: the sidebar is where one goes from it.
-    else if (!top) drawFolderPage(this, this.body, folder);
+    else if (top) drawIndex(this, this.body);
+    else drawFolderPage(this, this.body, folder);
     this.body.addEventListener('contextmenu', (e) => this.menuFor(e));
     this.body.addEventListener('keydown', (e) => {
       if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) this.menuFor(e);

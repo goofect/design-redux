@@ -4,13 +4,14 @@
 /* With the look on, Obsidian's chrome around the panes is taken away: */
 /* the ribbons, the right sidebar, the status bar, the sidebar's tab,  */
 /* every view's header, the vault's name at the sidebar's foot (its    */
-/* settings are a word in the library's head), and Obsidian's         */
+/* settings are Cmd-, and the palette's), and Obsidian's               */
 /* properties block (the note's ledger holds them). What is left is   */
 /* the library in the left sidebar and the page beside it, its open   */
-/* notes over it as a row of labels: grey, the one in front ink; no    */
+/* notes over it as a row of names: grey, the one in front ink; no     */
 /* box, icon, close button or +: Cmd-W closes, Ctrl-Tab moves, a tab's */
 /* menu does the rest. The look off puts it all back. Kept too: the    */
-/* note's own title (the note head needs it).                          */
+/* note's own title (the note head needs it), set as a name on its     */
+/* path's line, in a column seventy units wide.                        */
 /*                                                                     */
 /* Selector map (Obsidian's own DOM; check after an update):           */
 /*   .workspace-ribbon.mod-left  .side-dock-ribbon.mod-left             */
@@ -27,6 +28,8 @@
 /*   .sidebar-toggle-button             the sidebars' toggles          */
 /*   .workspace-leaf-content > .view-header   a view's header          */
 /*   .metadata-container                the properties block in a note */
+/*   .inline-title                      a note's title, on its path's  */
+/*                                      line (the note head's)         */
 /*   .mod-left-split > .workspace-leaf-resize-handle  the sidebar's    */
 /*                                      edge, a line beside the frame  */
 /*   .workspace-sidedock-vault-profile  the vault's name, help and     */
@@ -34,8 +37,8 @@
 /*   input[type=text|search|email|password|number]  textarea           */
 /*                                      Obsidian's fields              */
 /*   .popover  .suggestion-container    a hover preview, a suggester   */
-/*   .suggestion-item.is-selected  .suggestion-title  the palette's    */
-/*   and every suggester's item the keys are on                        */
+/*   .suggestion-item(.is-selected)  .suggestion-title  the palette's  */
+/*   and every suggester's items, and the one the keys are on          */
 /*   .menu-item.selected  .menu-item-title  a menu's                   */
 /*   .checkbox-container  .checkbox-container.is-enabled  its ::after   */
 /*                                      Obsidian's toggle, everywhere  */
@@ -95,16 +98,20 @@ body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-inner::after 
   content: none;
 }
 
-/* A tab's name is a label, as a note's in the library's list: the plugin's face, capitals a little apart, never cut. */
+/* A tab's name, as a note's in the library's list: the plugin's face, as written, never cut. The one in front is ink
+   (01) and underlined, the rest grey. */
 body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-inner-title {
   width: auto;
   overflow: visible;
   font-family: var(--dr-font);
   font-size: var(--dr-size);
   font-weight: 400;
-  letter-spacing: var(--dr-tracking);
-  text-transform: uppercase;
   text-overflow: clip;
+}
+
+body.dr-active.dr-region-workspace .mod-root .workspace-tab-header.is-active .workspace-tab-header-inner-title {
+  text-decoration: underline;
+  text-underline-offset: var(--dr-ring);
 }
 
 @media (any-hover: hover) {
@@ -132,15 +139,24 @@ body.dr-active.dr-region-workspace .suggestion-container {
   border-color: var(--dr-ink);
 }
 
-/* The item the keys or the pointer are on, in the palette, a suggester or a menu: its words underlined. The look
-   makes Obsidian's hover fill the ground's colour, so this goes wherever the look is, or nothing would mark it. */
+/* The item the keys or the pointer are on. The look makes Obsidian's hover fill the ground's colour, so this goes
+   wherever the look is, or nothing would mark it. In the palette and a suggester, a list that is grey: that item ink.
+   In a menu, a list that is ink: its words underlined. */
 body.dr-active.dr-region-workspace .suggestion-item.is-selected,
 body.dr-active.dr-region-workspace .menu-item.selected:not(.is-label):not(.is-disabled) {
   background-color: var(--dr-bg);
 }
 
+body.dr-active.dr-region-workspace .suggestion-item,
+body.dr-active.dr-region-workspace .suggestion-item .suggestion-title {
+  color: var(--dr-muted);
+}
+
 body.dr-active.dr-region-workspace .suggestion-item.is-selected,
-body.dr-active.dr-region-workspace .suggestion-item.is-selected .suggestion-title,
+body.dr-active.dr-region-workspace .suggestion-item.is-selected .suggestion-title {
+  color: var(--dr-ink);
+}
+
 body.dr-active.dr-region-workspace .menu-item.selected:not(.is-label):not(.is-disabled) .menu-item-title {
   text-decoration: underline;
   text-underline-offset: var(--dr-ring);
@@ -202,4 +218,27 @@ body.dr-active.dr-region-workspace .checkbox-container.is-disabled {
 
 body.dr-active.dr-region-workspace .checkbox-container.is-disabled::after {
   background-color: var(--dr-muted);
+}
+
+/* A note's title: a name, as written, on the line of its path (31-note): the plugin's face and size, regular, ink, and
+   stepped in by the path's width, which the note head measures and sets on it (--dr-path). Three units under it, the
+   ledger follows, or the text. */
+body.dr-active.dr-region-workspace .dr-note-head {
+  padding-top: 0;
+}
+
+body.dr-active.dr-region-workspace .dr-note-place {
+  margin-bottom: calc(var(--dr-lift) * -3 * var(--dr-u));
+}
+
+body.dr-active.dr-region-workspace .inline-title:not([data-level]) {
+  --dr-path: 0px; /* the path's width, set on the title by the note head while the path is beside it */
+  margin-block-end: calc(3 * var(--dr-u)); /* to the ledger, or the text where there is none */
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+  font-weight: 400;
+  font-style: normal;
+  line-height: var(--dr-line-loose);
+  letter-spacing: 0;
+  text-indent: var(--dr-path);
 }

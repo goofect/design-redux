@@ -107,7 +107,7 @@ export class Library extends Feature {
     const screen = () => this.activeScreen();
     return [
       { id: 'open-library', name: 'Open library', run: () => this.openSidebar() },
-      { id: 'browse-vault', name: 'Show the vault in the page', run: () => this.browse(null) },
+      { id: 'browse-vault', name: 'Open index', run: () => this.browse(null) },
       { id: 'search-library', name: 'Search the library', run: async () => { const leaf = await this.browse(null); if (leaf.view.screen) leaf.view.screen.search(''); } },
       { id: 'reset-layout', name: 'Put the library back in place', run: async () => {
         this.app.workspace.detachLeavesOfType(LIBRARY_VIEW);
@@ -125,4 +125,4 @@ export class Library extends Feature {
 Library.key = 'library';
 Library.title = 'Library';
 Library.section = 'Library';
-Library.about = 'Folders and notes: a tree in the sidebar, a folder\'s notes in the page.';
+Library.about = 'Folders and notes: a tree in the sidebar, the index and a folder\'s notes in the page.';

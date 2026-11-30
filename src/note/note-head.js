@@ -1,12 +1,14 @@
 /* ------------------------------------------------------------------ */
-/* The note's head: its folder over the title, the ledger under it     */
+/* The note's head: its path and title on a line, the ledger under it  */
 /*                                                                     */
 /* The plugin's own parts, put in the note's own column wherever the   */
 /* note is laid out (the editor's sizer, reading view's header), so    */
-/* they scroll with the text: the folder as a label over the inline    */
-/* title; under it the ledger of properties, the page tabs, space.     */
-/* The order is folder, title, properties, pages, text. Nothing of     */
-/* Obsidian's is moved; its own properties block is hidden by the look.*/
+/* they scroll with the text: the path to its folder, grey words, on   */
+/* the line of the inline title, which steps in by the path's measured */
+/* width; under it the ledger of properties, the page tabs, space; at  */
+/* its foot what links to it. The order is path, title, properties,    */
+/* pages, text. Nothing of Obsidian's is moved; its own properties     */
+/* block is hidden by the look.                                        */
 /* ------------------------------------------------------------------ */
 
 import { MarkdownView, TFile } from 'obsidian';
@@ -14,6 +16,7 @@ import { asButton, clear, el, nameRegion } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
 import { ask } from '../ui/sheet.js';
 import { addProperty, addRow, drawLedger } from './ledger.js';
+import { clearLinkedFrom, drawLinkedFrom } from './linked-from.js';
 
 /** Where a note is laid out, each holding its inline title: the editor's sizer and reading view's header. The note's own, not an embed's. */
 function placesOf(view) {
@@ -73,6 +76,22 @@ export function tidyNoteHeads(view) {
   });
 }
 
+/**
+ * Puts the inline title after the path, on its line, `width` in (script-set geometry, on the plugin's path and on the
+ * title's own style, never its place); 0 puts it back under the path, or where it was.
+ */
+function beside(folder, width) {
+  const title = folder.nextElementSibling;
+  const on = width > 0 && title && title.classList.contains('inline-title');
+  if (on) {
+    folder.style.setProperty('--dr-lift', '1');
+    title.style.setProperty('--dr-path', `${Math.ceil(width)}px`);
+  } else {
+    folder.style.removeProperty('--dr-lift');
+    if (title && title.classList.contains('inline-title')) title.style.removeProperty('--dr-path');
+  }
+}
+
 /** Every note view open in the workspace. */
 export function noteViews(app) {
   return app.workspace.getLeavesOfType('markdown').map((l) => l.view).filter((v) => v instanceof MarkdownView && v.file instanceof TFile);
@@ -101,6 +120,10 @@ export class NotePage extends Feature {
     const ws = this.app.workspace;
     const draw = () => this.drawAll();
     this.add(() => { clearTimeout(this.pending); this.pending = null; });
+    // The path's width, measured whenever it changes (drawn, wrapped, shown after being hidden): the title steps in by it.
+    this.paths = new Map();
+    this.add(() => { this.paths.forEach((o) => o.disconnect()); this.paths.clear(); });
+    this.listen(ws, 'design-redux:links', () => noteViews(this.app).forEach((view) => drawLinkedFrom(this.plugin, view)));
     this.redrawOn(ws, ['file-open', 'layout-change', 'design-redux:settings', 'design-redux:renamed', 'design-redux:page'], draw);
     this.listen(ws, 'design-redux:props', (file) => viewsOf(this.app, file).forEach((view) => this.draw(view)));
     // In the note itself: its text's menu and its tab's offer Add a property, which opens the row under its title.
@@ -111,8 +134,10 @@ export class NotePage extends Feature {
       noteHeads(view).forEach(({ folder, head }) => {
         clear(folder);
         clear(head.querySelector('.dr-note-props'));
+        beside(folder, 0);
       });
       tidyNoteHeads(view);
+      clearLinkedFrom(view);
     }));
     this.drawAll();
   }
@@ -124,21 +149,44 @@ export class NotePage extends Feature {
   /** Draws a view's heads; `edited` when a value's own edit asks, which may draw over its field. */
   draw(view, edited) {
     const file = view.file;
-    const parent = file.parent && file.parent.path !== '/' ? file.parent : null;
+    const chain = [];
+    for (let f = file.parent; f && f.path !== '/'; f = f.parent) chain.unshift(f);
     noteHeads(view).forEach(({ folder, head }) => {
       // A value being typed is not drawn over: its own Enter, Escape or leaving draws the head again.
       const typing = head.ownerDocument.activeElement;
       if (!edited && typing && typing.tagName === 'INPUT' && head.contains(typing)) return;
       clear(folder);
-      if (parent) {
-        const label = el(folder, 'span', 'dr-link dr-note-folder', parent.name);
-        asButton(label, `Open ${parent.name}`, () => this.plugin.showFolder(parent));
+      // The path: each folder down to the note's, grey words that go there, a slash after each; the title follows it.
+      chain.forEach((f) => {
+        asButton(el(folder, 'span', 'dr-note-folder', f.name), `Open ${f.name}`, () => this.plugin.showFolder(f));
+        el(folder, 'span', 'dr-muted', '/').setAttribute('aria-hidden', 'true');
+      });
+      if (chain.length) this.measure(folder);
+      else {
+        beside(folder, 0);
+        const watching = this.paths.get(folder.ownerDocument.defaultView);
+        if (watching) watching.unobserve(folder);
       }
-      // The properties: the ledger, a ruled row each, edited where they stand.
+      // The properties: the ledger, a row each, edited where they stand.
       const ledger = clear(head.querySelector('.dr-note-props'));
       drawLedger(this.plugin, ledger, file, () => this.draw(view, true));
     });
     tidyNoteHeads(view);
+    drawLinkedFrom(this.plugin, view);
+  }
+
+  /** Watches a path's size, so the title beside it steps in by its width, or stays under it when it takes more than a line. */
+  measure(folder) {
+    const win = folder.ownerDocument.defaultView;
+    if (!win || typeof win.ResizeObserver !== 'function') return;
+    if (!this.paths.has(win)) {
+      this.paths.set(win, new win.ResizeObserver((entries) => entries.forEach((e) => {
+        const box = e.target.getBoundingClientRect();
+        const line = parseFloat(win.getComputedStyle(e.target).lineHeight) || box.height;
+        beside(e.target, e.target.firstChild && box.height > 0 && box.height < line * 1.5 ? box.width : 0);
+      })));
+    }
+    this.paths.get(win).observe(folder);
   }
 
   /** Adds a property under the note's title, in the view that shows it (the one in front first); a sheet asks where none does. */
@@ -178,4 +226,4 @@ export class NotePage extends Feature {
 NotePage.key = 'notePage';
 NotePage.title = 'Note page';
 NotePage.section = 'Notes';
-NotePage.about = 'A note’s folder over its title, and its properties under it, edited where they stand.';
+NotePage.about = 'A note’s path and title on a line, its properties under it, edited where they stand, and at its foot the notes that link to it.';

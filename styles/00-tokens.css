@@ -15,7 +15,7 @@
 
 /* contrast:begin
  * light  ink on bg 21.00 · muted on bg 4.54 · error on bg 6.48 · ink on muted 4.62
- * dark   ink on bg 21.00 · muted on bg 6.08 · error on bg 6.94 · ink on muted 3.45
+ * dark   ink on bg 21.00 · muted on bg 6.25 · error on bg 6.86 · ink on muted 3.36
  * contrast:end */
 
 /* The measures, the face and the sizes hold whether the look is on or off: they are the plugin's own structure. */
@@ -31,10 +31,11 @@ body {
   --dr-row: calc(4 * var(--dr-u)); /* 32: a row, a control */
   --dr-icon: calc(2 * var(--dr-u)); /* 16: a control's glyph */
 
-  /* One face, the system's monospace as it comes; one small size, one regular weight: never bold, never bigger. */
-  --dr-font: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", Consolas, monospace;
+  /* One face, the person's interface font as Obsidian sets it; one small size, one regular weight: never bold, never bigger. */
+  --dr-font: var(--font-interface);
   --dr-size: 13px; /* everything */
-  /* A label (a pane's name, a folder's, a note's in a list, the path): capitals, a little apart, as a catalogue's codes. */
+  /* A label the plugin writes (a property's name, a section's): capitals, a little apart, as a catalogue's codes. A name
+     (a folder's, a note's, the path) is the person's and stays as written. */
   --dr-tracking: 0.06em;
   /* Lines of text sit on the unit: 16 in a row, 24 running. */
   --dr-line: calc(2 * var(--dr-u));
@@ -58,6 +59,6 @@ body.dr-active.theme-light {
 body.dr-active.theme-dark {
   --dr-bg: #000000; /* the exact inverse */
   --dr-ink: #FFFFFF;
-  --dr-muted: #8A8A8A;
-  --dr-error: #FF5C5C;
+  --dr-muted: #8C8C8C;
+  --dr-error: #FF5A5A;
 }

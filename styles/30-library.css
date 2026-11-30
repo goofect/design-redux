@@ -1,10 +1,12 @@
 /* ------------------------------------------------------------------ */
 /* The library: two panes on the ground, no frame, no line            */
 /*                                                                     */
-/* Like a catalogue: labels in capitals, a little apart, parted by     */
-/* space. The sidebar: the folders as a tree, grey, the open one       */
-/* black. The page: the path as words, the folders above grey and this */
-/* one black, then the folder's notes, one to a line, with air.        */
+/* Like a catalogue: names as written, a line each, parted by space.   */
+/* The sidebar: the folders as a tree, grey, the open one black, and   */
+/* under the folder you are in its notes. The page: the vault's is the */
+/* index, its folders side by side with their notes; a folder's is the */
+/* path as words, the folders above grey and this one black, then its  */
+/* notes, one to a line.                                               */
 /* ------------------------------------------------------------------ */
 
 .dr-library {
@@ -28,22 +30,18 @@
   min-height: 0;
 }
 
+/* Its first line on the line of a note's path beside it: the pane's inset and this, four units, as Obsidian sets a note's. */
 .dr-library-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--dr-u) var(--dr-gutter) var(--dr-gutter);
+  padding: var(--dr-gutter);
 }
 
-/* Rows in a pane: labels, one to a line, with air between. */
+/* Rows in a pane: names, one to a line, three units high. */
 .dr-library-body .dr-row {
-  min-height: calc(5 * var(--dr-u));
+  min-height: calc(3 * var(--dr-u));
   padding: 0;
-}
-
-.dr-library-body .dr-row-name {
-  text-transform: uppercase;
-  letter-spacing: var(--dr-tracking);
 }
 
 /* The search field, when the command asks for it. */
@@ -51,16 +49,15 @@
   padding: 0 0 var(--dr-u);
 }
 
-/* ---- The tree: names, each level a step in; a slash after one that holds more; grey but the one open, as a catalogue's sections. ---- */
+/* ---- The tree: names, each level a unit in; a slash after one that holds more; grey but the one open, as a catalogue's sections. ---- */
 .dr-library-body .dr-tree-row {
   --dr-depth: 0; /* how many steps in; the tree sets it on each row */
   grid-template-columns: minmax(0, 1fr);
-  min-height: calc(4 * var(--dr-u));
-  padding-left: calc(var(--dr-u) + var(--dr-depth) * 2 * var(--dr-u));
+  padding-left: calc(var(--dr-depth) * var(--dr-u));
   color: var(--dr-muted);
 }
 
-/* The open folder and the one picked: black, nothing else marks them. */
+/* The open folder or note and the one picked: black, nothing else marks them. */
 .dr-library-body .dr-tree-row[aria-current] > .dr-row-name,
 .dr-library-body .dr-tree-row[aria-selected="true"] > .dr-row-name {
   color: var(--dr-ink);
@@ -78,10 +75,10 @@
   padding: 0 0 calc(4 * var(--dr-u));
 }
 
-/* Where the path is the page's head, it stands where a head would, on one line with the sidebar's. */
+/* Where the path is the page's head, it stands on one line with the tree's first row, a row's space over the notes. */
 .dr-library-body > .dr-crumbs:first-child {
-  min-height: calc(5 * var(--dr-u));
-  margin: calc(-1 * var(--dr-u)) 0 calc(3 * var(--dr-u));
+  min-height: calc(3 * var(--dr-u));
+  margin: 0 0 calc(3 * var(--dr-u));
   padding: 0;
   align-content: center;
 }
@@ -95,9 +92,7 @@
   background: none;
   box-shadow: none;
   font: inherit;
-  line-height: var(--dr-line);
-  text-transform: uppercase;
-  letter-spacing: var(--dr-tracking);
+  line-height: var(--dr-line-loose);
   color: var(--dr-muted);
   text-decoration: none;
   cursor: pointer;
@@ -109,6 +104,47 @@
 
 @media (any-hover: hover) {
   .dr-library .dr-crumbs > .dr-crumb:hover {
+    text-decoration: underline;
+    text-underline-offset: var(--dr-ring);
+  }
+}
+
+/* ---- The index, the vault's page: its folders side by side, each its name over its notes, in the middle of the page. ---- */
+.dr-library-body.dr-index-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.dr-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(25 * var(--dr-u)), 100%), 1fr));
+  gap: calc(3 * var(--dr-u));
+  align-items: start;
+  width: 100%;
+  max-width: calc(120 * var(--dr-u));
+  margin: auto; /* in the middle both ways, and from the top when it is taller than the page */
+}
+
+.dr-index-folder {
+  display: grid;
+  gap: calc(3 * var(--dr-u));
+  min-width: 0;
+}
+
+.dr-library .dr-index-name {
+  justify-self: start;
+  margin: 0;
+  font: inherit;
+  line-height: var(--dr-line-loose);
+  color: var(--dr-muted);
+}
+
+.dr-index-name > [role="button"] {
+  cursor: pointer;
+}
+
+@media (any-hover: hover) {
+  .dr-index-name > [role="button"]:hover {
     text-decoration: underline;
     text-underline-offset: var(--dr-ring);
   }

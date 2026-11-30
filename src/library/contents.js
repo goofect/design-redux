@@ -1,10 +1,11 @@
 /* ------------------------------------------------------------------ */
 /* What a place in the library holds, drawn the one way it is drawn    */
 /*                                                                     */
-/* A folder's page (the vault's own is empty): the path to it as      */
-/* words, then its notes in rows parted by space, pinned first. Its    */
-/* folders are in the sidebar's tree. One view of a                    */
-/* collection: no grid, no covers, no glyphs, counts or numbers.       */
+/* A folder's page: the path to it as words, then its notes in rows   */
+/* parted by space, pinned first. Its folders are in the sidebar's     */
+/* tree. The vault's page is the index: the notes at its top, then    */
+/* each of its folders, its name over its notes, side by side as a     */
+/* catalogue's sections. No covers, no glyphs, counts or numbers.      */
 /* ------------------------------------------------------------------ */
 
 import { asButton, el, nameRegion } from '../core/dom.js';
@@ -56,4 +57,23 @@ export function drawFolderPage(screen, host, folder) {
   const notes = pinnedFirst(screen.plugin, folder, listedNotes(screen.plugin, folder));
   if (!notes.length) return void sayso(host, { label: 'No notes in this folder.', button: { text: 'New note', run: () => screen.plugin.files.newNote(folder) } });
   return noteRows(screen, host, notes);
+}
+
+/** The index, the vault's page: its own notes, then each of its folders, its name (pressed, its page) over its notes. */
+export function drawIndex(screen, host) {
+  const plugin = screen.plugin;
+  const root = screen.app.vault.getRoot();
+  host.classList.add('dr-index-page');
+  const index = el(host, 'div', 'dr-index');
+  [root].concat(pinnedFirst(plugin, root, shownFolders(plugin, root))).forEach((folder) => {
+    const notes = pinnedFirst(plugin, folder, listedNotes(plugin, folder));
+    if (folder === root && !notes.length) return;
+    const section = el(index, 'section', 'dr-index-folder');
+    // A section's title, a heading; a folder's name in it goes to its page.
+    const name = el(el(section, 'h2', 'dr-index-name'), 'span', null, folder === root ? screen.app.vault.getName() : `${folder.name}/`);
+    if (folder !== root) asButton(name, null, () => screen.go(folder));
+    if (notes.length) noteRows(screen, section, notes);
+  });
+  if (!index.childElementCount) sayso(index, { label: 'No notes yet.', button: { text: 'New note', run: () => plugin.files.newNote(root) } });
+  return index;
 }

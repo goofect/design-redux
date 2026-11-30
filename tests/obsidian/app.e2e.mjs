@@ -100,14 +100,18 @@ suite('Design Redux in Obsidian: the app', function () {
   });
 
   it('gives every control of its own a name, the keys, and room for a finger: 24 by 24, or 24 apart (WCAG 2.2)', async function () {
-    // The library sidebar, a folder's page and a note's head, all on screen at once, measured as drawn.
-    // A note made for it, with a link among its values and one wrong for its folder's schema, taken away after.
+    // The library sidebar, the index, a note's head and its foot, all on screen at once, measured as drawn.
+    // A note made for it, with a link among its values and one wrong for its folder's schema, and one that links to it,
+    // taken away after.
     await browser.executeObsidian(async ({ app }) => {
       app.commands.executeCommandById('design-redux:open-library');
       const file = await app.vault.create('Politics/Access.md', '---\nrelated: "[[Anarchy]]"\nstatus: draft\n---\nMeasured.\n');
+      await app.vault.create('Politics/Access link.md', 'See [[Access]].\n');
       await app.workspace.getLeaf('split').openFile(file, { state: { mode: 'source' } });
     });
     await browser.pause(800);
+    const drawn = await browser.execute(() => ['.dr-index', '.dr-note-foot .dr-row', '.dr-tree-row[aria-current="page"]'].map((s) => !!document.querySelector(s)));
+    expect(drawn).toEqual([true, true, true]);
     const got = await browser.executeObsidian(auditAccess);
     expect(got.checked).toBeGreaterThan(0);
     expect(got.wrong).toEqual([]);
@@ -118,6 +122,7 @@ suite('Design Redux in Obsidian: the app', function () {
     await browser.executeObsidian(async ({ app }) => {
       app.workspace.getLeavesOfType('markdown').forEach((l) => l.view.file?.path === 'Politics/Access.md' && l.detach());
       await app.vault.delete(app.vault.getAbstractFileByPath('Politics/Access.md'));
+      await app.vault.delete(app.vault.getAbstractFileByPath('Politics/Access link.md'));
     });
     expect(axe.wrong).toEqual([]);
   });
@@ -341,7 +346,7 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(seen.note).toContain('Move to…');
   });
 
-  it('shows the main area\'s tabs as words: each as wide as its name, grey, the one in front ink; no close button, and no tab in the sidebar', async function () {
+  it('shows the main area\'s tabs as words: each as wide as its name, as written, grey, the one in front ink and underlined; no close button, and no tab in the sidebar', async function () {
     const seen = await browser.executeObsidian(async ({ app }) => {
       const files = app.vault.getMarkdownFiles().slice(0, 3);
       for (const [i, f] of files.entries()) await app.workspace.getLeaf(i ? 'tab' : false).openFile(f);
@@ -351,7 +356,7 @@ suite('Design Redux in Obsidian: the app', function () {
       const tabs = all('.mod-root .workspace-tab-header').map((h) => {
         const title = h.querySelector('.workspace-tab-header-inner-title');
         const style = getComputedStyle(title);
-        return { front: h.classList.contains('is-active'), width: h.getBoundingClientRect().width, fits: title.scrollWidth <= title.clientWidth + 1, case: style.textTransform, colour: style.color };
+        return { front: h.classList.contains('is-active'), width: h.getBoundingClientRect().width, fits: title.scrollWidth <= title.clientWidth + 1, case: style.textTransform, colour: style.color, line: style.textDecorationLine };
       });
       const probe = document.body.appendChild(document.createElement('span'));
       probe.style.color = ink;
@@ -368,8 +373,9 @@ suite('Design Redux in Obsidian: the app', function () {
     seen.tabs.forEach((t) => {
       expect(t.width).toBeGreaterThan(0);
       expect(t.fits).toBe(true);
-      expect(t.case).toBe('uppercase');
+      expect(t.case).toBe('none');
       expect(t.colour === seen.inkRgb).toBe(t.front);
+      expect(t.line === 'underline').toBe(t.front);
     });
     expect(seen.closes).toBe(0);
     expect(seen.sidebar).toBe(0);

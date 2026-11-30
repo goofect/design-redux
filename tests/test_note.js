@@ -143,6 +143,31 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(w.plugin.selection.folder.path, 'Logic');
   });
 
+  await check('the note\'s path, every folder down to it, before the title; at its foot the notes that link to it, folder and name, pressed they open; none, no foot', async () => {
+    const w = await world({ 'Logic/Sets/A.md': 'x', 'Reading/B.md': 'See [[A]].', 'C.md': '[[A]] too', 'Logic/D.md': '' });
+    const view = await open(w, 'Logic/Sets/A.md');
+    await settle();
+    const place = view.contentEl.querySelector('.cm-sizer > .dr-note-place');
+    assert.deepStrictEqual(Array.from(place.children).filter((c) => !c.classList.contains('dr-unseen')).map((c) => c.textContent), ['Logic', '/', 'Sets', '/']);
+    // Under the text, in each place the note is laid out: a label, then each note that links here, by name.
+    const foot = view.contentEl.querySelector('.cm-sizer > .dr-note-foot');
+    assert.ok(foot && foot.previousElementSibling.classList.contains('cm-contentContainer'), 'the foot is not after the text');
+    assert.ok(view.contentEl.querySelector('.mod-footer > .dr-note-foot'), 'no foot in reading view');
+    assert.strictEqual(foot.querySelector('.dr-section').textContent, 'Linked from');
+    assert.strictEqual(w.doc.getElementById(foot.getAttribute('aria-labelledby')), foot.querySelector('.dr-section'), 'the foot is no region named by its heading');
+    assert.deepStrictEqual(Array.from(foot.querySelectorAll('.dr-row')).map((r) => [r.dataset.path, r.querySelector('.dr-row-name').textContent, (r.querySelector('.dr-row-end') || {}).textContent]), [['Reading/B.md', 'B', 'Reading/'], ['C.md', 'C', undefined]]);
+    foot.querySelector('.dr-row[data-path="Reading/B.md"]').click();
+    await settle();
+    assert.strictEqual(w.app.workspace.getActiveFile().path, 'Reading/B.md');
+    // A link taken away: the foot goes with the last of them.
+    const d = await open(w, 'Logic/D.md');
+    await settle();
+    assert.ok(!d.contentEl.querySelector('.dr-note-foot'), 'a foot on a note nothing links to');
+    w.plugin.settings.notePage = false;
+    await w.plugin.saveSettings();
+    assert.ok(!w.doc.querySelector('.dr-note-foot'), 'the foot was left behind');
+  });
+
   await check('the ledger: values keep their kind, one Undo a change; a property added by its command (a name, or name: value), copied and pasted as text is, and removed by its menu; the panel gone, its view and commands kept quiet', async () => {
     const w = await world({ 'Logic/A.md': '---\nstatus: draft\nweek: 3\ntags: [a, b]\n---\n' });
     const file = w.file('Logic/A.md');

@@ -45,7 +45,7 @@ export class LibraryView extends ScreenView {
 
 export class BrowseView extends ScreenView {
   getViewType() { return BROWSE_VIEW; }
-  getDisplayText() { return this.screen && this.screen.folder().path !== '/' ? this.screen.folder().name : 'Library'; }
+  getDisplayText() { return this.screen && this.screen.folder().path !== '/' ? this.screen.folder().name : 'Index'; }
   getIcon() { return 'library'; }
 
   makeScreen() {

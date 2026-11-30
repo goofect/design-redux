@@ -1,9 +1,9 @@
 /*
- * The library: two framed panes. The sidebar is headed "Vault" and holds
- * its folders as a tree (a slash after one that holds more; a name
- * shows the folder in the page, and the tree unfolds to it); the page is headed by the folder's name and holds the
- * path to it as boxed words and its notes as ruled rows; the vault's top the
- * same. No buttons at rest;
+ * The library: two panes. The sidebar has no head and holds the vault's
+ * folders as a tree (a slash after one that holds more; a name shows the
+ * folder in the page, and the tree unfolds to it and shows its notes, as it
+ * does to an open note's folder); a folder's page holds the path to it and
+ * its notes; the vault's page is the index. No buttons at rest;
  * search is a command. Worked from the keys; a vault of 2,000 notes drawn
  * at once.
  */
@@ -47,48 +47,54 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.ok(s.host.firstChild !== tree, 'a change to the vault should still draw the tree again');
   });
 
-  await check('the sidebar opens with the plugin: headed Vault (pressed, the vault in the page), its folders as a tree, a slash after one that holds more, no glyph, no notes, no control', async () => {
+  await check('the sidebar opens with the plugin: no head, its folders as a tree, a slash after one that holds more, no glyph, no notes, no control', async () => {
     const w = await world(VAULT);
     const s = sidebar(w);
-    const head = s.host.querySelector('.dr-pane > .dr-head .dr-head-name');
-    assert.strictEqual(head.textContent, 'Vault');
+    assert.ok(!s.host.querySelector('.dr-head'), 'a head over the tree');
     // The sidebar is the library's navigation, named for a screen reader by unseen words (an aria-label would draw Obsidian's tooltip).
     const pane = s.host.querySelector('.dr-pane');
     assert.deepStrictEqual([pane.tagName, pane.hasAttribute('aria-label'), w.doc.getElementById(pane.getAttribute('aria-labelledby')).textContent], ['NAV', false, 'Library']);
     assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree > .dr-tree-row')).map((r) => r.tagName), ['LI', 'LI', 'LI']);
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading'], 'the vault is the head, not a row of the tree');
-    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.textContent), ['Inbox', 'Logic/', 'Reading']);
-    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.getAttribute('aria-expanded')), [null, 'false', null]);
-    head.click();
-    await settle();
-    const page = w.app.workspace.getLeavesOfType('design-redux-browse')[0];
-    assert.ok(page && page.view.screen.at === '/', 'Vault pressed did not show the vault in the page');
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading'], 'the vault is no row of the tree');
+    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.textContent), ['Inbox/', 'Logic/', 'Reading/']);
+    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.getAttribute('aria-expanded')), ['false', 'false', 'false']);
     assert.ok(!s.host.querySelector('svg'), 'a glyph in the tree');
     assert.deepStrictEqual(controls(s.host), []);
-    // Its head holds one word, Settings, for Obsidian's own.
-    const ran = [];
-    const run = w.app.commands.executeCommandById;
-    w.app.commands.executeCommandById = (id) => ran.push(id);
-    const link = s.host.querySelector('.dr-head .dr-head-link');
-    assert.strictEqual(link.textContent, 'Settings');
-    link.click();
-    w.app.commands.executeCommandById = run;
-    assert.deepStrictEqual(ran, ['app:open-settings']);
   });
 
-  await check('the tree follows what is open: the open folder\'s subfolders and the path down to it, nothing else unfolded', async () => {
+  await check('a note open: the tree unfolds to its folder and shows its notes under it, the open one marked; one pressed opens it', async () => {
+    const w = await world(VAULT);
+    const s = sidebar(w);
+    await w.app.workspace.getLeaf().openFile(w.file('Reading/Hume.md'));
+    await settle();
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Hume.md']);
+    const note = s.host.querySelector('.dr-tree-row[data-path="Reading/Hume.md"]');
+    assert.deepStrictEqual([note.getAttribute('aria-level'), note.getAttribute('aria-current'), note.textContent], ['2', 'page', 'Hume']);
+    assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Reading"]').getAttribute('aria-current'), null, 'the open note\'s folder is marked as well as the note');
+    await w.app.workspace.getLeaf().openFile(w.file('Loose.md'));
+    await settle();
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Loose.md'], 'a note at the top: its neighbours after the folders');
+    s.host.querySelector('.dr-tree-row[data-path="Inbox"]').click();
+    await settle();
+    s.host.querySelector('.dr-tree-row[data-path="Inbox/Scrap.md"]').click();
+    await settle();
+    assert.strictEqual(w.app.workspace.getActiveFile().path, 'Inbox/Scrap.md');
+  });
+
+  await check('the tree follows what is open: the open folder\'s subfolders and notes and the path down to it, nothing else unfolded', async () => {
     const w = await world(Object.assign({}, VAULT, { 'Logic/Sets/Finite/a.md': '', 'Reading/Old/b.md': '' }));
     const s = sidebar(w);
     s.host.querySelector('.dr-tree-row[data-path="Logic"]').click();
     await settle();
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', 'Reading']);
+    const logic = ['Logic/Truth tables.md', 'Logic/Validity.md', 'Logic/Week 2.md', 'Logic/Week 10.md'];
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', ...logic, 'Reading']);
     assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Logic/Sets"]').getAttribute('aria-level'), '2');
     s.host.querySelector('.dr-tree-row[data-path="Logic/Sets"]').click();
     await settle();
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', 'Logic/Sets/Finite', 'Reading']);
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', 'Logic/Sets/Finite', 'Logic/Sets/Problem set 1.md', 'Reading']);
     s.host.querySelector('.dr-tree-row[data-path="Reading"]').click();
     await settle();
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Old']);
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Old', 'Reading/Hume.md']);
   });
 
   await check('with the look on, the library is kept the tab the left sidebar shows: brought forward after a layout change, and opened again if gone', async () => {
@@ -208,7 +214,7 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.strictEqual(w.app.workspace.getActiveFile().path, 'Logic/Week 2.md');
     assert.deepStrictEqual(w.plugin.settings.recentSearches, ['week']);
     key(p.host.querySelector('input.dr-input'), 'Escape');
-    assert.ok(!p.host.querySelector('input.dr-input') && !p.body.firstChild, 'the vault did not come back, empty');
+    assert.ok(!p.host.querySelector('input.dr-input') && p.body.querySelector('.dr-index'), 'the index did not come back');
   });
 
   await check('a folder\'s menu and a note\'s: every entry sectioned, pin, sort, rename, move and delete do what they say', async () => {
@@ -263,13 +269,20 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.ok(w.file('Inbox/Scrap.md'));
   });
 
-  await check('the vault in the page shows nothing: no path, no notes, no buttons; the sidebar is where one goes from it', async () => {
+  await check('the vault in the page is the index: its own notes, then each folder, its name (pressed, its page) over its notes; no path, no buttons', async () => {
     const w = await world(Object.assign({}, VAULT, { 'Alpha.md': '' }));
     const p = await page(w, null);
     assert.strictEqual(p.at, '/');
-    assert.ok(!p.body.firstChild, 'the vault\'s page shows something');
-    assert.ok(!p.host.querySelector('.dr-head, .dr-crumb, .dr-row, .dr-state'), 'a head, a path, a row or a say-so on the vault\'s page');
+    assert.ok(!p.host.querySelector('.dr-head, .dr-crumb, .dr-state'), 'a head, a path or a say-so on the index');
+    const sections = Array.from(p.body.querySelectorAll('.dr-index > section'));
+    assert.deepStrictEqual(sections.map((sec) => sec.querySelector('h2').textContent), ['Seminar', 'Inbox/', 'Logic/', 'Reading/']);
+    assert.deepStrictEqual(sections.map((sec) => paths(sec, '.dr-row')), [['Alpha.md', 'Loose.md'], ['Inbox/Scrap.md'], ['Logic/Truth tables.md', 'Logic/Validity.md', 'Logic/Week 2.md', 'Logic/Week 10.md'], ['Reading/Hume.md']]);
     assert.deepStrictEqual(controls(p.host), []);
+    sections[2].querySelector('h2 [role="button"]').click();
+    assert.strictEqual(p.at, 'Logic');
+    assert.ok(!sections[0].querySelector('h2 [role="button"]'), 'the vault\'s own name goes nowhere: it is here');
+    const empty = await page(await world({}), null);
+    assert.ok(empty.body.querySelector('.dr-state'), 'an empty vault says nothing is in it');
   });
 
   await check('commands: the old ids, the levels\' one gone, and turning the library off takes its views away', async () => {

@@ -95,8 +95,11 @@
   margin-top: 0;
 }
 
+/* A section's title is a label the plugin writes: capitals, a little apart. */
 .dr-section-name {
   flex: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--dr-tracking);
 }
 
 /* A group that folds is the browser's own disclosure: its summary is a section's title, pressed
