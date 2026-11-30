@@ -98,13 +98,19 @@ export const HTML_PARTS = [
   { name: 'Centred text', markup: '<div style="text-align: ⟨center⟩">\n\n⟦Text⟧\n\n</div>' },
   { name: 'Text in a box', markup: '<div style="border: ⟨1px solid⟩; padding: 1em">\n\n⟦Text⟧\n\n</div>' },
   { name: 'Text on a shaded ground', markup: '<div style="background: ⟨rgb(128 128 128 / 15%)⟩; padding: 1em">\n\n⟦Text⟧\n\n</div>' },
+  { name: 'A box with a title', markup: '<fieldset>\n<legend>⟨Title⟩</legend>\n\n⟦Text⟧\n\n</fieldset>' },
   { name: 'Two parts side by side', markup: '<div style="display: flex; gap: ⟨2em⟩">\n\n<div style="flex: 1">\n\n⟦Left⟧\n\n</div>\n\n<div style="flex: 1">\n\nRight\n\n</div>\n\n</div>' },
+  { name: 'Parts in a grid', markup: '<div style="display: grid; grid-template-columns: repeat(⟨3⟩, 1fr); gap: 1em">\n\n<div>\n\n⟦One⟧\n\n</div>\n\n<div>\n\nTwo\n\n</div>\n\n<div>\n\nThree\n\n</div>\n\n</div>' },
   { name: 'Indented text', markup: '<div style="margin-left: ⟨2em⟩">\n\n⟦Text⟧\n\n</div>' },
   { name: 'A figure with a caption', markup: '<figure>\n\n⟦![[Image]]⟧\n\n<figcaption>⟨Caption⟩</figcaption>\n\n</figure>' },
+  { name: 'An image beside the text after it', markup: '<div style="float: ⟨right⟩; width: 40%; margin: 0 1em 1em">\n\n⟦![[Image]]⟧\n\n</div>' },
+  { name: 'A web page or video in the note', markup: '<iframe src="⟨https://example.com⟩" style="width: 100%; height: 400px; border: 0"></iframe>\n' },
+  { name: 'A page break when printed or exported to PDF', markup: '<div style="break-after: page"></div>\n' },
   { name: 'A quote and who said it', markup: '<blockquote>\n\n⟦Quote⟧\n\n<cite>⟨Who said it⟩</cite>\n\n</blockquote>' },
   { name: 'A heading with a line under it', markup: '<hgroup>\n<h2>⟦Heading⟧</h2>\n<p>⟨A line under it⟩</p>\n</hgroup>' },
   { name: 'Terms and what they mean', markup: '<dl>\n<dt>⟦Term⟧</dt>\n<dd>⟨What it means⟩</dd>\n</dl>' },
   { name: 'Coloured text', markup: '<span style="color: ⟨red⟩">⟦Text⟧</span>' },
+  { name: 'Highlighted text in a colour', markup: '<mark style="background: ⟨rgb(255 200 0 / 40%)⟩">⟦Text⟧</mark>' },
   { name: 'Bigger text', markup: '<span style="font-size: ⟨1.5em⟩">⟦Text⟧</span>' },
   { name: 'Words in a box', markup: '<span style="border: ⟨1px solid⟩; padding: 0 0.3em">⟦Text⟧</span>' },
   { name: 'Underlined text', markup: '<u>⟦Text⟧</u>' },
@@ -114,9 +120,11 @@ export const HTML_PARTS = [
   { name: 'An abbreviation and what it stands for', markup: '<abbr title="⟨What it stands for⟩">⟦Abbreviation⟧</abbr>' },
   { name: 'Small print', markup: '<small>⟦Text⟧</small>' },
   { name: 'A quotation inside a line', markup: '<q>⟦Quotation⟧</q>' },
+  { name: 'How words are said, written over them', markup: '<ruby>⟦Words⟧<rt>⟨How they are said⟩</rt></ruby>' },
   { name: 'The title of a work', markup: '<cite>⟦Title⟧</cite>' },
   { name: 'A line break inside a line', markup: '<br>' },
   { name: 'A progress bar', markup: '<progress value="⟨0⟩" max="10"></progress>' },
+  { name: 'A gauge', markup: '<meter value="⟨0.6⟩"></meter>' },
 ];
 
 const SLOT = /⟦([^⟧]*)⟧|⟨([^⟩]*)⟩/g;
@@ -125,19 +133,19 @@ const SLOT = /⟦([^⟧]*)⟧|⟨([^⟩]*)⟩/g;
 export const isBlockHtml = (markup) => markup.includes('\n');
 
 /** A part's markup as the person reads it in the chooser: on one line, its words in place. */
-export const shownHtml = (markup) => markup.replace(SLOT, (m, words, value) => (words !== undefined ? words : value)).replace(/\n+/g, ' ');
+export const shownHtml = (markup) => markup.replace(SLOT, (m, words, value) => (words !== undefined ? words : value)).replace(/\n+/g, ' ').trim();
 
 /**
  * A part's markup written round `selected` (or round its own words where it is ''): { text, select }, `select` the
  * [from, to] in `text` to leave selected, or null for the cursor after it. Markup that holds no words is written
- * after the selection.
+ * after the selection, a block a blank line after it.
  */
 export function writeHtml(markup, selected = '') {
   let text = '';
   let words = null;
   let value = null;
   let at = 0;
-  if (selected && !markup.includes('⟦')) text = selected;
+  if (selected && !markup.includes('⟦')) text = selected + (isBlockHtml(markup) ? '\n\n' : '');
   for (const m of markup.matchAll(SLOT)) {
     text += markup.slice(at, m.index);
     const put = m[1] !== undefined ? (selected || m[1]) : m[2];

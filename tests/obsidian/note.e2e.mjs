@@ -1079,6 +1079,38 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     await shot('note-html-boxes-reading');
   });
 
+  it('keeps the rest of what Add HTML… writes in reading view: a box with a title, parts in a grid, an image beside the text, a page, a page break, colour behind words, how words are said, a gauge', async function () {
+    const text = '<mark style="background: rgb(255 200 0 / 40%)">Lit</mark> <ruby>Words<rt>Said</rt></ruby> <meter value="0.6"></meter>\n\n<fieldset>\n<legend>Title</legend>\n\nIn **it**\n\n</fieldset>\n\n<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1em">\n\n<div>\n\nOne\n\n</div>\n\n<div>\n\nTwo\n\n</div>\n\n<div>\n\nThree\n\n</div>\n\n</div>\n\n<div style="float: right; width: 40%; margin: 0 1em 1em">\n\nBeside\n\n</div>\n\nText after.\n\n<div style="break-after: page"></div>\n\n<iframe src="about:blank" style="width: 100%; height: 400px; border: 0"></iframe>\n';
+    const look = () => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      if (!root) return {};
+      const cs = (el) => (el ? getComputedStyle(el) : {});
+      const divs = Array.from(root.querySelectorAll('div[style]'));
+      const grid = divs.find((d) => d.style.display === 'grid');
+      const float = divs.find((d) => d.style.float);
+      const after = Array.from(root.querySelectorAll('p')).find((p) => p.textContent === 'Text after.');
+      return {
+        fieldset: [root.querySelector('fieldset legend') && root.querySelector('fieldset legend').textContent, !!root.querySelector('fieldset strong')],
+        grid: grid ? [cs(grid).gridTemplateColumns.split(' ').length, grid.children.length] : null,
+        float: float && after ? [cs(float).float, after.getBoundingClientRect().top < float.getBoundingClientRect().bottom] : null,
+        iframe: !!root.querySelector('iframe'),
+        pageBreak: divs.some((d) => d.style.breakAfter === 'page'),
+        mark: cs(root.querySelector('mark')).backgroundColor || null,
+        ruby: root.querySelector('ruby rt') ? root.querySelector('ruby rt').textContent : null,
+        meter: root.querySelector('meter') ? root.querySelector('meter').value : null,
+      };
+    });
+    await browser.executeObsidian(async ({ app }, text) => {
+      let file = app.vault.getAbstractFileByPath('Politics/More html.md');
+      if (file) await app.vault.modify(file, text);
+      else file = await app.vault.create('Politics/More html.md', text);
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'preview' } });
+    }, text);
+    const seen = await readUntil(look, (s) => s.grid && s.float && s.meter !== null && s.pageBreak && s.iframe);
+    expect(seen).toEqual({ fieldset: ['Title', true], grid: [3, 3], float: ['right', true], iframe: true, pageBreak: true, mark: 'rgba(255, 200, 0, 0.4)', ruby: 'Said', meter: 0.6 });
+    await shot('note-html-more-reading');
+  });
+
   it('draws HTML that holds Markdown whole in live preview, one block over Obsidian\'s own: its summary folds, and pressed elsewhere it shows its source, as long as the cursor is in it in the editor in focus', async function () {
     const blocks = () => browser.execute(() => {
       const content = document.querySelector('.workspace-leaf.mod-active .markdown-source-view .cm-content');

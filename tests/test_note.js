@@ -814,13 +814,16 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual(dr.writeHtml(part('Coloured text').markup), { text: '<span style="color: red">Text</span>', select: [25, 29] });
     assert.deepStrictEqual(dr.writeHtml(part('A line break inside a line').markup, 'one'), { text: 'one<br>', select: null });
     assert.deepStrictEqual(dr.writeHtml(part('Text in a box').markup, 'Note'), { text: '<div style="border: 1px solid; padding: 1em">\n\nNote\n\n</div>', select: [20, 29] });
+    assert.deepStrictEqual(dr.writeHtml(part('A page break when printed or exported to PDF').markup, 'End'), { text: 'End\n\n<div style="break-after: page"></div>\n', select: null });
+    assert.deepStrictEqual(dr.writeHtml(part('A web page or video in the note').markup), { text: '<iframe src="https://example.com" style="width: 100%; height: 400px; border: 0"></iframe>\n', select: [13, 32] });
+    assert.deepStrictEqual(dr.htmlBlocks(dr.writeHtml(part('Parts in a grid').markup).text.split('\n'))[0].inner.map((b) => b.name), ['div', 'div', 'div']);
     assert.deepStrictEqual(dr.htmlBlocks(dr.writeHtml(part('Two parts side by side').markup).text.split('\n'))[0].inner.map((b) => b.name), ['div', 'div']);
     assert.strictEqual(dr.shownHtml(part('Text that folds under a summary').markup), '<details> <summary>Summary</summary> Text that folds </details>');
     // Every part is named, shown without its marks, and a block that holds Markdown is found as one.
     dr.HTML_PARTS.forEach((p) => {
       assert.ok(p.name && !/[⟦⟧⟨⟩]/.test(dr.shownHtml(p.markup)), p.name);
       const { text } = dr.writeHtml(p.markup);
-      if (/^<(details|div|figure|blockquote)/.test(text)) assert.strictEqual(dr.htmlBlocks(text.split('\n')).length, 1, `${p.name} is not found as HTML holding Markdown`);
+      if (/^<(details|div|figure|blockquote|fieldset)/.test(text) && text.includes('\n\n')) assert.strictEqual(dr.htmlBlocks(text.split('\n')).length, 1, `${p.name} is not found as HTML holding Markdown`);
     });
 
     const w = await world({ 'A.md': 'x' });
