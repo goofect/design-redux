@@ -2,11 +2,21 @@
   "mcpServers": {
     "graph": {
       "command": "node",
-      "args": [".claude/skills/obsidian-graphify/scripts/serve.mjs"]
+      "args": [
+        ".claude/skills/obsidian-graphify/scripts/serve.mjs"
+      ]
     },
     "symbols": {
       "command": "node",
-      "args": ["tools/symbols.mjs"]
+      "args": [
+        "tools/symbols.mjs"
+      ]
+    },
+    "obsidian-vm": {
+      "command": "node",
+      "args": [
+        "tools/obsidian-mcp.mjs"
+      ]
     }
   }
 }

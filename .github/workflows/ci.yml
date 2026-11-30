@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spec: [app, note]
+        spec: [app, note, html]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

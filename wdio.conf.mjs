@@ -1,7 +1,8 @@
 // Runs the plugin inside the real Obsidian app (downloaded by wdio-obsidian-service), a
 // session of its own for each spec in tests/obsidian/, on the latest version: the only
 // one that matters. Used by the GitHub workflow;
-// locally: npm run test:obsidian (needs a display, and access to Obsidian's downloads).
+// locally: npm run test:obsidian, which runs it in a Linux VM on its own virtual screen
+// (tools/vm.mjs), never on the author's.
 import path from 'path';
 import { joinParts } from './tests/obsidian/parts.mjs';
 

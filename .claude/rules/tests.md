@@ -17,10 +17,17 @@ paths:
   means: `tests/obsidian/guides.mjs` audits every guide and indent on
   screen against the outline's indentation alone, in each look, mode and
   cursor place; a list drawing change adds its shape to its notes.
-- The Obsidian specs run on GitHub, never on the author's screen: commit,
-  then `npm run test:remote` (the commit on the branch test-run; nothing is
-  released). A test CI lists as flaky (passed only on its retry) is a
-  failure: a new or changed `it` is fixed until it passes on its first try.
+- A new or changed `it` in Obsidian is run three times with no retry before
+  it is committed: `for i in 1 2 3; do WDIO_RETRIES=0 npm run test:obsidian
+  -- --spec tests/obsidian/x.e2e.mjs || break; done`. CI's one retry hides a
+  flake; this finds it first. They run in the Linux VM (tools/vm.mjs), never
+  on the author's screen; `npm run test:remote` runs them on GitHub.
+- To try something in the real app before or instead of writing an `it`, use
+  the `obsidian-vm` MCP server (tools/obsidian-mcp.mjs): a sandboxed Obsidian
+  in the VM with a copy of the test vault and the plugin as built: `start`,
+  then `eval`, `keys`, `click`, `screenshot`, `logs`; `reload` after a change.
+  Without the server loaded: `node tools/obsidian-mcp.mjs <tool> '<json>'`.
+  What it shows is checked; what must stay so becomes an `it`.
 - A test that fails is read from its own lines (`tests/run.js` prints only
   failures, without Node's frames); rerun only the suite or spec that failed.
 - A shot is looked at only when the look changed, and only through `npm run

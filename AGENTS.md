@@ -96,11 +96,11 @@ something away.
 - Bring a better idea when you see one: say it in a line; build it when it
   is small and keeps the principles; ask first when it is big.
 - Test in rising order: `node tests/run.js <suite>` while working, `npm
-  run check` once at the end (`-- --screenshots` when the look changed).
-  When it meets Obsidian's DOM, styles or editor, commit, then `npm run
-  test:remote`: GitHub runs every Obsidian spec off the author's screen,
-  on the branch test-run, which never releases. Never run Obsidian on the
-  author's screen. `npm run digest` says what changed without the diff.
+  run check` once at the end (`-- --screenshots` when the look changed,
+  `-- --obsidian` when it meets Obsidian's DOM, styles or editor; one spec:
+  `npm run test:obsidian -- --spec tests/obsidian/x.e2e.mjs`). Obsidian runs
+  in a Linux VM on its own virtual screen (tools/vm.mjs), never on the
+  author's. `npm run digest` says what changed without the diff.
   Never use the author's vault or Obsidian settings to try something.
 - Commit locally; push only when the author asks, with `npm run push`.
   A push to main releases (the `release-ci` skill).
