@@ -169,7 +169,7 @@ export class NotePages extends Feature {
     return [
       { id: 'next-page', name: 'Next page of this note', on: 'note', menu: false, when: has, run: (ctx) => this.step(ctx.file, 1) },
       { id: 'previous-page', name: 'Previous page of this note', on: 'note', menu: false, when: has, run: (ctx) => this.step(ctx.file, -1) },
-      { id: 'add-page', name: 'Add a page to this note', on: 'note', menu: 'Add a page…', run: (ctx) => this.addPageTo(ctx.file) },
+      { id: 'add-page', icon: 'book-plus', name: 'Add a page to this note', on: 'note', menu: 'Add a page…', run: (ctx) => this.addPageTo(ctx.file) },
     ];
   }
 }

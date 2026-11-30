@@ -4,7 +4,8 @@
 /* Obsidian's own menu, filled from one list a kind. Every feature's   */
 /* actions on a folder or a note join it, and for a note so do other   */
 /* plugins' entries (Obsidian's file-menu). Kin are fused into one     */
-/* entry that opens them: New, Open as, Properties, Sort by.           */
+/* entry that opens them: New, Open as, Properties, Share, Sort by.    */
+/* Each entry has its words and an icon, as Obsidian's own entries do. */
 /* ------------------------------------------------------------------ */
 
 import { Menu, TFolder } from 'obsidian';
@@ -15,22 +16,26 @@ import { ask, confirm } from '../ui/sheet.js';
 import { editFilter } from './filters.js';
 import { SORTS, isPinned, setSort, sortOf, togglePin } from './order.js';
 
-const entry = (menu, title, run, section = 'action', more) =>
+// An entry: its words, its icon (Obsidian's own set, as its own entries have), what it does.
+const entry = (menu, title, icon, run, section = 'action', more) =>
   menu.addItem((item) => {
-    item.setTitle(title).setSection(section).onClick(run);
+    item.setTitle(title).setIcon(icon).setSection(section).onClick(run);
     if (more) more(item);
   });
 
-/** Entries fused into one that opens them: [short title, whole title, run]. Where Obsidian gives no such entry, each stands alone, under its whole title. */
-function fuse(menu, title, section, entries) {
+/** Entries fused into one that opens them: [short title, whole title, icon, run]. Where Obsidian gives no such entry, each stands alone, under its whole title. */
+function fuse(menu, title, icon, section, entries) {
   let sub = null;
   menu.addItem((item) => {
-    item.setTitle(title).setSection(section);
+    item.setTitle(title).setIcon(icon).setSection(section);
     sub = submenu(item);
-    if (!sub) item.setTitle(entries[0][1]).onClick(entries[0][2]);
+    if (!sub) item.setTitle(entries[0][1]).setIcon(entries[0][2]).onClick(entries[0][3]);
   });
-  (sub ? entries : entries.slice(1)).forEach(([short, whole, run]) => entry(sub || menu, sub ? short : whole, run, section));
+  (sub ? entries : entries.slice(1)).forEach(([short, whole, glyph, run]) => entry(sub || menu, sub ? short : whole, glyph, run, section));
 }
+
+// Each order's icon in Sort by.
+const SORT_ICONS = { name: 'case-sensitive', modified: 'clock', created: 'calendar-plus', own: 'grip-vertical' };
 
 /** Asks for a new name and renames. */
 export async function renameEntry(plugin, target) {
@@ -65,27 +70,27 @@ export async function deleteEntry(plugin, target) {
 /** The menu of a folder. `screen` is the library screen it was asked from, if any. The vault's top has only what applies to it: new, and its order. */
 /** Rename, move and delete, last in a folder's menu and a note's. */
 function reorganise(menu, plugin, target) {
-  entry(menu, 'Rename…', () => renameEntry(plugin, target), 'danger');
-  entry(menu, 'Move to…', () => moveEntry(plugin, target), 'danger');
-  entry(menu, target instanceof TFolder ? 'Delete folder' : 'Delete note', () => deleteEntry(plugin, target), 'danger', (item) => typeof item.setWarning === 'function' && item.setWarning(true));
+  entry(menu, 'Rename…', 'pencil', () => renameEntry(plugin, target), 'danger');
+  entry(menu, 'Move to…', 'folder-input', () => moveEntry(plugin, target), 'danger');
+  entry(menu, target instanceof TFolder ? 'Delete folder' : 'Delete note', 'trash-2', () => deleteEntry(plugin, target), 'danger', (item) => typeof item.setWarning === 'function' && item.setWarning(true));
 }
 
 export function folderMenu(plugin, folder, screen) {
   const menu = new Menu();
   const top = folder.path === '/';
-  if (screen && !top) entry(menu, 'Open', () => screen.go(folder), 'open');
+  if (screen && !top) entry(menu, 'Open', 'folder-open', () => screen.go(folder), 'open');
   const newFolder = async () => {
     const name = await ask(plugin.app, { title: 'New folder', placeholder: 'Untitled', action: 'Make folder' });
     if (name) plugin.files.newFolder(folder, name);
   };
-  fuse(menu, 'New', 'new', [['Note', 'New note', () => plugin.files.newNote(folder)], ['Folder', 'New folder', newFolder]]);
-  if (!top) entry(menu, isPinned(plugin, folder) ? 'Unpin' : 'Pin', () => togglePin(plugin, folder));
-  if (screen) entry(menu, 'Filter…', () => editFilter(plugin, screen), 'view');
+  fuse(menu, 'New', 'plus', 'new', [['Note', 'New note', 'square-pen', () => plugin.files.newNote(folder)], ['Folder', 'New folder', 'folder-plus', newFolder]]);
+  if (!top) entry(menu, isPinned(plugin, folder) ? 'Unpin' : 'Pin', isPinned(plugin, folder) ? 'pin-off' : 'pin', () => togglePin(plugin, folder));
+  if (screen) entry(menu, 'Filter…', 'filter', () => editFilter(plugin, screen), 'view');
   menu.addItem((item) => {
-    item.setTitle('Sort by').setSection('action');
+    item.setTitle('Sort by').setIcon('arrow-up-down').setSection('action');
     const sub = submenu(item);
     if (!sub) return void item.onClick(() => setSort(plugin, folder, 'name'));
-    Object.keys(SORTS).forEach((by) => sub.addItem((s) => s.setTitle(SORTS[by]).setChecked(sortOf(plugin, folder) === by).onClick(() => setSort(plugin, folder, by))));
+    Object.keys(SORTS).forEach((by) => sub.addItem((s) => s.setTitle(SORTS[by]).setIcon(SORT_ICONS[by]).setChecked(sortOf(plugin, folder) === by).onClick(() => setSort(plugin, folder, by))));
   });
   if (top) return menu;
   addActionItems(menu, plugin.actions(), 'folder', { folder });
@@ -97,9 +102,9 @@ export function folderMenu(plugin, folder, screen) {
 export function noteMenu(plugin, file) {
   const menu = new Menu();
   const open = (leaf) => plugin.app.workspace.getLeaf(leaf).openFile(file);
-  entry(menu, 'Open', () => open(false), 'open');
-  entry(menu, 'Open in a new tab', () => open('tab'), 'open');
-  entry(menu, isPinned(plugin, file) ? 'Unpin' : 'Pin', () => togglePin(plugin, file));
+  entry(menu, 'Open', 'file', () => open(false), 'open');
+  entry(menu, 'Open in a new tab', 'file-plus', () => open('tab'), 'open');
+  entry(menu, isPinned(plugin, file) ? 'Unpin' : 'Pin', isPinned(plugin, file) ? 'pin-off' : 'pin', () => togglePin(plugin, file));
   addActionItems(menu, plugin.actions(), 'note', { file });
   reorganise(menu, plugin, file);
   plugin.app.workspace.trigger('file-menu', menu, file, 'design-redux-library');

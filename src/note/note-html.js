@@ -54,16 +54,6 @@ export class NoteHtml extends Feature {
 
   enable() {
     this.useEditor(htmlBlocksField(this.app, (state) => (fileOfState(state) || { path: '' }).path, isLive));
-    // In the note's text, its menu offers what Add HTML… offers.
-    this.listen(this.app.workspace, 'editor-menu', (menu, editor) => {
-      menu.addItem((i) => i.setTitle('Add HTML…').setSection('selection').onClick(() => this.addHtml(editor)));
-      const real = editor && typeof editor.getCursor === 'function' && typeof editor.getValue === 'function';
-      if (real && !editor.somethingSelected() && this.headingAt(editor) === editor.getCursor().line) menu.addItem((i) => i.setTitle('Put this section in…').setSection('selection').onClick(() => this.putSection(editor)));
-      if (real && this.blockHere(editor)) menu.addItem((i) => i.setTitle('Add another part like this one').setSection('selection').onClick(() => this.addLike(editor)));
-      if (!this.htmlHere(editor)) return;
-      menu.addItem((i) => i.setTitle('Change the HTML…').setSection('selection').onClick(() => this.changeHtml(editor)));
-      menu.addItem((i) => i.setTitle('Take the HTML off').setSection('selection').onClick(() => this.takeHtmlOff(editor)));
-    });
   }
 
   /** The editor: one of the parts HTML can add, chosen, and written in. */
@@ -302,11 +292,11 @@ export class NoteHtml extends Feature {
     const lineAt = (ctx) => ctx.editor.getLine(ctx.editor.getCursor().line);
     const onHeading = (ctx) => /^#{1,6}\s+\S|<hgroup>|<\/h[1-6]>|<\/?p>/.test(lineAt(ctx));
     return [
-      { id: 'add-html', name: 'Add HTML…', on: 'editor', menu: false, run: (ctx) => this.addHtml(ctx.editor) },
-      { id: 'put-section-in', name: 'Put this section in…', on: 'editor', menu: false, when: (ctx) => this.headingAt(ctx.editor) >= 0, run: (ctx) => this.putSection(ctx.editor) },
-      { id: 'add-part-like', name: 'Add another part like the one round the cursor', on: 'editor', menu: false, when: (ctx) => !!this.blockHere(ctx.editor), run: (ctx) => this.addLike(ctx.editor) },
-      { id: 'change-html', name: 'Change the HTML round the cursor…', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.changeHtml(ctx.editor) },
-      { id: 'take-html-off', name: 'Take the HTML off round the cursor, keeping its words', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.takeHtmlOff(ctx.editor) },
+      { id: 'add-html', rank: 1, icon: 'plus', name: 'Add HTML…', on: 'editor', group: 'HTML', menu: 'Add HTML…', run: (ctx) => this.addHtml(ctx.editor) },
+      { id: 'put-section-in', rank: 2, icon: 'panel-top', name: 'Put this section in…', on: 'editor', group: 'HTML', menu: 'Put this section in…', when: (ctx) => this.headingAt(ctx.editor) >= 0, run: (ctx) => this.putSection(ctx.editor) },
+      { id: 'add-part-like', rank: 3, icon: 'copy-plus', name: 'Add another part like the one round the cursor', on: 'editor', group: 'HTML', menu: 'Add another part like this one', when: (ctx) => !!this.blockHere(ctx.editor), run: (ctx) => this.addLike(ctx.editor) },
+      { id: 'change-html', rank: 4, icon: 'replace', name: 'Change the HTML round the cursor…', on: 'editor', group: 'HTML', menu: 'Change the HTML…', when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.changeHtml(ctx.editor) },
+      { id: 'take-html-off', rank: 7, icon: 'eraser', name: 'Take the HTML off round the cursor, keeping its words', on: 'editor', group: 'HTML', menu: 'Take the HTML off', when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.takeHtmlOff(ctx.editor) },
       { id: 'select-html-value', name: 'Select the next value of the HTML round the cursor', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.selectHtmlValue(ctx.editor) },
       { id: 'keep-html-part', name: 'Keep the selected HTML as a part of your own…', on: 'editor', menu: false, when: (ctx) => ctx.editor.somethingSelected(), run: (ctx) => this.keepPart(ctx.editor) },
       { id: 'forget-html-part', name: 'Forget an HTML part of your own…', on: 'app', menu: false, when: () => (this.settings.htmlParts || []).length > 0, run: () => this.forgetPart() },

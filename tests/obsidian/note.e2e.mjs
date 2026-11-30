@@ -1161,7 +1161,9 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
       editor.setCursor({ line: 2, ch: 4 });
       const menu = new obsidian.Menu();
       app.workspace.trigger('editor-menu', menu, editor, leaf.view);
-      const inMenu = (menu.items || []).some((i) => i.titleEl && i.titleEl.textContent === 'Add HTML…');
+      // Under the one HTML entry, which opens what applies there.
+      const html = (menu.items || []).find((i) => i.titleEl && i.titleEl.textContent === 'HTML');
+      const inMenu = !!html && ((html.submenu && html.submenu.items) || []).some((i) => i.titleEl && i.titleEl.textContent === 'Add HTML…');
       menu.hide && menu.hide();
       app.commands.executeCommandById('design-redux:add-html');
       await new Promise((r) => setTimeout(r, 300));

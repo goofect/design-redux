@@ -142,14 +142,15 @@ const liveCells = (feature) => ViewPlugin.fromClass(class {
   }
 });
 
+// Each edit: its kind, its command, its name, its entry in the text's menu (under Table), its icon.
 const EDITS = [
-  ['row-below', 'add-table-row', 'Add a row below in this table'],
-  ['remove-row', 'remove-table-row', 'Take this row out of the table'],
-  ['column-after', 'add-table-column', 'Add a column after in this table'],
-  ['remove-column', 'remove-table-column', 'Take this column out of the table'],
-  ['join-right', 'join-cell-right', 'Join this cell with the next one'],
-  ['join-down', 'join-cell-down', 'Join this cell with the one below'],
-  ['split', 'split-cell', 'Split this joined cell'],
+  ['row-below', 'add-table-row', 'Add a row below in this table', 'Add a row below', 'between-horizontal-end'],
+  ['remove-row', 'remove-table-row', 'Take this row out of the table', 'Take this row out', 'minus'],
+  ['column-after', 'add-table-column', 'Add a column after in this table', 'Add a column after', 'between-vertical-end'],
+  ['remove-column', 'remove-table-column', 'Take this column out of the table', 'Take this column out', 'minus'],
+  ['join-right', 'join-cell-right', 'Join this cell with the next one', 'Join with the next cell', 'merge'],
+  ['join-down', 'join-cell-down', 'Join this cell with the one below', 'Join with the cell below', 'merge'],
+  ['split', 'split-cell', 'Split this joined cell', 'Split this cell', 'split'],
 ];
 
 export class HtmlTables extends Feature {
@@ -236,10 +237,10 @@ export class HtmlTables extends Feature {
   actions() {
     const inTable = (ctx) => !!tableAt(ctx.editor.getValue(), ctx.editor.posToOffset(ctx.editor.getCursor('from')));
     const inMarkdownTable = (ctx) => !!markdownTableAt(ctx.editor.getValue().split('\n'), ctx.editor.getCursor().line);
-    return EDITS.map(([kind, id, name]) => ({ id, name, on: 'editor', menu: false, when: inTable, run: (ctx) => this.edit(ctx.editor, kind) })).concat([
-      { id: 'table-to-html', name: 'Turn this table into HTML, so its cells can be joined', on: 'editor', menu: false, when: inMarkdownTable, run: (ctx) => this.toHtml(ctx.editor) },
-      { id: 'table-to-markdown', name: 'Turn this table back into Markdown', on: 'editor', menu: false, when: inTable, run: (ctx) => this.toMarkdown(ctx.editor) },
-      { id: 'sort-table', name: 'Sort this table by the cursor’s column', on: 'editor', menu: false, when: (ctx) => inMarkdownTable(ctx) || inTable(ctx), run: (ctx) => this.sort(ctx.editor) },
+    return EDITS.map(([kind, id, name, menu, icon]) => ({ id, rank: 2, icon, name, on: 'editor', group: 'Table', menu, when: inTable, run: (ctx) => this.edit(ctx.editor, kind) })).concat([
+      { id: 'table-to-html', rank: 9, icon: 'code-xml', name: 'Turn this table into HTML, so its cells can be joined', on: 'editor', group: 'Table', menu: 'Turn into HTML, to join cells', when: inMarkdownTable, run: (ctx) => this.toHtml(ctx.editor) },
+      { id: 'table-to-markdown', rank: 9, icon: 'file-text', name: 'Turn this table back into Markdown', on: 'editor', group: 'Table', menu: 'Turn back into Markdown', when: inTable, run: (ctx) => this.toMarkdown(ctx.editor) },
+      { id: 'sort-table', rank: 1, icon: 'arrow-up-down', name: 'Sort this table by the cursor’s column', on: 'editor', group: 'Table', menu: 'Sort by this column', when: (ctx) => inMarkdownTable(ctx) || inTable(ctx), run: (ctx) => this.sort(ctx.editor) },
     ]);
   }
 }

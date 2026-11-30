@@ -50,8 +50,13 @@ ActionsMenu.title = 'Actions menu';
 ActionsMenu.section = 'Tools';
 ActionsMenu.about = 'One menu of everything the plugin can do.';
 
-/** Entries of Obsidian's own menus for its properties block, which the look hides: they would act on nothing to be seen. */
-export const HIDDEN_MENU_ITEMS = ['Rename property', 'Add file property'];
+/**
+ * Entries of Obsidian's own menus for what the look hides, which would act on nothing to be seen: its properties
+ * block, and its file list (the sidebar is the library's tree).
+ */
+export const HIDDEN_MENU_ITEMS = ['Rename property', 'Add file property', 'Reveal file in navigation'];
+// Obsidian's entries that say again what one of the plugin's in the same menu says: [Obsidian's, the plugin's].
+export const SAID_TWICE = [['Move file to...', 'Move to…'], ['Move folder to...', 'Move to…']];
 
 /**
  * The menu filter. Obsidian's own context menu is the better menu, so it is
@@ -62,9 +67,12 @@ export class MenuFilter extends Feature {
   enable() {
     const mark = (menu) => {
       if (!menu.classList || !menu.classList.contains('menu')) return;
-      Array.from(menu.querySelectorAll('.menu-item')).forEach((item) => {
+      const items = Array.from(menu.querySelectorAll('.menu-item'));
+      const titles = new Set(items.map((item) => (item.querySelector('.menu-item-title') || { textContent: '' }).textContent.trim()));
+      items.forEach((item) => {
         const title = item.querySelector('.menu-item-title');
-        if (title && HIDDEN_MENU_ITEMS.includes(title.textContent.trim())) item.classList.add('dr-menu-hidden');
+        const words = title && title.textContent.trim();
+        if (words && (HIDDEN_MENU_ITEMS.includes(words) || SAID_TWICE.some(([theirs, ours]) => theirs === words && titles.has(ours)))) item.classList.add('dr-menu-hidden');
       });
     };
     // In every window, a menu is added straight to the body: only the body's own children are watched, never what is under them.
@@ -79,7 +87,7 @@ export class MenuFilter extends Feature {
 }
 MenuFilter.title = 'Menu filter';
 MenuFilter.section = 'Tools';
-MenuFilter.about = 'Leaves the entries that only repeat the plugin’s own out of Obsidian’s menus.';
+MenuFilter.about = 'Leaves out of Obsidian’s menus the entries that act on what the look hides, or say again what the plugin’s own say.';
 
 /** The pane in front fills the screen (the browser's full screen of its content); the same command, or Escape, gives it back. */
 export class FullPane extends Feature {

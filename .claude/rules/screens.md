@@ -43,7 +43,9 @@ paths:
   editor line's style is beaten only by a line decoration's.
 - Glyphs: `assets/icons/actions/*.svg`, one file each, bundled as `dr:icons`,
   held to the icon grammar by `tests/test_glyphs.js`. A plugin control never
-  shows one of Obsidian's icons.
+  shows one of Obsidian's icons. A menu entry is no control of the plugin's:
+  it is Obsidian's, and has an icon from Obsidian's set (an action's `icon`,
+  a group's in `GROUP_ICONS`); `app.e2e.mjs` checks every entry draws one.
 - `tests/_specimen.html` (`npm run specimen`, not committed) shows every
   glyph, component and screen; `npm run screenshots` compares it with the
   approved images. A new screen is added to it (`tools/specimen/`).

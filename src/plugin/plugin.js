@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Plugin, TFile, TFolder } from 'obsidian';
-import { actionCommand } from '../core/actions.js';
+import { actionCommand, addActionItems } from '../core/actions.js';
 import { Files } from '../core/files.js';
 import { registerGlyphs, unregisterGlyphs } from '../core/icons.js';
 import { LibraryIndex } from '../core/index.js';
@@ -31,6 +31,10 @@ export class DesignRedux extends Plugin {
     this.actions().forEach((action) => {
       if (action.palette !== false) this.addCommand(actionCommand(this, action));
     });
+    // The text's menu: what acts on the note being written in, each group (HTML, Table) one entry that opens it.
+    this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, info) => {
+      if (editor && typeof editor.getCursor === 'function') addActionItems(menu, this.actions(), 'editor', { editor, view: info, file: info && info.file, from: 'menu' }, 'selection');
+    }));
     this.addSettingTab(new SettingsTab(this.app, this));
     // Watched once the layout is ready: while it loads, Obsidian reports every file in the vault as made.
     this.app.workspace.onLayoutReady(() => {

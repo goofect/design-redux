@@ -71,8 +71,8 @@ export class NoteOut extends Feature {
 
   actions() {
     return [
-      { id: 'export-web-page', name: 'Export this note as a web page', on: 'note', section: 'action', run: (ctx) => this.exportPage(ctx.file) },
-      { id: 'copy-note-formatted', name: 'Copy note as formatted text', on: 'note', section: 'action', run: (ctx) => this.copyFormatted(ctx.file) },
+      { id: 'export-web-page', rank: 1, icon: 'globe', name: 'Export this note as a web page', on: 'note', section: 'action', group: 'Share', menu: 'Export as a web page', run: (ctx) => this.exportPage(ctx.file) },
+      { id: 'copy-note-formatted', rank: 2, icon: 'clipboard-copy', name: 'Copy note as formatted text', on: 'note', section: 'action', group: 'Share', menu: 'Copy as formatted text', run: (ctx) => this.copyFormatted(ctx.file) },
     ];
   }
 }

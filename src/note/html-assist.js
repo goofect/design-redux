@@ -279,10 +279,10 @@ export class HtmlAssist extends Feature {
     const inHtml = (ctx) => !!htmlAt(ctx.editor.getValue(), ctx.editor.posToOffset(ctx.editor.getCursor('from')));
     return [
       { id: 'suggest-html', name: 'Suggest HTML at the cursor, or round the selection', on: 'editor', menu: false, run: (ctx) => this.suggestHere(ctx.editor) },
-      { id: 'style-html', name: 'Style the HTML round the cursor…', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.styleHtml(ctx.editor) },
-      { id: 'check-html', name: 'Check the HTML in this note', on: 'editor', menu: false, run: (ctx) => this.checkHtml(ctx.editor) },
+      { id: 'style-html', rank: 5, icon: 'palette', name: 'Style the HTML round the cursor…', on: 'editor', group: 'HTML', menu: 'Style the HTML…', when: inHtml, run: (ctx) => this.styleHtml(ctx.editor) },
+      { id: 'check-html', rank: 10, icon: 'check-check', name: 'Check the HTML in this note', on: 'editor', group: 'HTML', menu: 'Check the HTML', run: (ctx) => this.checkHtml(ctx.editor) },
       { id: 'expand-html-abbreviation', name: 'Write out the HTML abbreviation before the cursor', on: 'editor', menu: false, run: (ctx) => this.expand(ctx.editor) },
-      { id: 'html-to-markdown', name: 'Turn the selected HTML into Markdown', on: 'editor', menu: false, when: (ctx) => ctx.editor.somethingSelected(), run: (ctx) => this.toMarkdown(ctx.editor) },
+      { id: 'html-to-markdown', rank: 8, icon: 'file-text', name: 'Turn the selected HTML into Markdown', on: 'editor', group: 'HTML', menu: 'Turn into Markdown', when: (ctx) => ctx.editor.somethingSelected(), run: (ctx) => this.toMarkdown(ctx.editor) },
     ];
   }
 }

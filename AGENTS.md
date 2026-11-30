@@ -59,7 +59,10 @@ something away.
 7. **Say it with characters before glyphs.** A folder that holds more ends in
    a slash ("Politics/"). Where a word or a character will do, no icon. The
    plugin's few glyphs are for tools that have no plain word (a map's fit,
-   zoom, fold).
+   zoom, fold). One place has both: a menu. Each of the plugin's entries in
+   one has its words and an icon from Obsidian's own set, as Obsidian's
+   entries beside it do; kin go under one entry that opens them (HTML,
+   Table, Properties, Share), so a menu stays short.
 8. **No buttons at rest.** The library's panes show none; the sidebar's head
    holds one underlined word, Settings, since the bare workspace hides
    Obsidian's own. Everything else is

@@ -12,7 +12,9 @@
 /* Commands are made from the list (the id is the old plugin's: a      */
 /* hotkey hangs on it), and so are the entries of a menu of that       */
 /* thing. `menu: false` keeps one off menus; `palette: false` off the  */
-/* command palette.                                                    */
+/* command palette. In a menu an entry has its words and an `icon`     */
+/* (Obsidian's own set, as its own entries have), and the actions of   */
+/* one `group` are one entry that opens them, with the group's icon.   */
 /* ------------------------------------------------------------------ */
 
 import { MarkdownView, TFile, TFolder } from 'obsidian';
@@ -71,6 +73,9 @@ export function submenu(item) {
   return typeof item.setSubmenu === 'function' ? item.setSubmenu() : null;
 }
 
+// The icon of an entry that opens a group's actions.
+export const GROUP_ICONS = { Properties: 'list', 'Open as': 'layout-grid', Share: 'share', HTML: 'code-xml', Table: 'table' };
+
 /**
  * Adds to a menu the actions that act on `on` and apply to `ctx`. Actions of
  * one `group` ("Properties") are fused into one entry that opens them; where
@@ -78,22 +83,25 @@ export function submenu(item) {
  * each. Returns how many actions.
  */
 export function addActionItems(menu, actions, on, ctx, section = 'action') {
-  const apply = actions.filter((a) => (a.on || 'app') === on && a.menu !== false && applies(a, ctx));
+  const apply = actions.filter((a) => (a.on || 'app') === on && a.menu !== false && !(a.feature && a.feature.on === false) && applies(a, ctx));
   const dress = (item, action, before = '') => {
     item.setTitle(before + (typeof action.menu === 'string' ? action.menu : action.name)).setSection(action.section || section);
+    if (action.icon) item.setIcon(action.icon);
     if (action.danger && typeof item.setWarning === 'function') item.setWarning(true);
     if (action.checked && typeof item.setChecked === 'function') item.setChecked(!!action.checked(ctx));
     item.onClick(() => action.run(Object.assign({ from: 'menu' }, ctx)));
   };
   const fused = new Set();
   apply.forEach((action) => {
-    const kin = action.group ? apply.filter((a) => a.group === action.group) : [];
+    // A group's actions in their `rank` (what adds, then what changes, then the rest), else as listed.
+    const kin = action.group ? apply.filter((a) => a.group === action.group).map((a, i) => [a, i]).sort((x, y) => ((x[0].rank || 99) - (y[0].rank || 99)) || x[1] - y[1]).map(([a]) => a) : [];
     if (kin.length < 2) return void menu.addItem((item) => dress(item, action));
     if (fused.has(action.group)) return;
     fused.add(action.group);
     let sub = null;
     menu.addItem((item) => {
       item.setTitle(action.group).setSection(action.section || section);
+      if (GROUP_ICONS[action.group]) item.setIcon(GROUP_ICONS[action.group]);
       sub = submenu(item);
       if (!sub) dress(item, kin[0], `${action.group}: `);
     });

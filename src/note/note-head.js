@@ -104,7 +104,7 @@ export class NotePage extends Feature {
     this.redrawOn(ws, ['file-open', 'layout-change', 'design-redux:settings', 'design-redux:renamed', 'design-redux:page'], draw);
     this.listen(ws, 'design-redux:props', (file) => viewsOf(this.app, file).forEach((view) => this.draw(view)));
     // In the note itself: its text's menu and its tab's offer Add a property, which opens the row under its title.
-    const offer = (menu, file) => file instanceof TFile && file.extension === 'md' && menu.addItem((i) => i.setTitle('Add a property').setSection('action').onClick(() => this.addTo(file)));
+    const offer = (menu, file) => file instanceof TFile && file.extension === 'md' && menu.addItem((i) => i.setTitle('Add a property').setIcon('circle-plus').setSection('action').onClick(() => this.addTo(file)));
     this.listen(ws, 'editor-menu', (menu, editor, info) => offer(menu, info && info.file));
     this.listen(ws, 'file-menu', (menu, file, source) => (source === 'tab-header' || source === 'more-options') && offer(menu, file));
     this.add(() => noteViews(this.app).forEach((view) => {
@@ -157,9 +157,9 @@ export class NotePage extends Feature {
 
   actions() {
     return [
-      { id: 'add-property', name: 'Add a property to this note', on: 'note', group: 'Properties', menu: 'Add a property', run: (ctx) => this.addTo(ctx.file) },
+      { id: 'add-property', icon: 'circle-plus', name: 'Add a property to this note', on: 'note', group: 'Properties', menu: 'Add a property', run: (ctx) => this.addTo(ctx.file) },
       // In a folder, the properties listed first there; at the vault's top, everywhere's.
-      { id: 'panel-folder-properties', name: 'Properties listed first in this folder…', on: 'folder', group: 'Properties', menu: 'Listed first…', run: async (ctx) => {
+      { id: 'panel-folder-properties', icon: 'list-start', name: 'Properties listed first in this folder…', on: 'folder', group: 'Properties', menu: 'Listed first…', run: async (ctx) => {
         const top = ctx.folder.path === '/';
         const views = Object.assign({}, this.settings.panelFolderViews);
         const now = views[ctx.folder.path];

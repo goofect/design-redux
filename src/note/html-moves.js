@@ -214,10 +214,10 @@ export class HtmlMoves extends Feature {
     return [
       { id: 'select-html-wider', name: 'Select the HTML round the cursor, wider each time', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.wider(ctx.editor) },
       { id: 'go-to-other-tag', name: 'Go to the other tag of the HTML round the cursor', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.toOther(ctx.editor) },
-      { id: 'rename-html', name: 'Rename the HTML round the cursor…', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.rename(ctx.editor) },
+      { id: 'rename-html', rank: 6, icon: 'pencil', name: 'Rename the HTML round the cursor…', on: 'editor', group: 'HTML', menu: 'Rename the tag…', when: inHtml, run: (ctx) => this.rename(ctx.editor) },
       { id: 'move-html-up', name: 'Move the HTML round the cursor up', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.move(ctx.editor, -1) },
       { id: 'move-html-down', name: 'Move the HTML round the cursor down', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.move(ctx.editor, 1) },
-      { id: 'paste-html', name: 'Paste keeping its HTML', on: 'editor', menu: false, run: (ctx) => this.paste(ctx.editor) },
+      { id: 'paste-html', rank: 9, icon: 'clipboard-paste', name: 'Paste keeping its HTML', on: 'editor', group: 'HTML', menu: 'Paste keeping its HTML', run: (ctx) => this.paste(ctx.editor) },
     ];
   }
 }

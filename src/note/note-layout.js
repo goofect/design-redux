@@ -52,7 +52,7 @@ export class NoteLayout extends Feature {
 
   actions() {
     return [
-      { id: 'set-note-layout', name: 'Set this note’s layout…', on: 'note', section: 'action', run: (ctx) => this.setLayout(ctx.file) },
+      { id: 'set-note-layout', icon: 'layout-template', name: 'Set this note’s layout…', on: 'note', section: 'action', run: (ctx) => this.setLayout(ctx.file) },
     ];
   }
 }

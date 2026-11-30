@@ -292,6 +292,55 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(seen.props).toContain('Schema…');
   });
 
+  it('gives every entry it puts in a menu its words and an icon; the text\'s menu one HTML entry, opening what applies there, and Obsidian\'s entries that say the same again left out', async function () {
+    const seen = await browser.executeObsidian(async ({ app, obsidian }) => {
+      const items = (m) => (m && Array.isArray(m.items) ? m.items.filter((i) => i.titleEl) : []);
+      const words = (m) => items(m).map((i) => i.titleEl.textContent);
+      // An entry with no icon drawn, in a menu or a menu it opens.
+      const bare = (m) => items(m).flatMap((i) => (i.iconEl && i.iconEl.querySelector('svg') ? [] : [i.titleEl.textContent]).concat(bare(i.submenu)));
+      const shown = async (el) => {
+        const proto = obsidian.Menu.prototype;
+        const was = proto.showAtMouseEvent;
+        let menu = null;
+        proto.showAtMouseEvent = function () { menu = this; return this; };
+        try {
+          el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        } finally {
+          proto.showAtMouseEvent = was;
+        }
+        return menu;
+      };
+      const text = '# Plan\n\n<div>\n\nIn a box\n\n</div>\n';
+      let file = app.vault.getAbstractFileByPath('Politics/Menus.md');
+      if (file) await app.vault.modify(file, text);
+      else file = await app.vault.create('Politics/Menus.md', text);
+      const leaf = app.workspace.getLeaf(false);
+      await leaf.openFile(file, { state: { mode: 'source' } });
+      leaf.view.editor.setCursor({ line: 4, ch: 2 });
+      const editorMenu = new obsidian.Menu();
+      app.workspace.trigger('editor-menu', editorMenu, leaf.view.editor, leaf.view);
+      const html = items(editorMenu).find((i) => i.titleEl.textContent === 'HTML');
+      app.commands.executeCommandById('design-redux:open-library');
+      await new Promise((r) => setTimeout(r, 500));
+      const folderRow = document.querySelector('[role="treeitem"][data-path]:not([data-path="/"])');
+      const folderMenu = folderRow && await shown(folderRow);
+      folderRow.click();
+      await new Promise((r) => setTimeout(r, 500));
+      const noteRow = Array.from(document.querySelectorAll('.workspace-leaf.mod-active .dr-row')).find((r) => !r.classList.contains('dr-tree-row'));
+      const noteMenu = noteRow && await shown(noteRow);
+      return {
+        editorTop: words(editorMenu), inHtml: words(html && html.submenu), note: words(noteMenu),
+        bare: [editorMenu, folderMenu, noteMenu].flatMap((m) => bare(m)),
+      };
+    });
+    expect(seen.bare).toEqual([]);
+    expect(seen.editorTop.filter((t) => t === 'HTML')).toHaveLength(1);
+    ['Add HTML…', 'Change the HTML…', 'Take the HTML off', 'Add another part like this one'].forEach((t) => expect(seen.inHtml).toContain(t));
+    expect(seen.editorTop).not.toContain('Add HTML…');
+    expect(seen.note).toContain('Share');
+    expect(seen.note).toContain('Move to…');
+  });
+
   it('shows the main area\'s tabs as words: each as wide as its name, grey, the one in front ink; no close button, and no tab in the sidebar', async function () {
     const seen = await browser.executeObsidian(async ({ app }) => {
       const files = app.vault.getMarkdownFiles().slice(0, 3);

@@ -286,7 +286,7 @@ export class Graph3D extends Feature {
   actions() {
     return [
       { id: 'open-graph-3d', name: 'Open 3D graph', run: () => this.open(null) },
-      { id: 'open-graph-3d-local', name: 'Open 3D graph around this note', on: 'note', menu: '3D graph around this note', run: (ctx) => this.open(ctx.file) },
+      { id: 'open-graph-3d-local', icon: 'orbit', name: 'Open 3D graph around this note', on: 'note', menu: '3D graph around this note', run: (ctx) => this.open(ctx.file) },
       { id: 'toggle-graph-3d', name: 'Switch the graph between 2D and 3D', run: () => this.swap() },
     ];
   }
