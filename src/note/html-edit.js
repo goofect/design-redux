@@ -1,0 +1,123 @@
+/* ------------------------------------------------------------------ */
+/* The HTML round the cursor, as text: found, taken off, its values    */
+/*                                                                     */
+/* An element is found from its tags in the note's text, the          */
+/* innermost one the cursor is in; taken off, its words are kept (a   */
+/* summary, a legend or a caption as a line of their own) and the      */
+/* Markdown inside a block stays Markdown. Its values (a style's,      */
+/* an attribute's) are where a person types over one. Code, the        */
+/* properties and words in backticks are passed over.                  */
+/* ------------------------------------------------------------------ */
+
+import { codeLines } from '../core/text.js';
+
+// Elements with no closing tag.
+const VOID = new Set(['area', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+// Elements whose words are a label of the one they are in: kept as a line of their own when it is taken off.
+const LABELS = new Set(['summary', 'legend', 'figcaption', 'caption']);
+const TAG = /<(\/?)([a-z][a-z0-9]*)\b(?:"[^"]*"|'[^']*'|[^'">])*?(\/?)>/gi;
+
+/** Where code is in `text`, as [from, to] offsets: fenced lines, the properties, words in backticks. */
+function codeSpans(text) {
+  const lines = text.split('\n');
+  const code = codeLines(lines);
+  const out = [];
+  let at = 0;
+  lines.forEach((line, i) => {
+    if (code.has(i)) out.push([at, at + line.length]);
+    else for (const m of line.matchAll(/`+[^`]*`+/g)) out.push([at + m.index, at + m.index + m[0].length]);
+    at += line.length + 1;
+  });
+  return out;
+}
+
+/**
+ * The elements written in `text`: [{ name, from, openTo, closeFrom, to }], `from`/`openTo` its opening tag,
+ * `closeFrom`/`to` its closing one (the same as `openTo` for an element with none).
+ */
+export function htmlElements(text) {
+  const code = codeSpans(text);
+  const inCode = (i) => code.some(([a, b]) => i >= a && i < b);
+  const out = [];
+  const open = [];
+  for (const m of text.matchAll(TAG)) {
+    if (inCode(m.index)) continue;
+    const name = m[2].toLowerCase();
+    const end = m.index + m[0].length;
+    if (!m[1]) {
+      if (VOID.has(name) || m[3]) out.push({ name, from: m.index, openTo: end, closeFrom: end, to: end });
+      else open.push({ name, from: m.index, openTo: end });
+      continue;
+    }
+    const at = open.map((o) => o.name).lastIndexOf(name);
+    if (at < 0) continue;
+    const el = open[at];
+    open.length = at;
+    out.push(Object.assign(el, { closeFrom: m.index, to: end }));
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+/** The innermost element `offset` is in (its tags included), or null. A label (a summary, a legend) gives the element it labels. */
+export function htmlAt(text, offset) {
+  const round = htmlElements(text).filter((e) => e.from <= offset && offset <= e.to && !LABELS.has(e.name) && e.name !== 'rt');
+  return round.length ? round.reduce((a, b) => (b.to - b.from < a.to - a.from ? b : a)) : null;
+}
+
+/** Whether an element is written on lines of its own: its tags start and end their lines. */
+export function isBlockElement(text, el) {
+  const lineStart = text.lastIndexOf('\n', el.from - 1) + 1;
+  const lineEnd = text.indexOf('\n', el.to);
+  return !text.slice(lineStart, el.from).trim() && !text.slice(el.to, lineEnd < 0 ? text.length : lineEnd).trim();
+}
+
+const stripTags = (t) => t.replace(TAG, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** What an element holds, as the words it keeps when its HTML is taken off: its labels a line each, an annotation (<rt>) dropped. */
+export function innerOf(text, el) {
+  let inner = text.slice(el.openTo, el.closeFrom);
+  const kids = htmlElements(inner).filter((k) => LABELS.has(k.name) || k.name === 'rt');
+  // From the last, so the places found stay true.
+  kids.sort((a, b) => b.from - a.from).forEach((k) => {
+    const words = k.name === 'rt' ? '' : stripTags(inner.slice(k.openTo, k.closeFrom)).trim();
+    // A label on a line of its own stays a line, a blank one after it: the Markdown after it is a block of its own.
+    const own = words && isBlockElement(inner, k) && /^\n?[^\n\s]/.test(inner.slice(k.to, k.to + 2)) ? '\n' : '';
+    inner = inner.slice(0, k.from) + words + own + inner.slice(k.to);
+  });
+  if (!isBlockElement(text, el)) return inner;
+  return inner.replace(/^\s*\n|\n\s*$/g, '');
+}
+
+/** `text` with the element's HTML taken off: { text, from, to }, `from`/`to` where its words now are. */
+export function takeOff(text, el) {
+  const words = innerOf(text, el);
+  return { text: text.slice(0, el.from) + words + text.slice(el.to), from: el.from, to: el.from + words.length };
+}
+
+/**
+ * The values in an element's opening tag a person may change: [from, to] in `text`, in order. A style's values
+ * are each property's; another attribute's is its whole value. The tag's name and the attributes' names are not.
+ */
+export function htmlValues(text, el) {
+  const tag = text.slice(el.from, el.openTo);
+  const out = [];
+  for (const a of tag.matchAll(/\s([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    const value = a[2] !== undefined ? a[2] : a[3] !== undefined ? a[3] : a[4];
+    const start = el.from + a.index + a[0].length - value.length - (a[4] !== undefined ? 0 : 1);
+    if (a[1].toLowerCase() !== 'style') {
+      out.push([start, start + value.length]);
+      continue;
+    }
+    for (const p of value.matchAll(/([a-z-]+)\s*:\s*([^;]*[^;\s])/gi)) {
+      const from = start + p.index + p[0].length - p[2].length;
+      out.push([from, from + p[2].length]);
+    }
+  }
+  return out;
+}
+
+/** The value after `offset` in the element's tag (the first again after the last), or null when it has none. */
+export function nextValue(text, el, offset) {
+  const values = htmlValues(text, el);
+  return values.find(([from]) => from > offset) || values[0] || null;
+}

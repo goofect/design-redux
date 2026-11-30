@@ -16,6 +16,9 @@
 /*     and lowered.                                                    */
 /*   A disclosure: <details>, its first line the <summary>.            */
 /*   A heading group: <hgroup>, a heading and the line under it.       */
+/*   The HTML round the cursor taken off (its words kept), changed     */
+/*     for another part round the same words, or its values selected   */
+/*     one by one to type over (html-edit.js).                         */
 /*   A progress bar: <progress value max>, set by the person: in       */
 /*     reading view with the arrows, Home, End or a press along it,    */
 /*     the value written back into the text; in the editor, stepped.  */
@@ -25,6 +28,7 @@ import { Feature } from '../core/feature.js';
 import { choose } from '../ui/choose.js';
 import { fileOfState, isLive } from './editor-state.js';
 import { htmlBlocksField, renderHtmlBlocks } from './html-draw.js';
+import { htmlAt, innerOf, isBlockElement, nextValue, takeOff } from './html-edit.js';
 import { HTML_PARTS, SCRIPT_MARKS, clampProgress, findScripts, isBlockHtml, progressBars, progressStep, progressTag, setProgress, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
 import { redrawSoon } from './reading-runs.js';
 
@@ -43,7 +47,12 @@ export class NoteHtml extends Feature {
   enable() {
     this.useEditor(htmlBlocksField(this.app, (state) => (fileOfState(state) || { path: '' }).path, isLive));
     // In the note's text, its menu offers what Add HTML… offers.
-    this.listen(this.app.workspace, 'editor-menu', (menu, editor) => menu.addItem((i) => i.setTitle('Add HTML…').setSection('selection').onClick(() => this.addHtml(editor))));
+    this.listen(this.app.workspace, 'editor-menu', (menu, editor) => {
+      menu.addItem((i) => i.setTitle('Add HTML…').setSection('selection').onClick(() => this.addHtml(editor)));
+      if (!this.htmlHere(editor)) return;
+      menu.addItem((i) => i.setTitle('Change the HTML…').setSection('selection').onClick(() => this.changeHtml(editor)));
+      menu.addItem((i) => i.setTitle('Take the HTML off').setSection('selection').onClick(() => this.takeHtmlOff(editor)));
+    });
   }
 
   /** The editor: one of the parts HTML can add, chosen, and written in. */
@@ -80,6 +89,47 @@ export class NoteHtml extends Feature {
     editor.replaceRange(before + text + after, start, end);
     if (select) editor.setSelection(at(base, select[0]), at(base, select[1]));
     else editor.setCursor(at(base, text.length));
+  }
+
+  /** The editor: the element the cursor is in, with the note's text, or null. */
+  htmlHere(editor) {
+    if (!editor || typeof editor.getValue !== 'function') return null;
+    const text = editor.getValue();
+    const el = htmlAt(text, editor.posToOffset(editor.getCursor('from')));
+    return el && { text, el, pos: (i) => editor.offsetToPos(i) };
+  }
+
+  /** The editor: the HTML round the cursor taken off, its words kept and left selected. */
+  takeHtmlOff(editor) {
+    const here = this.htmlHere(editor);
+    if (!here) return false;
+    const out = takeOff(here.text, here.el);
+    editor.replaceRange(out.text.slice(out.from, out.to), here.pos(here.el.from), here.pos(here.el.to));
+    editor.setSelection(editor.offsetToPos(out.from), editor.offsetToPos(out.to));
+    return true;
+  }
+
+  /** The editor: the HTML round the cursor changed for another part of the same kind (a block for a block), round the same words. */
+  async changeHtml(editor) {
+    const here = this.htmlHere(editor);
+    if (!here) return false;
+    const block = isBlockElement(here.text, here.el);
+    const parts = HTML_PARTS.filter((p) => p.markup.includes('⟦') && isBlockHtml(p.markup) === block);
+    const part = await choose(this.app, parts, { placeholder: 'Change the HTML to…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
+    if (!part) return false;
+    const { text, select } = writeHtml(part.markup, innerOf(here.text, here.el));
+    editor.replaceRange(text, here.pos(here.el.from), here.pos(here.el.to));
+    if (select) editor.setSelection(editor.offsetToPos(here.el.from + select[0]), editor.offsetToPos(here.el.from + select[1]));
+    return true;
+  }
+
+  /** The editor: the next value of the HTML round the cursor (a style's, an attribute's) selected to type over. */
+  selectHtmlValue(editor) {
+    const here = this.htmlHere(editor);
+    const value = here && nextValue(here.text, here.el, editor.posToOffset(editor.getCursor('from')));
+    if (!value) return false;
+    editor.setSelection(here.pos(value[0]), here.pos(value[1]));
+    return true;
   }
 
   apply(editor, kind) {
@@ -238,6 +288,9 @@ export class NoteHtml extends Feature {
     const onBar = (ctx) => /<progress\b/i.test(lineAt(ctx));
     return [
       { id: 'add-html', name: 'Add HTML…', on: 'editor', menu: false, run: (ctx) => this.addHtml(ctx.editor) },
+      { id: 'change-html', name: 'Change the HTML round the cursor…', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.changeHtml(ctx.editor) },
+      { id: 'take-html-off', name: 'Take the HTML off round the cursor, keeping its words', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.takeHtmlOff(ctx.editor) },
+      { id: 'select-html-value', name: 'Select the next value of the HTML round the cursor', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.selectHtmlValue(ctx.editor) },
       { id: 'superscript', name: 'Superscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sup') },
       { id: 'subscript', name: 'Subscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sub') },
       { id: 'disclose-selection', name: 'Fold the selection under a summary, or open it again', on: 'editor', menu: false, run: (ctx) => this.disclose(ctx.editor) },
