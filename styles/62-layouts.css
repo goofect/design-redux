@@ -1,0 +1,73 @@
+/* ------------------------------------------------------------------ */
+/* A note's layout, the person's choice (Set this note's layout…)      */
+/*                                                                     */
+/* Each is a class the note's cssclasses property names, which         */
+/* Obsidian puts on the note's view, in both modes and in a PDF; the   */
+/* plugin's own, so it holds with the look off too, as the person's    */
+/* text does. The width is Obsidian's own measure, --file-line-width.  */
+/* ------------------------------------------------------------------ */
+
+/* Wide: the text as wide as the pane. */
+.dr-wide {
+  --file-line-width: 100%;
+}
+
+/* Narrow: a short line, for verse or a letter. */
+.dr-narrow {
+  --file-line-width: 32rem;
+}
+
+/* Centred: each line of the text set on the middle, a title page or a poem; the head over it (title, properties) as it is. */
+.dr-centred .markdown-preview-sizer > div:not(.mod-header),
+.dr-centred .cm-content {
+  text-align: center;
+}
+
+/* Printed or exported to PDF: each top heading opens a page; a heading stays with what follows it; no block split. */
+@media print {
+  /* A break before the first of all is no page: print leaves it out. */
+  .dr-print-ready h1 {
+    break-before: page;
+  }
+
+  .dr-print-ready h1,
+  .dr-print-ready h2,
+  .dr-print-ready h3,
+  .dr-print-ready h4,
+  .dr-print-ready h5,
+  .dr-print-ready h6 {
+    break-after: avoid;
+  }
+
+  .dr-print-ready p,
+  .dr-print-ready li,
+  .dr-print-ready table,
+  .dr-print-ready pre,
+  .dr-print-ready blockquote,
+  .dr-print-ready figure,
+  .dr-print-ready img,
+  .dr-print-ready details,
+  .dr-print-ready fieldset {
+    break-inside: avoid;
+  }
+
+  /* Two columns, printed: the text runs down one, then the other. */
+  .dr-print-columns .markdown-preview-sizer,
+  .dr-print-columns.markdown-preview-view {
+    columns: 2;
+    column-gap: 2rem;
+  }
+
+  .dr-print-columns h1,
+  .dr-print-columns h2,
+  .dr-print-columns h3,
+  .dr-print-columns h4,
+  .dr-print-columns h5,
+  .dr-print-columns h6,
+  .dr-print-columns pre,
+  .dr-print-columns table,
+  .dr-print-columns figure,
+  .dr-print-columns img {
+    break-inside: avoid;
+  }
+}

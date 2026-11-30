@@ -189,5 +189,27 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.strictEqual(top.getValue(), '<nav class="contents">\n\n- [[#Only]]\n\n</nav>\n\n# Only');
   });
 
+  await check('a note\'s layout written as its cssclasses: one put in or taken out, one width at a time, the person\'s own classes kept; the usual layout takes them all off', async () => {
+    assert.deepStrictEqual(dr.toggleLayout(['mine'], 'dr-wide'), ['mine', 'dr-wide']);
+    assert.deepStrictEqual(dr.toggleLayout(['dr-wide', 'dr-centred'], 'dr-narrow'), ['dr-centred', 'dr-narrow']);
+    assert.deepStrictEqual(dr.toggleLayout('dr-wide', 'dr-wide'), []);
+    assert.deepStrictEqual(dr.withoutLayouts(['dr-wide', 'mine', 'dr-print-ready']), ['mine']);
+
+    const w = await world({ 'L.md': '---\ncssclasses: mine\n---\ntext' });
+    const layout = feature(w, 'NoteLayout');
+    const pick = async (name) => {
+      const done = layout.actions().find((a) => a.id === 'set-note-layout').run({ file: w.file('L.md') });
+      await settle();
+      const m = front();
+      m.pick(m.getItems().find((l) => l.name.startsWith(name)));
+      await done;
+      return w.plugin.notes.get(w.file('L.md'), 'cssclasses');
+    };
+    assert.deepStrictEqual(await pick('Wide'), ['mine', 'dr-wide']);
+    assert.deepStrictEqual(await pick('Centred'), ['mine', 'dr-wide', 'dr-centred']);
+    assert.deepStrictEqual(await pick('Wide'), ['mine', 'dr-centred']);
+    assert.deepStrictEqual(await pick('The usual layout'), ['mine']);
+  });
+
   check.done();
 })();

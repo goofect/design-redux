@@ -121,4 +121,27 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     }), (l) => l && l.length === 2);
     expect(links).toEqual([['#one', true], ['#two', true]]);
   });
+
+  it('lays a note out as its cssclasses say, in reading view and the editor: wide as the pane, a narrow line, centred', async function () {
+    const measure = (mode) => browser.execute((mode) => {
+      const view = document.querySelector(`.workspace-leaf.mod-active ${mode === 'preview' ? '.markdown-preview-view' : '.markdown-source-view'}`);
+      const sizer = view && view.querySelector(mode === 'preview' ? '.markdown-preview-sizer' : '.cm-sizer');
+      const text = view && view.querySelector(mode === 'preview' ? '.markdown-preview-sizer > div:not(.mod-header):not(:empty)' : '.cm-content');
+      const head = view && view.querySelector('.dr-note-head');
+      if (!sizer || !text) return null;
+      return { classes: Array.from(view.classList).filter((c) => c.startsWith('dr-')).sort(), most: getComputedStyle(sizer).maxWidth, align: getComputedStyle(text).textAlign, head: head ? getComputedStyle(head).textAlign : null };
+    }, mode);
+    const set = async (classes, mode, most) => {
+      await openNote('Politics/Layout.md', `---\ncssclasses: [${classes.join(', ')}]\n---\n${'A line of the note that runs on and on. '.repeat(30)}\n`, mode);
+      return readUntil(() => measure(mode), (m) => m && m.classes.length === classes.length && m.most === most);
+    };
+    expect(await set(['dr-wide'], 'preview', '100%')).toEqual({ classes: ['dr-wide'], most: '100%', align: 'start', head: 'start' });
+    expect(await set(['dr-narrow'], 'preview', '512px')).toEqual({ classes: ['dr-narrow'], most: '512px', align: 'start', head: 'start' });
+    expect(await set(['dr-narrow', 'dr-centred'], 'source', '512px')).toEqual({ classes: ['dr-centred', 'dr-narrow'], most: '512px', align: 'center', head: 'start' });
+    await openNote('Politics/Layout.md', 'Centred\n', 'preview');
+    await browser.executeObsidian(async ({ app }) => app.fileManager.processFrontMatter(app.vault.getAbstractFileByPath('Politics/Layout.md'), (fm) => { fm.cssclasses = ['dr-centred']; }));
+    const centred = await readUntil(() => measure('preview'), (m) => m && m.classes.join() === 'dr-centred' && m.align === 'center');
+    expect([centred.align, centred.head]).toEqual(['center', 'start']);
+    await shot('note-layout-centred');
+  });
 });
