@@ -1125,8 +1125,11 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
       };
     });
     await browser.executeObsidian(async ({ app }) => {
+      // A fold opened before (for the reading view's shot) stays open, written in the note: closed again here.
+      const file = app.vault.getAbstractFileByPath('Politics/Holds.md');
+      await app.vault.modify(file, (await app.vault.read(file)).replace('<details open>', '<details>'));
       const leaf = app.workspace.getLeaf(false);
-      await leaf.openFile(app.vault.getAbstractFileByPath('Politics/Holds.md'), { state: { mode: 'source', source: false } });
+      await leaf.openFile(file, { state: { mode: 'source', source: false } });
       const editor = leaf.view.editor;
       editor.focus();
       editor.setCursor({ line: editor.lastLine(), ch: 0 });
@@ -1136,6 +1139,8 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     await $('.workspace-leaf.mod-active .dr-html-block summary').click();
     const opened = await readUntil(blocks, (b) => b.open === true);
     expect([opened.ours, opened.open, opened.source]).toEqual([1, true, false]);
+    // Opened, it stays so: written into the note.
+    expect(await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('<details open>'))).toContain('<details open>');
     await shot('note-html-holds-live');
     await $('.workspace-leaf.mod-active .dr-html-block details > p').click();
     expect((await readUntil(blocks, (b) => b.source === true)).ours).toBe(0);
