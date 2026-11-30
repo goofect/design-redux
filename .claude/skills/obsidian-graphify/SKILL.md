@@ -150,7 +150,7 @@ stand-in for Obsidian is not a use of it. Tests anywhere, and a top-level `tools
 Each link's `source_location` is its line (graphify prints `at=src/x.js:L12`). A use the
 text states (an import, a call with the name) is `EXTRACTED`. A use read from a name is
 `INFERRED`: an alias, `type: 'x'`, `icon: 'x'`, or an event on an emitter it can't tell.
-On Design Redux: 236 uses from 59 of its 99 files.
+On Design Redux: 253 uses from 64 of its 99 files.
 
 ## Serve it while you work (MCP)
 
@@ -222,13 +222,14 @@ How to read the answers:
 - **The runtime walk stops at depth 2**, and two levels deeper for the main services
   (workspace, vault, metadata cache, plugins, CSS, settings, views, keymap). It follows the
   class instances in a list or map of up to 40; a longer one is sampled, one instance of
-  each class (`metadata["<field>.sampled"]`).
+  each class (`metadata["<field>.sampled"]`). The person's data is counted, never listed: a
+  file or folder, anything keyed by a path, a file name or a content hash, the caches, the
+  hotkeys and each settings row (the rows section 12 reads come from the DOM of the
+  throwaway vault's Settings).
 - **The trace starts after layout-ready**, so events fired while the app starts aren't
   recorded; a class that overrides `trigger` without calling `Events`' own isn't either.
 - **The DOM regions are what the run opened.** `coverage.json` names the classes the app's
-  code makes that no step showed (most are states, mobile, and rarer modals and views). The person's data is counted, never listed: a
-  file or folder, anything keyed by a path, a file name or a content hash, the caches, the
-  hotkeys and each settings row.
+  code makes that no step showed (most are states, mobile, and rarer modals and views).
 - **Community names without a model can take two passes.** The first `cluster-only` may save
   "Community N" placeholders; the second names each after its hub. Both scripts run two, and
   clear the last clustering first (graphify refuses a graph that lost nodes).
