@@ -26,20 +26,29 @@ async function rendered(app, text, path, component, doc) {
   return Array.from(holder.childNodes);
 }
 
+/**
+ * Lines `from` up to `to` of `lines` drawn, as the nodes made: Markdown rendered by Obsidian, the elements holding
+ * Markdown among them (`blocks`, found in `lines`) each drawn whole.
+ */
+export async function drawLines(app, lines, from, to, blocks, path, component, doc) {
+  const out = [];
+  let at = from;
+  for (const block of blocks) {
+    out.push(...(await rendered(app, lines.slice(at, block.from).join('\n'), path, component, doc)));
+    out.push(...(await drawBlock(app, lines, block, path, component, doc)));
+    at = block.to + 1;
+  }
+  out.push(...(await rendered(app, lines.slice(at, to).join('\n'), path, component, doc)));
+  return out;
+}
+
 /** An element that holds Markdown (`block`, found in `lines`), drawn: its own tags rendered, and its Markdown rendered into it. */
-export async function drawBlock(app, lines, block, path, component, doc) {
-  const text = (from, to) => lines.slice(from, to).join('\n');
-  const head = await rendered(app, text(block.from, block.head + 1), path, component, doc);
+async function drawBlock(app, lines, block, path, component, doc) {
+  const head = await rendered(app, lines.slice(block.from, block.head + 1).join('\n'), path, component, doc);
   const box = head.find((n) => n.nodeType === 1 && n.tagName.toLowerCase() === block.name);
   // The element taken out by Obsidian's sanitizer: drawn as Obsidian draws it.
-  if (!box) return rendered(app, text(block.from, block.to + 1), path, component, doc);
-  let at = block.head + 1;
-  for (const inner of block.inner) {
-    box.append(...(await rendered(app, text(at, inner.from), path, component, doc)));
-    box.append(...(await drawBlock(app, lines, inner, path, component, doc)));
-    at = inner.to + 1;
-  }
-  box.append(...(await rendered(app, text(at, block.to), path, component, doc)));
+  if (!box) return rendered(app, lines.slice(block.from, block.to + 1).join('\n'), path, component, doc);
+  box.append(...(await drawLines(app, lines, block.head + 1, block.to, block.inner, path, component, doc)));
   return head;
 }
 
@@ -69,7 +78,7 @@ export function renderHtmlBlocks(app, root, ctx, info, stale) {
   ctx.addChild(child);
   (async () => {
     const nodes = [];
-    for (const p of parts) nodes.push(...(p.block ? await drawBlock(app, lines, p.block, ctx.sourcePath, child, doc) : await rendered(app, lines.slice(p.from, p.to).join('\n'), ctx.sourcePath, child, doc)));
+    for (const p of parts) nodes.push(...(await (p.block ? drawBlock(app, lines, p.block, ctx.sourcePath, child, doc) : rendered(app, lines.slice(p.from, p.to).join('\n'), ctx.sourcePath, child, doc))));
     root.append(...nodes);
   })();
   return true;

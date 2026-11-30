@@ -147,7 +147,7 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(dr.controlChanges('`<input type="checkbox">`', 'checkbox', 0, true), []);
   });
 
-  await check('totals drawn from the note: its tasks done of all, the sum of a column of its tables; code passed over', () => {
+  await check('totals drawn from the note: its tasks done of all, the sum of a column of its tables, Markdown\'s and HTML\'s; code passed over', () => {
     const note = '- [x] one\n- [ ] two\n1. [-] three\n```\n- [ ] not\n```\n\n| Item | Price |\n| --- | ---: |\n| Tea | 2.50 |\n| Cake | €3 |\n| Note | n/a |\n\n| price |\n|---|\n| 4 |';
     assert.deepStrictEqual(dr.tasksOf(note), { done: 2, all: 3 });
     assert.strictEqual(dr.columnSum(note, 'Price'), 9.5);
@@ -156,7 +156,11 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     dr.fillTotals(doc.body, note);
     const [bar, , own] = doc.querySelectorAll('progress, output');
     assert.deepStrictEqual([bar.value, bar.max, bar.getAttribute('aria-valuetext'), doc.querySelector('output').textContent, own.value], [2, 3, '2 of 3 done', '9.5', 1]);
-    assert.deepStrictEqual(dr.progressBars('<progress data-of="tasks"></progress><progress value="2" max="5"></progress>').map((b) => b.value), [2]);
+    assert.strictEqual(dr.controlsOf('<progress data-of="tasks"></progress><progress value="2" max="5"></progress>', 'progress').length, 1, 'a bar of the tasks is drawn, not set');
+    // A table written in HTML is summed too: its heading row names the columns, a joined cell is counted once, its tags left out.
+    const html = '<table>\n<tr><th>Item</th><th><b>Price</b></th></tr>\n<tr><td>Tea</td><td rowspan="2">2.50</td></tr>\n<tr><td>More tea</td></tr>\n<tr><td>Cake</td><td><span style="font-size: 1.5em">3</span></td></tr>\n</table>';
+    assert.strictEqual(dr.columnSum(html, 'price'), 5.5);
+    assert.strictEqual(dr.columnSum(`${note}\n\n${html}`, 'Price'), 15);
   });
 
   await check('every fold of a note opened, or closed, by a command', async () => {
@@ -253,6 +257,15 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(dr.tableChanges('<p>no table</p>', 3, 'row-below'), []);
   });
 
+  await check('the cell of a table round the cursor: the one it is in, the later where it stands between two, the nearest before it between rows', () => {
+    const text = '<table>\n<tr><td>One</td><td>Two</td></tr>\n<tr><td>Three</td></tr>\n</table>';
+    const words = (i) => { const t = dr.tableAt(text, i); return dr.cellWords(text, t.at); };
+    assert.strictEqual(words(text.indexOf('One')), 'One');
+    assert.strictEqual(words(text.indexOf('<td>Two')), 'Two');
+    assert.strictEqual(words(text.indexOf('</tr>\n<tr>') + 3), 'Two');
+    assert.strictEqual(dr.tableAt(text, 0).at.el.name, 'td');
+  });
+
   await check('in the editor: a table edit is one change, offered only in a table, the cursor kept', async () => {
     const w = await world({ 'A.md': 'x' });
     const tables = feature(w, 'HtmlTables');
@@ -321,6 +334,70 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(words('<div>\n**bold**\n</div>'), [['<div>', 'The Markdown in <div> shows as typed']]);
     assert.deepStrictEqual(words('<b onclick="x()">a</b> <a href="javascript:x">b</a>'), [['<b onclick="', 'Obsidian takes onclick out of <b>'], ['<a href="jav', 'Obsidian takes a javascript']]);
     assert.deepStrictEqual(words('<div><span>a</div>'), [['<span>a</div', '<span> is never closed']]);
+  });
+
+  await check('the HTML checked knows what Obsidian draws: a <style> and the like taken out, a name that is none flagged, the element a misspelt one is nearest offered; inside an <svg> its own names pass', () => {
+    const words = (text) => dr.htmlProblems(text).map((p) => p.words);
+    assert.deepStrictEqual(words('<style>p { color: red }</style>'), ['Obsidian takes a <style> out: style the element itself (Style the HTML…), or the vault with a CSS snippet.']);
+    assert.deepStrictEqual(words('<detials>\n<summary>A</summary>\n\nB\n\n</detials>'), ['Obsidian draws no <detials>: is it <details>?']);
+    assert.deepStrictEqual(words('<dvi>x</dvi>'), ['Obsidian draws no <dvi>: is it <div>?']);
+    assert.deepStrictEqual(words('a <zz>b</zz> <my-widget></my-widget>'), ['Obsidian draws no <zz>: its tags are taken out and its words left.', 'Obsidian draws no <my-widget>: its tags are taken out and its words left.']);
+    assert.deepStrictEqual(words('<svg viewBox="0 0 2 2"><circle cx="1" cy="1" r="1"></circle><path d="M0 0"/></svg>'), []);
+    assert.strictEqual(dr.meantElement('fieldst'), 'fieldset');
+    assert.strictEqual(dr.meantElement('xyzzy'), null);
+  });
+
+  await check('the HTML checked comes with a fix where it is sure: blank lines put round Markdown, a misspelt name made the one meant, both its tags; none where a blank line would not make a block', () => {
+    const fixed = (text) => { const p = dr.htmlProblems(text).find((x) => x.fix); return p ? dr.applyChanges(text, p.fix.changes) : null; };
+    assert.strictEqual(fixed('Top\n<div style="columns: 2">\n- one\n- two\n</div>\nEnd'), 'Top\n<div style="columns: 2">\n\n- one\n- two\n\n</div>\nEnd');
+    assert.strictEqual(fixed('<details><summary>A</summary>\n**b**</details>'), '<details>\n\n<summary>A</summary>\n**b**\n\n</details>');
+    assert.strictEqual(dr.htmlBlocks(fixed('<div>\n**b**\n</div>').split('\n')).length, 1, 'the fix makes a block GitHub reads');
+    assert.strictEqual(fixed('Text <div>\n**b**\n</div>'), null, 'opened inside a line');
+    assert.strictEqual(fixed('<div>\n**b**\n</div> more'), null, 'closed inside a line');
+    assert.strictEqual(fixed('<detials><summary>A</summary></detials>'), '<details><summary>A</summary></details>');
+    assert.strictEqual(fixed('<Dvi>x'), '<div>x');
+  });
+
+  await check('in the editor: Check the HTML goes to the one chosen, and makes its fix as one change', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const assist = feature(w, 'HtmlAssist');
+    const ed = editor('Top\n<div>\n**b**\n</div>', { line: 0, ch: 0 });
+    w.app.workspace.activeEditor = { editor: ed };
+    const done = assist.actions().find((a) => a.id === 'check-html').run({ editor: ed });
+    await settle();
+    const m = front();
+    assert.deepStrictEqual(m.getItems().map((i) => m.getItemText(i)), ['The Markdown in <div> shows as typed: put a blank line after <div> and before </div>.']);
+    m.pick(m.getItems()[0]);
+    await done;
+    assert.strictEqual(ed.getValue(), 'Top\n<div>\n\n**b**\n\n</div>');
+    assert.deepStrictEqual(ed.getCursor(), { line: 1, ch: 0 });
+  });
+
+  await check('a Markdown table turned into HTML, each column\'s alignment on its cells, an escaped bar a bar; and back while Markdown can hold it', async () => {
+    const md = ['| Item | Price |', '| :-- | --: |', '| Tea \\| milk | **2.50** |', '| Cake |'];
+    const lines = ['Top', '', ...md, '', 'End'];
+    assert.deepStrictEqual(dr.markdownTableAt(lines, 4), { from: 2, to: 5 });
+    assert.strictEqual(dr.markdownTableAt(lines, 0), null);
+    assert.strictEqual(dr.markdownTableAt(['```', '| a | b |', '| - | - |', '```'], 1), null, 'not in code');
+    const html = dr.tableToHtml(md);
+    assert.strictEqual(html, '<table>\n<tr><th style="text-align: left">Item</th><th style="text-align: right">Price</th></tr>\n<tr><td style="text-align: left">Tea | milk</td><td style="text-align: right">**2.50**</td></tr>\n<tr><td style="text-align: left">Cake</td><td style="text-align: right"></td></tr>\n</table>');
+    const back = dr.tableToMarkdown(html, dr.tableAt(html, 3));
+    assert.strictEqual(back.text, '| Item | Price |\n| :-- | --: |\n| Tea \\| milk | **2.50** |\n| Cake |  |');
+    const joined = dr.applyChanges(html, dr.tableChanges(html, html.indexOf('Tea'), 'join-right'));
+    assert.match(dr.tableToMarkdown(joined, dr.tableAt(joined, 3)).why, /joined cells/);
+    const styled = '<table>\n<tr><th style="color: red">A</th></tr>\n</table>';
+    assert.match(dr.tableToMarkdown(styled, dr.tableAt(styled, 3)).why, /styles of its own/);
+
+    const w = await world({ 'A.md': 'x' });
+    const tables = feature(w, 'HtmlTables');
+    const act = (id) => tables.actions().find((a) => a.id === id);
+    const ed = editor(lines.join('\n'), { line: 3, ch: 2 });
+    assert.ok(act('table-to-html').when({ editor: ed }) && !act('table-to-markdown').when({ editor: ed }));
+    act('table-to-html').run({ editor: ed });
+    assert.strictEqual(ed.getValue(), ['Top', '', html, '', 'End'].join('\n'));
+    assert.ok(!act('table-to-html').when({ editor: ed }) && act('table-to-markdown').when({ editor: ed }));
+    act('table-to-markdown').run({ editor: ed });
+    assert.strictEqual(ed.getValue(), ['Top', '', back.text, '', 'End'].join('\n'));
   });
 
   check.done();

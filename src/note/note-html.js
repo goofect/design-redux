@@ -21,9 +21,9 @@
 /*     one by one to type over (html-edit.js).                         */
 /*   The person's own parts: HTML they wrote, kept under a name and    */
 /*     offered first by Add HTML…, its words where the selection goes. */
-/*   A progress bar: <progress value max>, set by the person: in       */
-/*     reading view with the arrows, Home, End or a press along it,    */
-/*     the value written back into the text; in the editor, stepped.  */
+/* Controls that write back (a progress bar among them) are            */
+/* html-controls.js's; tables html-table.js's; help writing HTML,      */
+/* suggestions and the check, html-assist.js's.                        */
 /* ------------------------------------------------------------------ */
 
 import { Notice } from 'obsidian';
@@ -33,7 +33,7 @@ import { ask } from '../ui/sheet.js';
 import { fileOfState, isLive } from './editor-state.js';
 import { htmlBlocksField, renderHtmlBlocks } from './html-draw.js';
 import { htmlAt, innerOf, isBlockElement, nextValue, partOf, takeOff } from './html-edit.js';
-import { HTML_PARTS, SCRIPT_MARKS, clampProgress, findScripts, isBlockHtml, progressBars, progressStep, progressTag, setProgress, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
+import { HTML_PARTS, SCRIPT_MARKS, findScripts, isBlockHtml, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
 import { redrawSoon } from './reading-runs.js';
 
 export class NoteHtml extends Feature {
@@ -44,7 +44,6 @@ export class NoteHtml extends Feature {
       const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(el) : null;
       if (info && renderHtmlBlocks(this.app, el, ctx, info, () => redrawSoon(this.app))) return;
       this.render(el);
-      this.controlBars(el, ctx);
     });
   }
 
@@ -203,88 +202,6 @@ export class NoteHtml extends Feature {
     });
   }
 
-  /**
-   * Reading view: each progress bar a control the person sets, a slider to a screen reader. The
-   * arrows step it, Home and End empty and fill it, a press along it sets it there; the value is
-   * written into the note's text (the bar's place found from the block it is drawn in).
-   */
-  controlBars(root, ctx) {
-    // A bar of the note's tasks is drawn from them (html-controls.js), not set.
-    const bars = Array.from(root.querySelectorAll('progress:not([data-of])'));
-    if (!bars.length || !ctx || typeof ctx.getSectionInfo !== 'function') return;
-    bars.forEach((bar, index) => {
-      const max = Number(bar.max) || 1;
-      bar.classList.add('dr-progress');
-      bar.setAttribute('role', 'slider');
-      bar.setAttribute('tabindex', '0');
-      bar.setAttribute('aria-valuemin', '0');
-      bar.setAttribute('aria-valuemax', String(max));
-      const show = (v) => { bar.value = v; bar.setAttribute('aria-valuenow', String(v)); };
-      show(Number(bar.value) || 0);
-      const set = (v) => {
-        const next = clampProgress(v, max);
-        if (next === Number(bar.value)) return;
-        show(next);
-        this.write(root, ctx, index, next);
-      };
-      const step = progressStep(max);
-      bar.addEventListener('keydown', (e) => {
-        const to = { ArrowRight: bar.value + step, ArrowUp: bar.value + step, ArrowLeft: bar.value - step, ArrowDown: bar.value - step, Home: 0, End: max, PageUp: bar.value + max / 10, PageDown: bar.value - max / 10 }[e.key];
-        if (to === undefined) return;
-        e.preventDefault();
-        set(to);
-      });
-      bar.addEventListener('click', (e) => {
-        const box = bar.getBoundingClientRect();
-        if (box.width) set(((e.clientX - box.left) / box.width) * max);
-      });
-      // A bar drawn again after its value was written takes the focus back, once Obsidian has put its block in
-      // the page (it is handed over before; its lines are known only then).
-      if (this.refocus && this.refocus.path === ctx.sourcePath && this.refocus.index === index) {
-        const take = (tries) => {
-          const info = bar.isConnected ? ctx.getSectionInfo(root) : null;
-          if (!info) return void (tries && setTimeout(() => take(tries - 1), 50));
-          if (this.refocus && this.refocus.line === info.lineStart) {
-            this.refocus = null;
-            bar.focus();
-          }
-        };
-        take(20);
-      }
-    });
-  }
-
-  /** Writes a bar's value into the note: the `index`th progress tag of the block it is drawn from. Writes are gathered while the keys are held. */
-  write(root, ctx, index, value) {
-    const info = ctx.getSectionInfo(root);
-    const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
-    if (!info || !file) return;
-    clearTimeout(this.pending);
-    this.pending = setTimeout(() => {
-      this.refocus = { path: ctx.sourcePath, line: info.lineStart, index };
-      this.plugin.notes.editText(file, (text) => {
-        const lines = text.split('\n');
-        const before = lines.slice(0, info.lineStart).join('\n').length + (info.lineStart ? 1 : 0);
-        const block = lines.slice(info.lineStart, info.lineEnd + 1).join('\n');
-        return text.slice(0, before) + setProgress(block, index, value) + text.slice(before + block.length);
-      });
-    }, 300);
-  }
-
-  /** The editor: the progress bar on the cursor's line stepped by `by`. */
-  stepBar(editor, by) {
-    const at = editor.getCursor();
-    const line = editor.getLine(at.line);
-    const bars = progressBars(line);
-    if (!bars.length) return false;
-    const index = Math.max(0, bars.findIndex((b) => at.ch <= b.to));
-    const bar = bars[index];
-    const step = progressStep(bar.max);
-    editor.setLine(at.line, setProgress(line, index, bar.value + by * step));
-    editor.setCursor(at);
-    return true;
-  }
-
   /** The editor: the selection (or the cursor's line) folded under a summary, or a disclosure opened again. */
   disclose(editor) {
     if (!editor.somethingSelected()) {
@@ -317,7 +234,6 @@ export class NoteHtml extends Feature {
   actions() {
     const lineAt = (ctx) => ctx.editor.getLine(ctx.editor.getCursor().line);
     const onHeading = (ctx) => /^#{1,6}\s+\S|<hgroup>|<\/h[1-6]>|<\/?p>/.test(lineAt(ctx));
-    const onBar = (ctx) => /<progress\b/i.test(lineAt(ctx));
     return [
       { id: 'add-html', name: 'Add HTML…', on: 'editor', menu: false, run: (ctx) => this.addHtml(ctx.editor) },
       { id: 'change-html', name: 'Change the HTML round the cursor…', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.changeHtml(ctx.editor) },
@@ -329,12 +245,9 @@ export class NoteHtml extends Feature {
       { id: 'subscript', name: 'Subscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sub') },
       { id: 'disclose-selection', name: 'Fold the selection under a summary, or open it again', on: 'editor', menu: false, run: (ctx) => this.disclose(ctx.editor) },
       { id: 'group-heading', name: 'Group the heading with the line under it, or take the group apart', on: 'editor', menu: false, when: onHeading, run: (ctx) => this.groupHeading(ctx.editor) },
-      { id: 'insert-progress', name: 'Insert a progress bar', on: 'editor', menu: false, run: (ctx) => ctx.editor.replaceSelection(progressTag()) },
-      { id: 'progress-up', name: 'Step the progress bar up', on: 'editor', menu: false, when: onBar, run: (ctx) => this.stepBar(ctx.editor, 1) },
-      { id: 'progress-down', name: 'Step the progress bar down', on: 'editor', menu: false, when: onBar, run: (ctx) => this.stepBar(ctx.editor, -1) },
     ];
   }
 }
 NoteHtml.title = 'HTML in a note';
 NoteHtml.section = 'Notes';
-NoteHtml.about = 'HTML added in plain words, an element holding Markdown drawn whole, superscript and subscript, a disclosure, a heading group and a progress bar the person sets.';
+NoteHtml.about = 'HTML added in plain words, an element holding Markdown drawn whole, superscript and subscript, a disclosure and a heading group.';

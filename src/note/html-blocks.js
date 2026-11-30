@@ -20,7 +20,7 @@
 import { codeLines } from '../core/text.js';
 
 // The elements that hold parts of a page, so may hold a note's Markdown.
-const HOLDERS = new Set(['article', 'aside', 'blockquote', 'center', 'details', 'div', 'fieldset', 'figure', 'footer', 'header', 'main', 'nav', 'section']);
+export const HOLDERS = new Set(['article', 'aside', 'blockquote', 'center', 'details', 'div', 'fieldset', 'figure', 'footer', 'header', 'main', 'nav', 'section']);
 // An element opened at the start of a line, and its name.
 const OPEN = /^<([a-z][a-z0-9]*)(?=[\s>])[^>]*>/i;
 // Words in backticks: a tag in them is written about, not written.

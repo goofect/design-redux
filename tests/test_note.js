@@ -745,14 +745,18 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(dr.toggleHeadingGroup('plain\nline'), null);
     // A progress bar: found, set within its most, on its steps.
     const text = `a ${dr.progressTag(3, 10)} b <progress max="1" value="0.2"></progress>`;
-    assert.deepStrictEqual(dr.progressBars(text).map((b) => [b.value, b.max]), [[3, 10], [0.2, 1]]);
-    assert.deepStrictEqual(dr.progressBars(dr.setProgress(text, 0, 14)).map((b) => b.value), [10, 0.2]);
-    assert.deepStrictEqual(dr.progressBars(dr.setProgress(text, 1, 0.3)).map((b) => b.value), [3, 0.3]);
+    const bars = (t) => dr.controlsOf(t, 'progress').map((b) => dr.barOf(t, b));
+    const set = (t, i, v) => dr.applyChanges(t, dr.controlChanges(t, 'progress', i, v));
+    assert.deepStrictEqual(bars(text), [{ value: 3, max: 10 }, { value: 0.2, max: 1 }]);
+    assert.deepStrictEqual(bars(set(text, 0, 14)).map((b) => b.value), [10, 0.2]);
+    assert.deepStrictEqual(bars(set(text, 1, 0.3)).map((b) => b.value), [3, 0.3]);
+    assert.strictEqual(set('<progress max=4></progress>', 0, 2), '<progress max=4 value="2"></progress>', 'a bar with no value given one');
     assert.strictEqual(dr.clampProgress(-2, 10), 0);
 
     const w = await world({ 'A.md': '# Plan\n\nDone so far: <progress value="2" max="5"></progress>\n' });
     const html = feature(w, 'NoteHtml');
-    const run = (id, ed) => { w.app.workspace.activeEditor = { editor: ed }; return html.actions().find((a) => a.id === id).run({ editor: ed }); };
+    const controls = feature(w, 'NoteControls');
+    const run = (id, ed) => { w.app.workspace.activeEditor = { editor: ed }; return html.actions().concat(controls.actions()).find((a) => a.id === id).run({ editor: ed }); };
     const ed = editor('## Logic\nA first course\n\nText', { line: 0, ch: 3 });
     run('group-heading', ed);
     assert.strictEqual(ed.getValue(), '<hgroup>\n<h2>Logic</h2>\n<p>A first course</p>\n</hgroup>\n\nText');
@@ -772,12 +776,14 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(sel.getValue(), '<details>\n<summary>Title line</summary>\n\nbody\n\n</details>');
 
     // Reading view: the block Obsidian drew from lines 2 to 2, its bar a slider; the keys set it, and the value is written once they rest.
-    const block = w.doc.createElement('div');
+    const section = w.doc.body.appendChild(w.doc.createElement('div'));
+    section.className = 'markdown-preview-section';
+    const block = section.appendChild(w.doc.createElement('div'));
     const p = block.appendChild(w.doc.createElement('p'));
     const drawn = p.appendChild(w.doc.createElement('progress'));
     drawn.max = 5;
     drawn.value = 2;
-    html.controlBars(block, { sourcePath: 'A.md', getSectionInfo: () => ({ lineStart: 2, lineEnd: 2 }) });
+    controls.listenIn(block, { sourcePath: 'A.md', getSectionInfo: () => ({ lineStart: 2, lineEnd: 2 }) });
     assert.deepStrictEqual([drawn.getAttribute('role'), drawn.getAttribute('tabindex'), drawn.getAttribute('aria-valuenow'), drawn.getAttribute('aria-valuemax')], ['slider', '0', '2', '5']);
     const key = (k) => drawn.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     key('ArrowRight');

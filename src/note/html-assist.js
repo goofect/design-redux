@@ -7,9 +7,10 @@
 /* what is typed fits (the author's one exception to typing staying    */
 /* Obsidian's). A command offers the same at the cursor in a chooser.  */
 /* Style the HTML…: a property of the style round the cursor named in  */
-/* plain words (line colour, roundness, fill…), its value asked for.  */
+/* plain words (line colour, roundness, fill…), its value asked for.   */
 /* Check the HTML: what is wrong with a note's HTML, each in words     */
-/* with its line; one chosen is gone to.                               */
+/* with its line (html-check.js); one chosen is gone to, and fixed     */
+/* where the fix is sure.                                              */
 /* ------------------------------------------------------------------ */
 
 import { EditorSuggest, Notice } from 'obsidian';
@@ -17,52 +18,55 @@ import { codeLines } from '../core/text.js';
 import { Feature } from '../core/feature.js';
 import { choose } from '../ui/choose.js';
 import { ask } from '../ui/sheet.js';
-import { htmlAt, htmlProblems, styleChange, styleOf } from './html-edit.js';
+import { htmlProblems } from './html-check.js';
+import { htmlAt, styleChange, styleOf } from './html-edit.js';
+import { writeHtml } from './html-text.js';
 
-// The tags, each in plain words, and what choosing it writes: ⟦words⟧ is left selected, | is where the cursor goes.
+// The tags, each in plain words, and what choosing it writes, in Add HTML…'s marks (html-text.js): ⟨value⟩ is
+// left selected, ⟦⟧ is where the cursor goes.
 const TAGS = [
-  ['div', 'A block: a box, columns, a layout', '<div>\n\n|\n\n</div>'],
-  ['span', 'Words styled inside a line', '<span style="|"></span>'],
-  ['details', 'Text that folds under a summary', '<details>\n<summary>⟦Summary⟧</summary>\n\n\n\n</details>'],
-  ['fieldset', 'A box with a title', '<fieldset>\n<legend>⟦Title⟧</legend>\n\n\n\n</fieldset>'],
-  ['figure', 'An image with a caption', '<figure>\n\n|\n\n<figcaption></figcaption>\n\n</figure>'],
-  ['blockquote', 'A quote', '<blockquote>\n\n|\n\n</blockquote>'],
-  ['aside', 'A side note', '<aside>\n\n|\n\n</aside>'],
-  ['section', 'A part of the note', '<section>\n\n|\n\n</section>'],
-  ['nav', 'A list of links', '<nav>\n\n|\n\n</nav>'],
-  ['table', 'A table whose cells can be joined', '<table>\n<tr><th>⟦Heading⟧</th><th>Heading</th></tr>\n<tr><td>Cell</td><td>Cell</td></tr>\n</table>'],
-  ['tr', 'A row of a table', '<tr><td>|</td></tr>'],
-  ['td', 'A cell of a table', '<td>|</td>'],
-  ['th', 'A heading cell of a table', '<th>|</th>'],
-  ['caption', 'A table’s title', '<caption>|</caption>'],
-  ['a', 'A link to a web address', '<a href="|"></a>'],
-  ['img', 'An image from an address', '<img src="|" alt="">'],
-  ['iframe', 'A web page or video in the note', '<iframe src="|" style="width: 100%; height: 400px; border: 0"></iframe>'],
-  ['mark', 'Highlighted text', '<mark>|</mark>'],
-  ['u', 'Underlined text', '<u>|</u>'],
-  ['s', 'Struck-through text', '<s>|</s>'],
-  ['ins', 'Text marked as added', '<ins>|</ins>'],
-  ['del', 'Text marked as taken out', '<del>|</del>'],
-  ['small', 'Small print', '<small>|</small>'],
-  ['sup', 'Superscript', '<sup>|</sup>'],
-  ['sub', 'Subscript', '<sub>|</sub>'],
-  ['kbd', 'A key on the keyboard', '<kbd>|</kbd>'],
-  ['abbr', 'An abbreviation and what it stands for', '<abbr title="">|</abbr>'],
-  ['q', 'A quotation inside a line', '<q>|</q>'],
-  ['cite', 'The title of a work, or who said it', '<cite>|</cite>'],
-  ['time', 'A date or a time', '<time>|</time>'],
-  ['code', 'Code inside a line', '<code>|</code>'],
-  ['br', 'A line break inside a line', '<br>|'],
-  ['hr', 'A line across', '<hr>|'],
-  ['progress', 'A progress bar', '<progress value="⟦0⟧" max="10"></progress>'],
-  ['meter', 'A gauge', '<meter value="⟦0.6⟧"></meter>'],
-  ['input', 'A box to tick', '<input type="checkbox">|'],
-  ['select', 'A choice from a list', '<select><option>|</option><option></option></select>'],
-  ['option', 'A choice of a list', '<option>|</option>'],
-  ['output', 'A sum of a column, drawn from the note', '<output data-sum="⟦Price⟧"></output>'],
-  ['ruby', 'How words are said, written over them', '<ruby>|<rt></rt></ruby>'],
-  ['dl', 'Terms and what they mean', '<dl>\n<dt>|</dt>\n<dd></dd>\n</dl>'],
-  ['hgroup', 'A heading with a line under it', '<hgroup>\n<h2>|</h2>\n<p></p>\n</hgroup>'],
+  ['div', 'A block: a box, columns, a layout', '<div>\n\n⟦⟧\n\n</div>'],
+  ['span', 'Words styled inside a line', '<span style="⟦⟧"></span>'],
+  ['details', 'Text that folds under a summary', '<details>\n<summary>⟨Summary⟩</summary>\n\n\n\n</details>'],
+  ['fieldset', 'A box with a title', '<fieldset>\n<legend>⟨Title⟩</legend>\n\n\n\n</fieldset>'],
+  ['figure', 'An image with a caption', '<figure>\n\n⟦⟧\n\n<figcaption></figcaption>\n\n</figure>'],
+  ['blockquote', 'A quote', '<blockquote>\n\n⟦⟧\n\n</blockquote>'],
+  ['aside', 'A side note', '<aside>\n\n⟦⟧\n\n</aside>'],
+  ['section', 'A part of the note', '<section>\n\n⟦⟧\n\n</section>'],
+  ['nav', 'A list of links', '<nav>\n\n⟦⟧\n\n</nav>'],
+  ['table', 'A table whose cells can be joined', '<table>\n<tr><th>⟨Heading⟩</th><th>Heading</th></tr>\n<tr><td>Cell</td><td>Cell</td></tr>\n</table>'],
+  ['tr', 'A row of a table', '<tr><td>⟦⟧</td></tr>'],
+  ['td', 'A cell of a table', '<td>⟦⟧</td>'],
+  ['th', 'A heading cell of a table', '<th>⟦⟧</th>'],
+  ['caption', 'A table’s title', '<caption>⟦⟧</caption>'],
+  ['a', 'A link to a web address', '<a href="⟦⟧"></a>'],
+  ['img', 'An image from an address', '<img src="⟦⟧" alt="">'],
+  ['iframe', 'A web page or video in the note', '<iframe src="⟦⟧" style="width: 100%; height: 400px; border: 0"></iframe>'],
+  ['mark', 'Highlighted text', '<mark>⟦⟧</mark>'],
+  ['u', 'Underlined text', '<u>⟦⟧</u>'],
+  ['s', 'Struck-through text', '<s>⟦⟧</s>'],
+  ['ins', 'Text marked as added', '<ins>⟦⟧</ins>'],
+  ['del', 'Text marked as taken out', '<del>⟦⟧</del>'],
+  ['small', 'Small print', '<small>⟦⟧</small>'],
+  ['sup', 'Superscript', '<sup>⟦⟧</sup>'],
+  ['sub', 'Subscript', '<sub>⟦⟧</sub>'],
+  ['kbd', 'A key on the keyboard', '<kbd>⟦⟧</kbd>'],
+  ['abbr', 'An abbreviation and what it stands for', '<abbr title="">⟦⟧</abbr>'],
+  ['q', 'A quotation inside a line', '<q>⟦⟧</q>'],
+  ['cite', 'The title of a work, or who said it', '<cite>⟦⟧</cite>'],
+  ['time', 'A date or a time', '<time>⟦⟧</time>'],
+  ['code', 'Code inside a line', '<code>⟦⟧</code>'],
+  ['br', 'A line break inside a line', '<br>⟦⟧'],
+  ['hr', 'A line across', '<hr>⟦⟧'],
+  ['progress', 'A progress bar', '<progress value="⟨0⟩" max="10"></progress>'],
+  ['meter', 'A gauge', '<meter value="⟨0.6⟩"></meter>'],
+  ['input', 'A box to tick', '<input type="checkbox">⟦⟧'],
+  ['select', 'A choice from a list', '<select><option>⟦⟧</option><option></option></select>'],
+  ['option', 'A choice of a list', '<option>⟦⟧</option>'],
+  ['output', 'A sum of a column, drawn from the note', '<output data-sum="⟨Price⟩"></output>'],
+  ['ruby', 'How words are said, written over them', '<ruby>⟦⟧<rt></rt></ruby>'],
+  ['dl', 'Terms and what they mean', '<dl>\n<dt>⟦⟧</dt>\n<dd></dd>\n</dl>'],
+  ['hgroup', 'A heading with a line under it', '<hgroup>\n<h2>⟦⟧</h2>\n<p></p>\n</hgroup>'],
 ].map(([name, words, snippet]) => ({ kind: 'tag', name, words, snippet }));
 
 // Attributes: any element's, then one element's own. Choosing one writes it, the cursor between its quotes.
@@ -110,11 +114,8 @@ export function suggestionsFor(at) {
 
 /** A suggestion written: { text, select: [from, to] in it }. */
 export function writeSuggestion(s) {
-  const snippet = s.kind === 'tag' ? s.snippet : s.kind === 'css' ? `${s.name}: ⟦${s.example}⟧` : s.flag ? `${s.name}|` : `${s.name}="|"`;
-  const words = /⟦([^⟧]*)⟧/.exec(snippet);
-  if (words) return { text: snippet.replace(/⟦|⟧/g, ''), select: [words.index, words.index + words[1].length] };
-  const at = snippet.indexOf('|');
-  return { text: snippet.replace('|', ''), select: [at < 0 ? snippet.length : at, at < 0 ? snippet.length : at] };
+  const markup = s.kind === 'tag' ? s.snippet : s.kind === 'css' ? `${s.name}: ⟨${s.example}⟩` : s.flag ? `${s.name}⟦⟧` : `${s.name}="⟦⟧"`;
+  return writeHtml(markup);
 }
 
 /** A suggestion written in the editor over `start`–`end`, what to type over left selected. */
@@ -196,14 +197,20 @@ export class HtmlAssist extends Feature {
     editor.replaceRange(change.insert, editor.offsetToPos(change.from), editor.offsetToPos(change.to));
   }
 
-  /** A note's HTML checked: what is wrong, each in words with its line; one chosen is gone to. */
+  /** A note's HTML checked: what is wrong, each in words with its line; one chosen is gone to, and fixed where the fix is sure. */
   async checkHtml(editor) {
     const text = editor.getValue();
     const problems = htmlProblems(text);
     if (!problems.length) return void new Notice('The HTML in this note is sound.');
-    const line = (p) => editor.offsetToPos(p.at).line + 1;
-    const pick = await choose(this.app, problems, { placeholder: `${problems.length === 1 ? 'One thing' : `${problems.length} things`} to fix in this note’s HTML: choose one to go to it`, name: (p) => p.words, note: (p) => `Line ${line(p)}` });
-    if (pick) editor.setCursor(editor.offsetToPos(pick.at));
+    const line = (p) => `Line ${editor.offsetToPos(p.at).line + 1}${p.fix ? `: choose to ${p.fix.says}` : ''}`;
+    const pick = await choose(this.app, problems, { placeholder: `${problems.length === 1 ? 'One thing' : `${problems.length} things`} to fix in this note’s HTML: choose one to go to it`, name: (p) => p.words, note: line });
+    if (!pick) return;
+    if (pick.fix) {
+      // One change of the editor's: one undo takes it back.
+      const pos = (i) => editor.offsetToPos(i);
+      editor.transaction({ changes: pick.fix.changes.map((c) => ({ from: pos(c.from), to: pos(c.to), text: c.insert })) });
+    }
+    editor.setCursor(editor.offsetToPos(pick.at));
   }
 
   actions() {

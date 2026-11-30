@@ -1,5 +1,5 @@
 // HTML in a note past adding it, in the real app: a note as a web page, and the parts that draw or write back.
-import { browser, expect } from '@wdio/globals';
+import { $, browser, expect } from '@wdio/globals';
 import { readUntil, shot, suite } from './helpers.mjs';
 
 /** Opens a note made (or remade) with `text`, in `mode`. */
@@ -80,6 +80,54 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     }), (ok) => ok);
     const text = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('checked'));
     expect(text).toBe('First line\n\nTick <input type="checkbox" checked> here\n');
+  });
+
+  it('sets a progress bar by a press and by the keys, in live preview (its HTML left drawn) and reading view, written into the note, the focus kept on the bar', async function () {
+    await openNote('Politics/Bar.md', 'First line\n\nA bar <progress value="3" max="10"></progress> here\n', 'source');
+    await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.setCursor({ line: 0, ch: 0 }));
+    const bar = '.workspace-leaf.mod-active .cm-line .cm-html-embed progress';
+    await readUntil(() => browser.execute((sel) => !!document.querySelector(sel), bar), (ok) => ok);
+    await $(bar).click();
+    const editorText = () => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue());
+    expect(await readUntil(editorText, (t) => t.includes('value="5"'))).toBe('First line\n\nA bar <progress value="5" max="10"></progress> here\n');
+    const focused = () => browser.execute(() => { const a = document.activeElement; return a && a.tagName === 'PROGRESS' ? a.getAttribute('aria-valuenow') : null; });
+    expect(await readUntil(focused, (v) => v === '5')).toBe('5');
+    expect(await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getCursor().line)).toBe(0);
+    await browser.keys(['ArrowRight', 'ArrowRight']);
+    expect(await readUntil(editorText, (t) => t.includes('value="7"'))).toContain('<progress value="7" max="10">');
+    expect(await readUntil(focused, (v) => v === '7')).toBe('7');
+    expect(await browser.execute((sel) => !!document.querySelector(sel), bar)).toBe(true);
+
+    // The editor's own save written first: left pending, it would write the bar back over the note below.
+    await browser.executeObsidian(async ({ app }) => { await app.workspace.activeLeaf.view.save(); await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Bar.md', mode: 'preview' } }); });
+    const read = () => browser.executeObsidian(({ app }) => app.vault.read(app.vault.getAbstractFileByPath('Politics/Bar.md')));
+    // Reading view draws the note again once its save is read back: the bar focused is one that stays.
+    await browser.pause(1000);
+    const focusBar = () => browser.execute(() => {
+      const b = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view progress[role="slider"]');
+      if (!b || document.activeElement === b) return !!b;
+      b.focus();
+      return false;
+    });
+    expect(await readUntil(focusBar, (ok) => ok)).toBe(true);
+    await browser.keys(['End']);
+    expect(await readUntil(read, (t) => t.includes('value="10"'))).toContain('<progress value="10" max="10">');
+    expect(await readUntil(focused, (v) => v === '10')).toBe('10');
+  });
+
+  it('draws the Markdown in the cells of a table written in HTML in live preview; a Markdown table turned into one by a command, and back', async function () {
+    const table = '| Item | Price |\n| :-- | --: |\n| **Tea** | 2 |\n| Cake | 3 |';
+    await openNote('Politics/Table.md', `Top\n\n${table}\n\nEnd\n`, 'source');
+    const run = (id, line) => browser.executeObsidian(({ app }, id, line) => {
+      app.workspace.activeLeaf.view.editor.setCursor({ line, ch: 3 });
+      return app.commands.executeCommandById(`design-redux:${id}`);
+    }, id, line);
+    expect(await run('table-to-html', 4)).toBe(true);
+    await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.setCursor({ line: 0, ch: 0 }));
+    const cells = () => browser.execute(() => Array.from(document.querySelectorAll('.workspace-leaf.mod-active .cm-content table td')).map((td) => [td.innerHTML, getComputedStyle(td).textAlign]));
+    expect(await readUntil(cells, (c) => c.length === 4 && c[0][0].includes('<strong>'))).toEqual([['<strong>Tea</strong>', 'left'], ['2', 'right'], ['Cake', 'left'], ['3', 'right']]);
+    expect(await run('table-to-markdown', 3)).toBe(true);
+    expect(await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue())).toBe(`Top\n\n${table}\n\nEnd\n`);
   });
 
   it('draws totals from the note in reading view and live preview: its tasks done, the sum of a column, drawn again when a task elsewhere is ticked', async function () {

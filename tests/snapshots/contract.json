@@ -97,6 +97,8 @@
     "subscript",
     "suggest-html",
     "superscript",
+    "table-to-html",
+    "table-to-markdown",
     "take-html-off",
     "tidy-footnotes",
     "toggle-graph-3d",

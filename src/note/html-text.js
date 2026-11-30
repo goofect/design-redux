@@ -1,8 +1,8 @@
 /* ------------------------------------------------------------------ */
-/* The HTML a note holds, as text: the tags written, found and taken   */
-/* off again (note-html.js draws and edits them)                       */
+/* The HTML a note holds, as text: what Add HTML… writes, and the      */
+/* short spellings, folds and heading groups written and taken off     */
+/* again (note-html.js puts them in the editor)                        */
 /* ------------------------------------------------------------------ */
-
 
 export const SCRIPT_MARKS = {
   sup: { short: ['^', '^'], tags: ['<sup>', '</sup>'] },
@@ -54,36 +54,9 @@ export function toggleHeadingGroup(text) {
   return `<hgroup>\n<h${h[1].length}>${esc(h[2].trim())}</h${h[1].length}>\n<p>${esc(second.trim())}</p>\n</hgroup>`;
 }
 
-const PROGRESS = /<progress\b[^>]*>/gi;
-const attr = (tag, name) => { const m = new RegExp(`\\b${name}\\s*=\\s*["']?([\\d.]+)`, 'i').exec(tag); return m ? Number(m[1]) : null; };
-
 /** A progress bar's tag: its value and its most. */
 export function progressTag(value = 0, max = 10) {
   return `<progress value="${value}" max="${max}"></progress>`;
-}
-
-/** The progress bars in a text a person sets, in order: [{ from, to, value, max }]. A bar of the note's tasks (data-of) is drawn, not set. */
-export function progressBars(text) {
-  return Array.from(text.matchAll(PROGRESS)).filter((m) => !/\sdata-of\s*=/i.test(m[0])).map((m) => ({ from: m.index, to: m.index + m[0].length, value: attr(m[0], 'value') || 0, max: attr(m[0], 'max') || 1 }));
-}
-
-/** A value kept within a bar, on its steps (whole numbers, or hundredths of a bar that is one or less). */
-/** How far one step moves a bar that goes to `max`: one, or a hundredth of a bar that goes to 1 or less. */
-export const progressStep = (max) => (max > 1 ? 1 : max / 100);
-
-export function clampProgress(value, max) {
-  const step = progressStep(max);
-  return Number(Math.min(max, Math.max(0, Math.round(value / step) * step)).toFixed(6));
-}
-
-/** The text with its `index`th progress bar set to `value` (its own most kept). */
-export function setProgress(text, index, value) {
-  const bar = progressBars(text)[index];
-  if (!bar) return text;
-  const tag = text.slice(bar.from, bar.to);
-  const v = clampProgress(value, bar.max);
-  const next = /\bvalue\s*=/.test(tag) ? tag.replace(/\bvalue\s*=\s*["']?[\d.]*["']?/i, `value="${v}"`) : tag.replace(/^<progress\b/i, `<progress value="${v}"`);
-  return text.slice(0, bar.from) + next + text.slice(bar.to);
 }
 
 /*
@@ -116,7 +89,7 @@ export const HTML_PARTS = [
   { name: 'A table whose cells can be joined', markup: '<table>\n<tr><th>⟦Heading⟧</th><th>Heading</th><th>Heading</th></tr>\n<tr><td>⟨Cell⟩</td><td>Cell</td><td>Cell</td></tr>\n<tr><td>Cell</td><td>Cell</td><td>Cell</td></tr>\n</table>' },
   { name: 'Terms and what they mean', markup: '<dl>\n<dt>⟦Term⟧</dt>\n<dd>⟨What it means⟩</dd>\n</dl>' },
   { name: 'Words on a box behind them', markup: '<span style="background: ⟨rgb(0 0 0 / 70%)⟩; color: white; padding: 0.1em 0.4em; border-radius: 4px; box-decoration-break: clone">⟦Text⟧</span>' },
-    { name: 'Coloured text', markup: '<span style="color: ⟨red⟩">⟦Text⟧</span>' },
+  { name: 'Coloured text', markup: '<span style="color: ⟨red⟩">⟦Text⟧</span>' },
   { name: 'Highlighted text in a colour', markup: '<mark style="background: ⟨rgb(255 200 0 / 40%)⟩">⟦Text⟧</mark>' },
   { name: 'Bigger text', markup: '<span style="font-size: ⟨1.5em⟩">⟦Text⟧</span>' },
   { name: 'Words in a box', markup: '<span style="border: ⟨1px solid⟩; padding: 0 0.3em">⟦Text⟧</span>' },

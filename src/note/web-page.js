@@ -10,9 +10,9 @@
 /* folder's pages from the same.                                       */
 /* ------------------------------------------------------------------ */
 
-import { Component, MarkdownRenderer } from 'obsidian';
+import { Component } from 'obsidian';
 import { blocksOf } from './html-blocks.js';
-import { drawBlock } from './html-draw.js';
+import { drawLines } from './html-draw.js';
 
 const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']);
 const MIME = { jpg: 'jpeg', svg: 'svg+xml' };
@@ -41,20 +41,7 @@ async function drawNote(app, file, host) {
   const component = new Component();
   component.load();
   try {
-    const put = async (from, to) => {
-      const part = lines.slice(from, to).join('\n');
-      if (!part.trim()) return;
-      const box = doc.createElement('div');
-      await MarkdownRenderer.render(app, part, box, file.path, component);
-      host.append(...Array.from(box.childNodes));
-    };
-    let at = 0;
-    for (const block of blocksOf(text)) {
-      await put(at, block.from);
-      host.append(...(await drawBlock(app, lines, block, file.path, component, doc)));
-      at = block.to + 1;
-    }
-    await put(at, lines.length);
+    host.append(...(await drawLines(app, lines, 0, lines.length, blocksOf(text), file.path, component, doc)));
     // Embedded notes and images are put in after the text: a moment for them.
     await new Promise((r) => setTimeout(r, 100));
   } finally {
