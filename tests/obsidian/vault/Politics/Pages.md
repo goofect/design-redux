@@ -1,6 +1,7 @@
 ---
 album: Politics
 ---
+%%page: Text%%
 First page text.
 
 %%page: Sources%%

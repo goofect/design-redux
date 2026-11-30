@@ -117,8 +117,13 @@ export class NotePages extends Feature {
     if (!info || !file) return;
     const pages = parsePages(info.text);
     if (!pages.length) return;
+    // Hidden when every line of it is another page's (or a marker): a page's text right under its marker is one block
+    // with it, and shows with its page.
     const hidden = hiddenLines(info.text, this.openOf(file, pages));
-    el.classList.toggle('dr-page-hidden', hidden.some(([from, to]) => info.lineStart >= from && info.lineStart < to));
+    const away = (line) => hidden.some(([from, to]) => line >= from && line < to);
+    let all = true;
+    for (let line = info.lineStart; all && line <= Math.max(info.lineStart, info.lineEnd); line++) all = away(line);
+    el.classList.toggle('dr-page-hidden', all);
   }
 
   /** Steps to the page before or after the one open. */

@@ -78,18 +78,30 @@ export function tidyNoteHeads(view) {
 
 /**
  * Puts the inline title after the path, on its line, `width` in (script-set geometry, on the plugin's path and on the
- * title's own style, never its place); 0 puts it back under the path, or where it was.
+ * title's own style, never its place); 0 puts it back under the path, or where it was. Obsidian moves its one title
+ * between the editor and reading view, so every title in the view is then set by the path right before it: stepped in
+ * after a lifted one, and put back anywhere else; the two never disagree.
  */
 function beside(folder, width) {
-  const title = folder.nextElementSibling;
-  const on = width > 0 && title && title.classList.contains('inline-title');
-  if (on) {
+  const title = folder.parentElement ? childOf(folder.parentElement, 'inline-title') : null;
+  if (width > 0 && title && folder.nextElementSibling === title) {
     folder.style.setProperty('--dr-lift', '1');
     title.style.setProperty('--dr-path', `${Math.ceil(width)}px`);
-  } else {
-    folder.style.removeProperty('--dr-lift');
-    if (title && title.classList.contains('inline-title')) title.style.removeProperty('--dr-path');
-  }
+  } else folder.style.removeProperty('--dr-lift');
+  const view = folder.closest('.view-content') || folder.parentElement;
+  if (!view) return;
+  view.querySelectorAll('.inline-title').forEach((t) => {
+    const path = t.previousElementSibling;
+    if (!(path && path.classList.contains('dr-note-place') && path.style.getPropertyValue('--dr-lift'))) t.style.removeProperty('--dr-path');
+  });
+}
+
+/** Puts the title beside its path when the path is on one line and shown, under it otherwise. */
+function fit(folder) {
+  if (!folder.isConnected) return;
+  const box = folder.getBoundingClientRect();
+  const line = parseFloat(folder.ownerDocument.defaultView.getComputedStyle(folder).lineHeight) || box.height;
+  beside(folder, folder.firstChild && box.height > 0 && box.height < line * 1.5 ? box.width : 0);
 }
 
 /** Every note view open in the workspace. */
@@ -120,7 +132,8 @@ export class NotePage extends Feature {
     const ws = this.app.workspace;
     const draw = () => this.drawAll();
     this.add(() => { clearTimeout(this.pending); this.pending = null; });
-    // The path's width, measured whenever it changes (drawn, wrapped, shown after being hidden): the title steps in by it.
+    // The path's width, measured whenever it changes (drawn, wrapped, shown after being hidden) or the title comes or
+    // goes beside it: the title steps in by it. A watcher a window.
     this.paths = new Map();
     this.add(() => { this.paths.forEach((o) => o.disconnect()); this.paths.clear(); });
     this.listen(ws, 'design-redux:links', () => noteViews(this.app).forEach((view) => drawLinkedFrom(this.plugin, view)));
@@ -165,7 +178,7 @@ export class NotePage extends Feature {
       else {
         beside(folder, 0);
         const watching = this.paths.get(folder.ownerDocument.defaultView);
-        if (watching) watching.unobserve(folder);
+        if (watching) watching.size.unobserve(folder);
       }
       // The properties: the ledger, a row each, edited where they stand.
       const ledger = clear(head.querySelector('.dr-note-props'));
@@ -175,18 +188,30 @@ export class NotePage extends Feature {
     drawLinkedFrom(this.plugin, view);
   }
 
-  /** Watches a path's size, so the title beside it steps in by its width, or stays under it when it takes more than a line. */
+  /**
+   * Fits a path now, and watches it: its size (wrapped, shown after being hidden) and what stands after it (Obsidian's
+   * title moving in or out), so the title beside it steps in by its width, or stays under it when it takes more than a line.
+   */
   measure(folder) {
+    fit(folder);
     const win = folder.ownerDocument.defaultView;
-    if (!win || typeof win.ResizeObserver !== 'function') return;
+    if (!win || typeof win.ResizeObserver !== 'function' || typeof win.MutationObserver !== 'function') return;
     if (!this.paths.has(win)) {
-      this.paths.set(win, new win.ResizeObserver((entries) => entries.forEach((e) => {
-        const box = e.target.getBoundingClientRect();
-        const line = parseFloat(win.getComputedStyle(e.target).lineHeight) || box.height;
-        beside(e.target, e.target.firstChild && box.height > 0 && box.height < line * 1.5 ? box.width : 0);
-      })));
+      const due = new Set();
+      let frame = 0;
+      const later = (path) => {
+        if (path) due.add(path);
+        if (!frame) frame = win.requestAnimationFrame(() => { frame = 0; due.forEach(fit); due.clear(); });
+      };
+      this.paths.set(win, {
+        size: new win.ResizeObserver((entries) => entries.forEach((e) => later(e.target))),
+        moves: new win.MutationObserver((changes) => changes.forEach((c) => later(childOf(c.target, 'dr-note-place')))),
+        disconnect() { this.size.disconnect(); this.moves.disconnect(); if (frame) win.cancelAnimationFrame(frame); },
+      });
     }
-    this.paths.get(win).observe(folder);
+    const watch = this.paths.get(win);
+    watch.size.observe(folder);
+    watch.moves.observe(folder.parentElement, { childList: true }); // scoped: the place the path stands in, its children only, fitted once a frame
   }
 
   /** Adds a property under the note's title, in the view that shows it (the one in front first); a sheet asks where none does. */

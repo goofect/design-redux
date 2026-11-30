@@ -60,6 +60,24 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     });
   });
 
+  it('keeps the path and the title on one line through switches of note and mode: Obsidian moves its one title between the editor and reading view, and the path follows it', async function () {
+    const lined = (r) => r.line && Math.abs(r.line[0]) <= 2 && r.line[1] >= 8 && r.line[1] <= 20;
+    const open = (path, mode) => browser.executeObsidian(async ({ app }, path, mode) => {
+      const file = app.vault.getAbstractFileByPath(path) || (await app.vault.create(path, '---\nstatus: draft\n---\nText.\n'));
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode, source: false } });
+    }, path, mode);
+    const seen = [];
+    for (const [path, mode] of [['Politics/Switched a.md', 'preview'], ['Politics/Switched b.md', 'source'], ['Politics/Switched a.md', 'source'], ['Politics/Switched b.md', 'preview']]) {
+      await open(path, mode);
+      seen.push(await readUntil(() => lookAt(mode), lined, 4000).catch(() => null));
+    }
+    for (let i = 0; i < 2; i++) {
+      const was = await browser.executeObsidian(({ app }) => { const mode = app.workspace.activeLeaf.view.getMode(); app.commands.executeCommandById('markdown:toggle-preview'); return mode; });
+      seen.push(await readUntil(() => lookAt(was === 'preview' ? 'source' : 'preview'), lined, 4000).catch(() => null));
+    }
+    expect(seen.map((r) => !!r && lined(r))).toEqual([true, true, true, true, true, true]);
+  });
+
   it('shows many page tabs whole: one the edge would cut is not drawn, and an ellipsis stands there', async function () {
     const text = Array.from({ length: 12 }, (_, i) => `%%page: Exercises for week ${i + 1}%%\nText ${i + 1}.`).join('\n');
     await browser.executeObsidian(async ({ app }, text) => {
@@ -96,6 +114,22 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(text).toContain('First page text');
     expect(text).not.toContain('Second page text');
     await shot('pages-reading');
+    // A page's text right under its marker, as Add page writes it, is one block with the marker: shown with its page.
+    const pages = await browser.executeObsidian(async ({ app }) => {
+      const path = `Politics/Marked pages ${Date.now()}.md`;
+      const file = await app.vault.create(path, '---\nalbum: Politics\n---\n%%page: Notes%%\nNotes text.\n\n%%page: Sources%%\nSources text.\n');
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'preview' } });
+      return path;
+    });
+    const shown = () => browser.execute(() => (document.querySelector('.workspace-leaf.mod-active .markdown-preview-view') || {}).innerText || '');
+    const first = await readUntil(shown, (t) => t.includes('Notes text'));
+    expect(first).not.toContain('Sources text');
+    await browser.executeObsidian(async ({ app }, path) => {
+      const pages = app.plugins.plugins['design-redux'].features.find((f) => f.constructor.name === 'NotePages');
+      await pages.open(app.vault.getAbstractFileByPath(path), 'Sources');
+    }, pages);
+    const second = await readUntil(shown, (t) => t.includes('Sources text'));
+    expect(second).not.toContain('Notes text');
   });
 
   it('shows every page as plain text in the file on disk', async function () {
