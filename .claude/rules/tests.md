@@ -23,3 +23,8 @@ paths:
   flake; this finds it first.
 - A test that fails is read from its own lines (`tests/run.js` prints only
   failures, without Node's frames); rerun only the suite or spec that failed.
+- A shot is looked at only when the look changed, and only through `npm run
+  shot -- <name>` (the pane in front, cropped and shrunk, in
+  `.claude-cache/shots/`); `ci-output/` and `tests/screenshots/` images stay
+  unread. Where things stand is measured (`guides.mjs`, an `it`'s rects),
+  not looked at.

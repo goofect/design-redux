@@ -10,6 +10,7 @@
     "test:obsidian": "node tools/ci.mjs e2e",
     "specimen": "node tools/specimen.mjs",
     "screenshots": "node tests/screenshots.js",
+    "shot": "node tools/shot.mjs",
     "check": "node tools/work.mjs check",
     "digest": "node tools/work.mjs digest",
     "push": "node tools/work.mjs push"

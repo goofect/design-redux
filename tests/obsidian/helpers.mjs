@@ -14,6 +14,14 @@ export async function shot(name) {
   fs.mkdirSync(OUT, { recursive: true });
   await browser.pause(400);
   await browser.saveScreenshot(path.join(OUT, `${version}-${name}.png`));
+  // Where the pane in front is, in the image's pixels, for npm run shot to crop to.
+  const pane = await browser.execute(() => {
+    const el = document.querySelector('.workspace-leaf.mod-active') || document.body;
+    const r = el.getBoundingClientRect();
+    const k = window.devicePixelRatio || 1;
+    return { x: Math.round(r.left * k), y: Math.round(r.top * k), width: Math.round(r.width * k), height: Math.round(r.height * k) };
+  });
+  fs.writeFileSync(path.join(OUT, `${version}-${name}.json`), JSON.stringify(pane));
 }
 
 /** Reads until `ok` holds of what it got, or `ms` pass; what it read last either way. */
