@@ -157,7 +157,12 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
       return all.length === 2 ? all.map((d) => d.open) : null;
     }, where);
     expect(await readUntil(() => opened('.markdown-reading-view'), (o) => o && o[0])).toEqual([true, false]);
-    await browser.execute(() => document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view details summary')[1].click());
+    // Reading view may be drawing the note again: the summary pressed once it is there.
+    await readUntil(() => browser.execute(() => {
+      const summary = document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view details summary')[1];
+      if (summary) summary.click();
+      return !!summary;
+    }), (pressed) => pressed);
     expect(await readUntil(() => opened('.markdown-reading-view'), (o) => o && o[1])).toEqual([false, true]);
     const read = () => browser.executeObsidian(({ app }) => app.vault.read(app.vault.getAbstractFileByPath('Politics/Folds.md')));
     expect(await readUntil(read, (t) => t.includes('name="g" open>\n<summary>Two'))).toBe(group.replace('name="g" open', 'name="g"').replace('name="g">\n<summary>Two', 'name="g" open>\n<summary>Two'));
