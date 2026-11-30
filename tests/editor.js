@@ -20,6 +20,7 @@ exports.editor = (text = '', cursor = { line: 0, ch: 0 }) => {
     getCursor: (which) => (which === 'from' ? e.from : which === 'to' ? e.to : e.to),
     setCursor: (p) => { e.from = e.to = p; },
     select: (from, to) => { e.from = from; e.to = to; },
+    getRange: (from, to) => e.text.slice(e.posToOffset(from), e.posToOffset(to)),
     getSelection: () => e.text.slice(e.posToOffset(e.from), e.posToOffset(e.to)),
     replaceRange: (s, from, to = from) => { e.text = e.text.slice(0, e.posToOffset(from)) + s + e.text.slice(e.posToOffset(to)); },
     // Obsidian's: every change at once, its places in the text as it was; `changes` keeps what each was given.

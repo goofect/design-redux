@@ -267,5 +267,61 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(e.getCursor(), { line: 3, ch: 5 });
   });
 
+  await check('suggestions follow what is typed: a tag after < and a letter, an attribute inside a tag, a style\'s property inside its style; none after < alone, in a value or in a property\'s value', () => {
+    const at = (before, forced) => { const a = dr.suggestionAt(before, forced); return a && [a.kind, a.query, a.start, a.tag].filter((x) => x !== undefined); };
+    assert.deepStrictEqual(at('Some <de'), ['tag', 'de', 5]);
+    assert.deepStrictEqual(at('Some <'), null);
+    assert.deepStrictEqual(at('Some <', true), ['tag', '', 5]);
+    assert.deepStrictEqual(at('a<b'), null);
+    assert.deepStrictEqual(at('<td col'), ['attr', 'col', 4, 'td']);
+    assert.deepStrictEqual(at('<td title="a b'), null);
+    assert.deepStrictEqual(at('<div style="color: red; border-r'), ['css', 'border-r', 24]);
+    assert.deepStrictEqual(at('<div style="color: re'), null);
+    assert.deepStrictEqual(at('<div style="', true), ['css', '', 12]);
+    const names = (a) => dr.suggestionsFor(a).map((x) => x.name);
+    assert.deepStrictEqual(names({ kind: 'tag', query: 'de' }).slice(0, 2), ['details', 'del']);
+    assert.ok(names({ kind: 'attr', tag: 'td', query: '' }).includes('rowspan'));
+    assert.strictEqual(names({ kind: 'css', query: 'radius' })[0], 'border-radius', 'a name containing what is typed after those beginning so');
+    assert.deepStrictEqual(dr.writeSuggestion(dr.suggestionsFor({ kind: 'tag', query: 'mark' })[0]), { text: '<mark></mark>', select: [6, 6] });
+    assert.deepStrictEqual(dr.writeSuggestion({ kind: 'css', name: 'border-radius', example: '8px' }), { text: 'border-radius: 8px', select: [15, 18] });
+    assert.deepStrictEqual(dr.writeSuggestion({ kind: 'attr', name: 'open', flag: true }), { text: 'open', select: [4, 4] });
+  });
+
+  await check('the suggestion list in the editor: open after <d, closed in code, the one chosen written over what was typed', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const suggest = w.plugin.editorSuggests[0];
+    const ed = editor('Write <ma', { line: 0, ch: 9 });
+    const info = suggest.onTrigger({ line: 0, ch: 9 }, ed, null);
+    assert.deepStrictEqual(info, { start: { line: 0, ch: 6 }, end: { line: 0, ch: 9 }, query: 'ma' });
+    suggest.context = Object.assign({ editor: ed }, info);
+    const items = suggest.getSuggestions(suggest.context);
+    assert.strictEqual(items[0].name, 'mark');
+    suggest.selectSuggestion(items[0]);
+    assert.strictEqual(ed.getValue(), 'Write <mark></mark>');
+    assert.deepStrictEqual(ed.getCursor(), { line: 0, ch: 12 });
+    assert.strictEqual(suggest.onTrigger({ line: 1, ch: 3 }, editor('```\n<ma\n```', { line: 1, ch: 3 }), null), null, 'not in a fence');
+    assert.strictEqual(suggest.onTrigger({ line: 0, ch: 4 }, editor('`<ma', { line: 0, ch: 4 }), null), null, 'not in backticks');
+  });
+
+  await check('a style\'s property set, changed or taken off, the rest of the style as written; a style made where there is none', () => {
+    const set = (text, prop, value) => { const el = dr.htmlAt(text, 1); return dr.applyChanges(text, [dr.styleChange(text, el, prop, value)].filter(Boolean)); };
+    assert.strictEqual(set('<div style="border: 1px solid; padding: 1em">x</div>', 'border-radius', '8px'), '<div style="border: 1px solid; padding: 1em; border-radius: 8px">x</div>');
+    assert.strictEqual(set('<div style="border: 1px solid; padding: 1em">x</div>', 'border', '2px dashed teal'), '<div style="border: 2px dashed teal; padding: 1em">x</div>');
+    assert.strictEqual(set('<div style="border: 1px solid; padding: 1em">x</div>', 'padding', ''), '<div style="border: 1px solid">x</div>');
+    assert.strictEqual(set('<div style="color: red;">x</div>', 'background', 'teal'), '<div style="color: red; background: teal">x</div>');
+    assert.strictEqual(set('<span>x</span>', 'color', 'navy'), '<span style="color: navy">x</span>');
+    assert.deepStrictEqual(dr.styleOf('<p style="a: 1; b: c d">', { from: 0, openTo: 23 }).map((d) => [d.prop, d.value]), [['a', '1'], ['b', 'c d']]);
+  });
+
+  await check('the HTML checked: an element never closed, a closing tag that closes nothing, Markdown with no blank line to be read by, what Obsidian takes out; what HTML lets stay open and code passed over', () => {
+    const words = (text) => dr.htmlProblems(text).map((p) => [text.slice(p.at).split('\n')[0].slice(0, 12), p.words.split(':')[0]]);
+    assert.deepStrictEqual(words('<div>\n\nText\n\n</div>\n<ul><li>one<li>two</ul>\n`<div>`'), []);
+    assert.deepStrictEqual(words('<div style="x">\nopen'), [['<div style="', '<div> is never closed']]);
+    assert.deepStrictEqual(words('a</span>'), [['</span>', '</span> closes nothing']]);
+    assert.deepStrictEqual(words('<div>\n**bold**\n</div>'), [['<div>', 'The Markdown in <div> shows as typed']]);
+    assert.deepStrictEqual(words('<b onclick="x()">a</b> <a href="javascript:x">b</a>'), [['<b onclick="', 'Obsidian takes onclick out of <b>'], ['<a href="jav', 'Obsidian takes a javascript']]);
+    assert.deepStrictEqual(words('<div><span>a</div>'), [['<span>a</div', '<span> is never closed']]);
+  });
+
   check.done();
 })();

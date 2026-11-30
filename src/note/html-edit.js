@@ -239,3 +239,85 @@ export function columnSum(text, column) {
   }
   return Math.round(sum * 100) / 100;
 }
+
+/** An element's style, property by property: [{ prop, value, from, to }], `from`–`to` the declaration in `text`. */
+export function styleOf(text, el) {
+  const tag = text.slice(el.from, el.openTo);
+  const attr = /\sstyle\s*=\s*(["'])([^"']*)\1/i.exec(tag);
+  if (!attr) return [];
+  const start = el.from + attr.index + attr[0].length - 1 - attr[2].length;
+  return Array.from(attr[2].matchAll(/\s*([a-z-]+)\s*:\s*([^;]*?)\s*(?:;|$)/gi)).filter((d) => d[0].trim()).map((d) => ({ prop: d[1].toLowerCase(), value: d[2], from: start + d.index, to: start + d.index + d[0].length }));
+}
+
+/** The change that sets one property of an element's style (written last, or in its place), or takes it off where `value` is ''. */
+export function styleChange(text, el, prop, value) {
+  const tag = text.slice(el.from, el.openTo);
+  const decls = styleOf(text, el);
+  const there = decls.filter((d) => d.prop === prop);
+  const put = value.trim() ? `${prop}: ${value.trim()}` : '';
+  if (there.length) {
+    const d = there[there.length - 1];
+    const lead = text.slice(d.from, d.to).match(/^\s*/)[0];
+    const end = text.slice(d.from, d.to).trim().endsWith(';') ? ';' : '';
+    if (put) return { from: d.from, to: d.to, insert: `${lead}${put}${end}` };
+    const last = d === decls[decls.length - 1];
+    // The last one taken off: the semicolon before it goes too, so none is left trailing.
+    const before = last ? text.slice(el.from, d.from).match(/;\s*$/) : null;
+    return { from: before ? d.from - before[0].length : d.from, to: d.to, insert: '' };
+  }
+  if (!put) return null;
+  const attr = /\sstyle\s*=\s*(["'])([^"']*)\1/i.exec(tag);
+  if (!attr) {
+    const end = /\s*\/?>$/.exec(tag);
+    return { from: el.from + end.index, to: el.from + end.index, insert: ` style="${put}"` };
+  }
+  const close = el.from + attr.index + attr[0].length - 1;
+  const was = attr[2];
+  const sep = !was.trim() ? '' : /;\s*$/.test(was) ? (/\s$/.test(was) ? '' : ' ') : '; ';
+  return { from: close, to: close, insert: sep + put };
+}
+
+// Elements HTML lets go unclosed: their end is understood.
+const MAY_STAY_OPEN = new Set(['p', 'li', 'dt', 'dd', 'tr', 'td', 'th', 'option', 'thead', 'tbody', 'tfoot', 'colgroup', 'rt', 'rp']);
+// Elements whose Markdown inside is read only with a blank line round it (html-blocks.js).
+const HOLDS = new Set(['article', 'aside', 'blockquote', 'center', 'details', 'div', 'fieldset', 'figure', 'footer', 'header', 'main', 'nav', 'section']);
+
+/**
+ * What is wrong with the HTML in a note's `text`, in order: [{ at, words }], `at` the offset. An element never
+ * closed, a closing tag that closes nothing, Markdown inside an element with no blank line to read it by, and what
+ * Obsidian takes out (a script, an on… attribute, a javascript: address). Code is passed over.
+ */
+export function htmlProblems(text) {
+  const code = codeSpans(text);
+  const inCode = (i) => code.some(([a, b]) => i >= a && i < b);
+  const out = [];
+  const open = [];
+  for (const m of text.matchAll(TAG)) {
+    if (inCode(m.index)) continue;
+    const name = m[2].toLowerCase();
+    const tag = m[0];
+    if (!m[1]) {
+      if (name === 'script') out.push({ at: m.index, words: 'Obsidian takes a <script> out: nothing in a note runs code.' });
+      const on = /\s(on[a-z]+)\s*=/i.exec(tag);
+      if (on) out.push({ at: m.index, words: `Obsidian takes ${on[1]} out of <${name}>: nothing in a note runs code.` });
+      if (/=\s*["']?\s*javascript:/i.test(tag)) out.push({ at: m.index, words: `Obsidian takes a javascript: address out of <${name}>.` });
+      if (!VOID.has(name) && !m[3]) open.push({ name, at: m.index, end: m.index + tag.length });
+      continue;
+    }
+    const at = open.map((o) => o.name).lastIndexOf(name);
+    if (at < 0) {
+      out.push({ at: m.index, words: `</${name}> closes nothing: no <${name}> is open before it.` });
+      continue;
+    }
+    open.splice(at).forEach((o, i) => {
+      if (i === 0) {
+        const inner = text.slice(o.end, m.index);
+        if (HOLDS.has(name) && /\n/.test(inner) && !/\n[ \t]*\n/.test(inner) && /\*\*|__|\[\[|^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>)/m.test(inner)) {
+          out.push({ at: o.at, words: `The Markdown in <${name}> shows as typed: put a blank line after <${name}> and before </${name}>.` });
+        }
+      } else if (!MAY_STAY_OPEN.has(o.name)) out.push({ at: o.at, words: `<${o.name}> is never closed: </${name}> comes first.` });
+    });
+  }
+  open.filter((o) => !MAY_STAY_OPEN.has(o.name)).forEach((o) => out.push({ at: o.at, words: `<${o.name}> is never closed: add </${o.name}> where it ends.` }));
+  return out.sort((a, b) => a.at - b.at);
+}

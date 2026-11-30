@@ -329,6 +329,7 @@ class Plugin extends Component {
   registerView(type, make) { this.app.viewRegistry[type] = make; this.register(() => delete this.app.viewRegistry[type]); }
   addSettingTab(tab) { this.settingTabs.push(tab); }
   addRibbonIcon(icon, title, fn) { const el = this.app.workspace.doc.createElement('div'); this.ribbon.push({ icon, title, fn, el }); return el; }
+  registerEditorSuggest(s) { (this.editorSuggests || (this.editorSuggests = [])).push(s); }
   registerEditorExtension(ext) { (this.editorExtensions || (this.editorExtensions = [])).push(ext); }
   registerMarkdownPostProcessor(fn) { (this.postProcessors || (this.postProcessors = [])).push(fn); return fn; }
   registerHoverLinkSource() {}
@@ -461,6 +462,13 @@ function setIcon(el, id) {
 }
 // Markdown rendered into an element: here a paragraph of the text, each call kept.
 class MarkdownRenderChild extends Component { constructor(el) { super(); this.containerEl = el; } }
+// Obsidian's suggestion list in the editor: a suite calls onTrigger and selectSuggestion as typing would.
+class EditorSuggest {
+  constructor(app) { this.app = app; this.context = null; this.limit = 100; }
+  setInstructions() {}
+  close() { this.context = null; }
+}
+
 const MarkdownRenderer = {
   calls: [],
   render: async (app, markdown, el, sourcePath) => { MarkdownRenderer.calls.push({ markdown, sourcePath }); el.appendChild(el.ownerDocument.createElement('p')).textContent = markdown; },
@@ -487,7 +495,7 @@ const debounce = (fn) => { const run = (...a) => fn(...a); run.cancel = () => {}
 module.exports = {
   Scope, Events, TAbstractFile, TFile, TFolder, Vault, MetadataCache, FileManager, Component, Workspace, WorkspaceLeaf, App,
   View, ItemView, MarkdownView, Plugin, Modal, SuggestModal, FuzzySuggestModal, AbstractInputSuggest, Menu, MenuItem, Setting, PluginSettingTab, Notice, ToggleComponent, DropdownComponent,
-  addIcon, removeIcon, setIcon, requestUrl, editorInfoField, editorLivePreviewField, MarkdownRenderer, MarkdownRenderChild, getIconIds: () => Object.keys(registered), icons: registered, normalizePath, debounce,
+  addIcon, removeIcon, setIcon, requestUrl, editorInfoField, editorLivePreviewField, MarkdownRenderer, MarkdownRenderChild, EditorSuggest, getIconIds: () => Object.keys(registered), icons: registered, normalizePath, debounce,
   Platform: { isMobile: false, isDesktop: true, isDesktopApp: true, isMacOS: true },
   parseYaml: (s) => yaml.load(s), stringifyYaml: (o) => yaml.dump(o, { lineWidth: -1 }),
   Keymap: { isModEvent: (e) => !!(e && (e.metaKey || e.ctrlKey)), isModifier: (e, m) => !!(e && m === 'Mod' && (e.metaKey || e.ctrlKey)) },

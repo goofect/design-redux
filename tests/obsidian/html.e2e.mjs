@@ -133,7 +133,7 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     }, mode);
     const set = async (classes, mode, most) => {
       await openNote('Politics/Layout.md', `---\ncssclasses: [${classes.join(', ')}]\n---\n${'A line of the note that runs on and on. '.repeat(30)}\n`, mode);
-      return readUntil(() => measure(mode), (m) => m && m.classes.length === classes.length && m.most === most);
+      return readUntil(() => measure(mode), (m) => m && m.classes.length === classes.length && m.most === most && m.head);
     };
     expect(await set(['dr-wide'], 'preview', '100%')).toEqual({ classes: ['dr-wide'], most: '100%', align: 'start', head: 'start' });
     expect(await set(['dr-narrow'], 'preview', '512px')).toEqual({ classes: ['dr-narrow'], most: '512px', align: 'start', head: 'start' });
@@ -195,12 +195,9 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     });
     const text = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('colspan'));
     expect(text).toContain('<td colspan="2">Green [[Home]]</td>');
-    await browser.executeObsidian(async ({ app }) => {
-      const view = app.workspace.activeLeaf.view;
-      view.editor.setValue(view.editor.getValue().replace('<td colspan="2">Green [[Home]]</td>', '<td>Green</td><td>[[Home]]</td>'));
-      await view.save();
-      await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Table.md', mode: 'preview' } });
-    });
+    // The editor's own save written first: left pending, it would write the joined table back over the note below.
+    await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.save());
+    await openNote('Politics/Table.md', '<table>\n<tr><th>Name</th><th>Note</th><th>Link</th></tr>\n<tr><td>**Tea**</td><td>Green</td><td>[[Home]]</td></tr>\n</table>\n');
     const drawn = await readUntil(() => browser.execute(() => {
       const table = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view table');
       if (!table) return null;
@@ -208,5 +205,51 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
       return { bold: cells[0].querySelector('strong') && cells[0].querySelector('strong').textContent, link: cells[2] && cells[2].querySelector('a.internal-link') && cells[2].querySelector('a.internal-link').textContent, plain: cells[1].textContent, paragraphs: table.querySelectorAll('p').length };
     }), (d) => d && d.bold && d.link);
     expect(drawn).toEqual({ bold: 'Tea', link: 'Home', plain: 'Green', paragraphs: 0 });
+  });
+
+  it('suggests tags as < and a letter are typed in the editor, Enter writing the one chosen; after < alone, Enter stays a new line', async function () {
+    // A note of its own each time: a retry starts from nothing typed.
+    await openNote(`Politics/Suggest ${Date.now()}.md`, 'Start\n', 'source');
+    await browser.executeObsidian(({ app }) => { const e = app.workspace.activeLeaf.view.editor; e.focus(); e.setCursor({ line: 1, ch: 0 }); });
+    await browser.keys(['<', 'm', 'a']);
+    const offered = await readUntil(() => browser.execute(() => Array.from(document.querySelectorAll('.suggestion-container .suggestion-title')).map((t) => t.textContent)), (o) => o.length > 0);
+    expect(offered[0]).toBe('<mark>');
+    const value = () => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue());
+    await browser.keys(['Enter']);
+    expect(await readUntil(value, (t) => t.includes('</mark>'))).toBe('Start\n<mark></mark>');
+    await readUntil(() => browser.execute(() => !document.querySelector('.suggestion-container')), (gone) => gone);
+    await browser.keys(['h', 'i']);
+    const written = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('</mark>'));
+    expect(written).toBe('Start\n<mark>hi</mark>');
+    await browser.executeObsidian(({ app }) => { const e = app.workspace.activeLeaf.view.editor; e.setValue('a <'); e.setCursor({ line: 0, ch: 3 }); });
+    await browser.keys([' ', 'b', 'Enter']);
+    expect(await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('\n'))).toBe('a < b\n');
+  });
+
+  it('lays words over an image, inside its edges, as Add HTML… writes them', async function () {
+    await openNote('Politics/Over.md', '<div style="position: relative; width: fit-content; line-height: 0">\n\n![[Dot.png|300]]\n\n<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 0.6em 1em; line-height: 1.4; color: white; background: rgb(0 0 0 / 50%)">Words over it</div>\n\n</div>\n');
+    const r = await readUntil(() => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const img = root && root.querySelector('img');
+      const words = root && Array.from(root.querySelectorAll('div[style]')).find((d) => d.textContent === 'Words over it');
+      if (!img || !words || !img.complete || !img.getBoundingClientRect().height) return null;
+      const [a, b] = [img.getBoundingClientRect(), words.getBoundingClientRect()];
+      const near = (x, y) => Math.abs(x - y) <= 1;
+      return { edges: [near(a.left, b.left), near(a.right, b.right), near(a.bottom, b.bottom), b.top > a.top], position: getComputedStyle(words).position };
+    }), (x) => x);
+    expect(r).toEqual({ edges: [true, true, true, true], position: 'absolute' });
+  });
+
+  it('puts words on a box over an image: the box round the words alone, inside the image\'s edges', async function () {
+    await openNote('Politics/Over box.md', '<div style="position: relative; width: fit-content; line-height: 0">\n\n![[Dot.png|300]]\n\n<div style="position: absolute; left: 1em; bottom: 1em; max-width: calc(100% - 2em); padding: 0.4em 0.8em; line-height: 1.4; color: white; background: rgb(0 0 0 / 65%); border-radius: 6px">Words over it</div>\n\n</div>\n');
+    const r = await readUntil(() => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const img = root && root.querySelector('img');
+      const words = root && Array.from(root.querySelectorAll('div[style]')).find((d) => d.textContent === 'Words over it');
+      if (!img || !words || !img.getBoundingClientRect().height) return null;
+      const [a, b] = [img.getBoundingClientRect(), words.getBoundingClientRect()];
+      return { inside: b.left > a.left && b.right < a.right && b.top > a.top && b.bottom < a.bottom, hugs: b.width < a.width - 32, radius: getComputedStyle(words).borderTopLeftRadius };
+    }), (x) => x);
+    expect(r).toEqual({ inside: true, hugs: true, radius: '6px' });
   });
 });
