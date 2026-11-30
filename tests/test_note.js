@@ -813,12 +813,14 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.deepStrictEqual(dr.writeHtml(part('Coloured text').markup, 'Warning'), { text: '<span style="color: red">Warning</span>', select: [20, 23] });
     assert.deepStrictEqual(dr.writeHtml(part('Coloured text').markup), { text: '<span style="color: red">Text</span>', select: [25, 29] });
     assert.deepStrictEqual(dr.writeHtml(part('A line break inside a line').markup, 'one'), { text: 'one<br>', select: null });
+    assert.deepStrictEqual(dr.writeHtml(part('Text in a box').markup, 'Note'), { text: '<div style="border: 1px solid; padding: 1em">\n\nNote\n\n</div>', select: [20, 29] });
+    assert.deepStrictEqual(dr.htmlBlocks(dr.writeHtml(part('Two parts side by side').markup).text.split('\n'))[0].inner.map((b) => b.name), ['div', 'div']);
     assert.strictEqual(dr.shownHtml(part('Text that folds under a summary').markup), '<details> <summary>Summary</summary> Text that folds </details>');
     // Every part is named, shown without its marks, and a block that holds Markdown is found as one.
     dr.HTML_PARTS.forEach((p) => {
       assert.ok(p.name && !/[⟦⟧⟨⟩]/.test(dr.shownHtml(p.markup)), p.name);
       const { text } = dr.writeHtml(p.markup);
-      if (/^<(details|div|figure)/.test(text)) assert.strictEqual(dr.htmlBlocks(text.split('\n')).length, 1, `${p.name} is not found as HTML holding Markdown`);
+      if (/^<(details|div|figure|blockquote)/.test(text)) assert.strictEqual(dr.htmlBlocks(text.split('\n')).length, 1, `${p.name} is not found as HTML holding Markdown`);
     });
 
     const w = await world({ 'A.md': 'x' });

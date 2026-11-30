@@ -1053,6 +1053,32 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(again.outside).toEqual(['Top.', 'After.']);
   });
 
+  it('draws the boxes Add HTML… writes in reading view: text in a box, two parts side by side, a quote and who said it, the Markdown inside each', async function () {
+    const text = 'Top.\n\n<div style="border: 1px solid; padding: 1em">\n\nIn a **box**\n\n</div>\n\n<div style="display: flex; gap: 2em">\n\n<div style="flex: 1">\n\n**Left**\n\n</div>\n\n<div style="flex: 1">\n\nRight\n\n</div>\n\n</div>\n\n<blockquote>\n\nA **quote**\n\n<cite>Someone</cite>\n\n</blockquote>\n';
+    const look = () => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const divs = root ? Array.from(root.querySelectorAll('div[style]')) : [];
+      const box = divs.find((d) => d.style.border);
+      const row = divs.find((d) => d.style.display === 'flex');
+      const quote = root && root.querySelector('blockquote');
+      return {
+        box: box ? [getComputedStyle(box).borderTopWidth, getComputedStyle(box).borderTopStyle, box.querySelector('strong') && box.querySelector('strong').textContent] : null,
+        row: row ? [getComputedStyle(row).display, Array.from(row.children).map((c) => c.textContent.trim())] : null,
+        sideBySide: row && row.children.length === 2 ? row.children[0].getBoundingClientRect().top === row.children[1].getBoundingClientRect().top : null,
+        quote: quote ? [quote.querySelector('strong') && quote.querySelector('strong').textContent, quote.querySelector('cite') && quote.querySelector('cite').textContent] : null,
+      };
+    });
+    await browser.executeObsidian(async ({ app }, text) => {
+      let file = app.vault.getAbstractFileByPath('Politics/Boxes.md');
+      if (file) await app.vault.modify(file, text);
+      else file = await app.vault.create('Politics/Boxes.md', text);
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'preview' } });
+    }, text);
+    const seen = await readUntil(look, (s) => s.box && s.row && s.quote);
+    expect(seen).toEqual({ box: ['1px', 'solid', 'box'], row: ['flex', ['Left', 'Right']], sideBySide: true, quote: ['quote', 'Someone'] });
+    await shot('note-html-boxes-reading');
+  });
+
   it('draws HTML that holds Markdown whole in live preview, one block over Obsidian\'s own: its summary folds, and pressed elsewhere it shows its source, as long as the cursor is in it in the editor in focus', async function () {
     const blocks = () => browser.execute(() => {
       const content = document.querySelector('.workspace-leaf.mod-active .markdown-source-view .cm-content');
