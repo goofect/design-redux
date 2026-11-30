@@ -17,8 +17,10 @@
 
 import { ViewPlugin } from '@codemirror/view';
 import { Feature } from '../core/feature.js';
+import { valuesOf } from '../core/notes.js';
 import { applyChanges, attrChange, attrOf, flagChange, htmlElements } from './html-edit.js';
-import { TOTALS, fillTotals } from './html-totals.js';
+import { fileOfState } from './editor-state.js';
+import { TOTALS, fillTotals, numberIn } from './html-totals.js';
 import { progressTag } from './html-text.js';
 
 /* The controls, as text. */
@@ -231,7 +233,7 @@ export class NoteControls extends Feature {
       if (!this.on) return;
       drawGroups(el);
       const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(el) : null;
-      if (info) fillTotals(el, info.text);
+      if (info) fillTotals(el, info.text, this.folderOf(this.app.vault.getAbstractFileByPath(ctx.sourcePath)));
       else if (el.querySelector(TOTALS)) this.fillFromFile(el, ctx && ctx.sourcePath);
       this.listenIn(el, ctx);
     });
@@ -239,19 +241,34 @@ export class NoteControls extends Feature {
 
   enable() {
     this.useEditor(liveControls(this));
-    // Reading view draws again only the blocks that changed: its totals follow the rest of the note.
+    // Reading view draws again only the blocks that changed: its totals follow the rest of the note; and a note
+    // reading its folder's notes follows them, in either view.
     this.listen(this.app.metadataCache, 'changed', (file, text) => {
       this.app.workspace.getLeavesOfType('markdown').forEach((leaf) => {
         const view = leaf.view;
-        if (view && view.file === file && view.containerEl) view.containerEl.querySelectorAll('.markdown-reading-view').forEach((r) => fillTotals(r, text));
+        if (!view || !view.file || !view.containerEl) return;
+        if (view.file === file) view.containerEl.querySelectorAll('.markdown-reading-view').forEach((r) => fillTotals(r, text, this.folderOf(file)));
+        else if (view.file.parent === file.parent && view.containerEl.querySelector('output[data-in="folder"]')) {
+          const own = typeof view.getViewData === 'function' ? view.getViewData() : '';
+          view.containerEl.querySelectorAll('.markdown-reading-view, .cm-content').forEach((r) => fillTotals(r, own, this.folderOf(view.file)));
+        }
       });
     });
+  }
+
+  /** The numbers a property takes in the notes of `file`'s folder, from the library's index: for totals of a folder. */
+  folderOf(file) {
+    if (!file || !file.parent || !this.plugin.index) return null;
+    return (key) => this.plugin.index.notes(file.parent.path === '/' ? null : file.parent)
+      .flatMap((f) => valuesOf(this.plugin.notes.get(f, key)))
+      .map((v) => (typeof v === 'number' ? v : numberIn(v)))
+      .filter((n) => Number.isFinite(n));
   }
 
   /** Totals drawn where the block's place is not known (a note drawn for export): filled from the note on disk. */
   async fillFromFile(el, path) {
     const file = path && this.app.vault.getAbstractFileByPath(path);
-    if (file && file.extension === 'md') fillTotals(el, await this.app.vault.cachedRead(file));
+    if (file && file.extension === 'md') fillTotals(el, await this.app.vault.cachedRead(file), this.folderOf(file));
   }
 
   /** Reading view: a control set in a block written into the note, at its place among its kind from the block on. */

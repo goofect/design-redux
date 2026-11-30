@@ -165,6 +165,25 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     expect(await readUntil(() => opened('.cm-content'), (o) => o && o[1])).toEqual([false, true]);
   });
 
+  it('draws totals of the tasks under a heading, and of a property of the notes in the folder, following a note beside it as it changes', async function () {
+    await browser.executeObsidian(async ({ app }) => {
+      const put = async (p, t) => { const f = app.vault.getAbstractFileByPath(p); if (f) await app.vault.modify(f, t); else await app.vault.create(p, t); };
+      await put('Politics/Priced A.md', '---\nprice: 2.5\n---\n');
+      await put('Politics/Priced B.md', '---\nprice: 4\n---\n');
+    });
+    await openNote('Politics/Sums.md', 'Sum <output data-sum="price" data-in="folder"></output>\n\n## Groceries\n- [x] milk\n- [ ] eggs\n\n## Other\n- [x] b\n\nGroceries <progress data-of="tasks" data-under="Groceries"></progress> <output data-of="tasks"></output>\n');
+    const look = () => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const sum = root && root.querySelector('output[data-in]');
+      const bar = root && root.querySelector('progress[data-under]');
+      const words = root && root.querySelector('output[data-of]');
+      return sum && bar && words ? [sum.textContent, bar.value, bar.max, words.textContent] : null;
+    });
+    expect(await readUntil(look, (r) => r && r[0] === '6.5')).toEqual(['6.5', 1, 2, '2 of 3']);
+    await browser.executeObsidian(async ({ app }) => app.vault.modify(app.vault.getAbstractFileByPath('Politics/Priced B.md'), '---\nprice: 10\n---\n'));
+    expect(await readUntil(look, (r) => r && r[0] === '12.5')).toEqual(['12.5', 1, 2, '2 of 3']);
+  });
+
   it('draws totals from the note in reading view and live preview: its tasks done, the sum of a column, drawn again when a task elsewhere is ticked', async function () {
     const text = 'Done: <progress data-of="tasks"></progress> Sum: <output data-sum="Price"></output>\n\n- [x] one\n- [ ] two\n- [ ] three\n\n| Item | Price |\n| --- | --- |\n| Tea | 2.5 |\n| Cake | 3 |\n';
     await openNote('Politics/Totals.md', text);

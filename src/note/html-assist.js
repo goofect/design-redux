@@ -8,16 +8,19 @@
 /* Obsidian's). A command offers the same at the cursor in a chooser.  */
 /* Style the HTML…: a property of the style round the cursor named in  */
 /* plain words (line colour, roundness, fill…), its value asked for.   */
+/* An abbreviation written out (html-abbrev.js), and HTML selected     */
+/* turned into Markdown by Obsidian's own reader.                      */
 /* Check the HTML: what is wrong with a note's HTML, each in words     */
 /* with its line (html-check.js); one chosen is gone to, and fixed     */
 /* where the fix is sure.                                              */
 /* ------------------------------------------------------------------ */
 
-import { EditorSuggest, Notice } from 'obsidian';
+import { EditorSuggest, Notice, htmlToMarkdown } from 'obsidian';
 import { codeLines } from '../core/text.js';
 import { Feature } from '../core/feature.js';
 import { choose } from '../ui/choose.js';
 import { ask } from '../ui/sheet.js';
+import { abbreviationStart, expandAbbreviation } from './html-abbrev.js';
 import { htmlProblems } from './html-check.js';
 import { htmlAt, styleChange, styleOf } from './html-edit.js';
 import { writeHtml } from './html-text.js';
@@ -78,10 +81,10 @@ const OWN = {
   th: [['colspan', 'Columns it covers'], ['rowspan', 'Rows it covers']], details: [['open', 'Open when the note opens', true], ['name', 'The group of folds of which one is open']],
   input: [['type', 'checkbox, radio, text, number, date, time, range or color'], ['value', 'What it holds'], ['checked', 'Ticked', true], ['name', 'The group of radios it is in'], ['min', 'The least'], ['max', 'The most'], ['step', 'How far one step goes'], ['placeholder', 'Words shown while it is empty']],
   option: [['selected', 'The one chosen', true]],
-  progress: [['value', 'How far'], ['max', 'How far is full']], meter: [['value', 'Its value'], ['min', 'The least'], ['max', 'The most']],
+  progress: [['value', 'How far'], ['max', 'How far is full'], ['data-of', 'tasks: drawn from the note’s tasks'], ['data-under', 'The heading whose tasks it counts']], meter: [['value', 'Its value'], ['min', 'The least'], ['max', 'The most']],
   label: [['for', 'The id of the box or field it names']],
   ol: [['start', 'The first number'], ['reversed', 'Counting down', true]], abbr: [['title', 'What it stands for']],
-  output: [['data-sum', 'The column it sums'], ['data-average', 'The column it averages'], ['data-min', 'The column whose least it shows'], ['data-max', 'The column whose most it shows'], ['data-count', 'The column whose numbers it counts']],
+  output: [['data-sum', 'The column it sums'], ['data-average', 'The column it averages'], ['data-min', 'The column whose least it shows'], ['data-max', 'The column whose most it shows'], ['data-count', 'The column whose numbers it counts'], ['data-in', 'folder: a property of the notes in its folder, not a column'], ['data-of', 'tasks: how many are done, in words'], ['data-under', 'The heading whose tasks it counts']],
 };
 
 /** A style's properties, in plain words, with a value to show what one looks like. */
@@ -230,12 +233,40 @@ export class HtmlAssist extends Feature {
     editor.setCursor(editor.offsetToPos(pick.at));
   }
 
+  /** The editor: the abbreviation before the cursor (or the one selected) written out as HTML, the cursor in its first empty place. */
+  expand(editor) {
+    const cursor = editor.getCursor();
+    let from = editor.getCursor('from');
+    let src = editor.getSelection();
+    if (!src) {
+      const before = editor.getLine(cursor.line).slice(0, cursor.ch);
+      const start = abbreviationStart(before);
+      if (start < 0) return void new Notice('Write an abbreviation before the cursor first, as ul>li*3.');
+      from = { line: cursor.line, ch: start };
+      src = before.slice(start);
+    }
+    const out = expandAbbreviation(src);
+    if (!out) return void new Notice(`“${src}” is no abbreviation: write one as ul>li*3 or table>tr*2>td*3.`);
+    const to = editor.somethingSelected() ? editor.getCursor('to') : cursor;
+    editor.replaceRange(out.text, from, to);
+    editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + out.at));
+  }
+
+  /** The editor: the HTML selected written as Markdown, by Obsidian's own reader. */
+  toMarkdown(editor) {
+    const html = editor.getSelection();
+    if (!/<[a-z][^>]*>/i.test(html)) return void new Notice('Select the HTML to turn into Markdown: the selection holds none.');
+    editor.replaceSelection(htmlToMarkdown(html).trim());
+  }
+
   actions() {
     const inHtml = (ctx) => !!htmlAt(ctx.editor.getValue(), ctx.editor.posToOffset(ctx.editor.getCursor('from')));
     return [
       { id: 'suggest-html', name: 'Suggest HTML at the cursor, or round the selection', on: 'editor', menu: false, run: (ctx) => this.suggestHere(ctx.editor) },
       { id: 'style-html', name: 'Style the HTML round the cursor…', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.styleHtml(ctx.editor) },
       { id: 'check-html', name: 'Check the HTML in this note', on: 'editor', menu: false, run: (ctx) => this.checkHtml(ctx.editor) },
+      { id: 'expand-html-abbreviation', name: 'Write out the HTML abbreviation before the cursor', on: 'editor', menu: false, run: (ctx) => this.expand(ctx.editor) },
+      { id: 'html-to-markdown', name: 'Turn the selected HTML into Markdown', on: 'editor', menu: false, when: (ctx) => ctx.editor.somethingSelected(), run: (ctx) => this.toMarkdown(ctx.editor) },
     ];
   }
 }

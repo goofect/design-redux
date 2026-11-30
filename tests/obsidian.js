@@ -490,12 +490,17 @@ async function requestUrl(req) {
 }
 requestUrl.handler = null;
 requestUrl.log = [];
+// Obsidian's HTML-to-Markdown reader, for the few tags a test gives it.
+const htmlToMarkdown = (html) => String(html)
+  .replace(/<(b|strong)>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(i|em)>([\s\S]*?)<\/\1>/gi, '*$2*')
+  .replace(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)').replace(/<li>([\s\S]*?)<\/li>/gi, '- $1\n')
+  .replace(/<\/p>\s*/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
 const debounce = (fn) => { const run = (...a) => fn(...a); run.cancel = () => {}; run.run = run; return run; };
 
 module.exports = {
   Scope, Events, TAbstractFile, TFile, TFolder, Vault, MetadataCache, FileManager, Component, Workspace, WorkspaceLeaf, App,
   View, ItemView, MarkdownView, Plugin, Modal, SuggestModal, FuzzySuggestModal, AbstractInputSuggest, Menu, MenuItem, Setting, PluginSettingTab, Notice, ToggleComponent, DropdownComponent,
-  addIcon, removeIcon, setIcon, requestUrl, editorInfoField, editorLivePreviewField, MarkdownRenderer, MarkdownRenderChild, EditorSuggest, getIconIds: () => Object.keys(registered), icons: registered, normalizePath, debounce,
+  addIcon, removeIcon, setIcon, requestUrl, editorInfoField, editorLivePreviewField, MarkdownRenderer, MarkdownRenderChild, EditorSuggest, getIconIds: () => Object.keys(registered), icons: registered, normalizePath, debounce, htmlToMarkdown,
   Platform: { isMobile: false, isDesktop: true, isDesktopApp: true, isMacOS: true },
   parseYaml: (s) => yaml.load(s), stringifyYaml: (o) => yaml.dump(o, { lineWidth: -1 }),
   Keymap: { isModEvent: (e) => !!(e && (e.metaKey || e.ctrlKey)), isModifier: (e, m) => !!(e && m === 'Mod' && (e.metaKey || e.ctrlKey)) },

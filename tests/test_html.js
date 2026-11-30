@@ -494,5 +494,56 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(dr.htmlProblems('<input type="radio"> <input type="radio" name="g">').map((p) => p.at), [0]);
   });
 
+  await check('tasks counted under a heading (to the next as high), as a bar or in words; a property of the notes in the folder read as a total', async () => {
+    const note = '# Plan\n- [x] a\n## Groceries\n- [x] milk\n- [ ] eggs\n### Later\n- [ ] jam\n## Other\n- [x] b\n';
+    assert.deepStrictEqual(dr.tasksOf(note, 'groceries'), { done: 1, all: 3 }, 'a heading below it is still under it');
+    assert.deepStrictEqual(dr.tasksOf(note, 'Later'), { done: 0, all: 1 });
+    assert.deepStrictEqual(dr.tasksOf(note, 'Nowhere'), { done: 0, all: 0 });
+    assert.deepStrictEqual(dr.tasksOf(note), { done: 3, all: 5 });
+    const doc = new (require('jsdom').JSDOM)('<p><progress data-of="tasks" data-under="Groceries"></progress><output data-of="tasks"></output><output data-sum="price" data-in="folder"></output><output data-average="price" data-in="folder"></output></p>').window.document;
+    dr.fillTotals(doc.body, note, (key) => (key === 'price' ? [2, 4] : []));
+    const [bar, words, sum, avg] = doc.querySelectorAll('progress, output');
+    assert.deepStrictEqual([bar.value, bar.max, words.textContent, sum.textContent, avg.textContent], [1, 3, '3 of 5', '6', '3']);
+
+    const w = await world({ 'Shop/A.md': '---\nprice: 2.5\n---\n', 'Shop/B.md': '---\nprice: "€4"\n---\n', 'Shop/C.md': 'none', 'Other/D.md': '---\nprice: 100\n---\n' });
+    const values = feature(w, 'NoteControls').folderOf(w.file('Shop/C.md'));
+    assert.deepStrictEqual(values('price').sort(), [2.5, 4]);
+  });
+
+  await check('an abbreviation written out: names, classes, ids, attributes, words, repeats numbered, inside, after, back out, groups; a block a line, the cursor in the first empty place', () => {
+    const out = (a) => { const r = dr.expandAbbreviation(a); return r && [r.text, r.text.slice(r.at, r.at + 5)]; };
+    assert.deepStrictEqual(out('ul>li.item$*2'), ['<ul>\n<li class="item1"></li>\n<li class="item2"></li>\n</ul>', '</li>']);
+    assert.deepStrictEqual(out('table>tr*2>td*2'), ['<table>\n<tr><td></td><td></td></tr>\n<tr><td></td><td></td></tr>\n</table>', '</td>']);
+    assert.deepStrictEqual(out('ul>.x'), ['<ul>\n<li class="x"></li>\n</ul>', '</li>'], 'an li where a list holds one');
+    assert.deepStrictEqual(out('details>summary{More & less}+p'), ['<details>\n<summary>More &amp; less</summary>\n<p></p>\n</details>', '</p>\n']);
+    assert.deepStrictEqual(out('div>ul>li^p'), ['<div>\n<ul>\n<li></li>\n</ul>\n<p></p>\n</div>', '</li>']);
+    assert.deepStrictEqual(out('(div>p)*2'), ['<div>\n<p></p>\n</div>\n<div>\n<p></p>\n</div>', '</p>\n']);
+    assert.deepStrictEqual(out('a[href=#top]{Top}+img'), ['<a href="#top">Top</a><img src="" alt="">', '" alt']);
+    assert.deepStrictEqual(out('#main.wide'), ['<div id="main" class="wide"></div>', '</div']);
+    assert.strictEqual(dr.expandAbbreviation('ul>'), null);
+    assert.strictEqual(dr.expandAbbreviation('a b'), null);
+    assert.deepStrictEqual([dr.abbreviationStart('See ul>li{a b}*2'), dr.abbreviationStart('ul'), dr.abbreviationStart('ul ')], [4, 0, -1]);
+  });
+
+  await check('in the editor: an abbreviation written out where it stands, or the one selected; HTML selected turned into Markdown; the check finds an image with no alt and a link with no address', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const assist = feature(w, 'HtmlAssist');
+    const run = (id, ed) => assist.actions().find((a) => a.id === id).run({ editor: ed });
+    const ed = editor('List: ul>li*2', { line: 0, ch: 13 });
+    run('expand-html-abbreviation', ed);
+    assert.strictEqual(ed.getValue(), 'List: <ul>\n<li></li>\n<li></li>\n</ul>');
+    assert.deepStrictEqual(ed.getCursor(), { line: 1, ch: 4 });
+    const sel = editor('x span.red y', { line: 0, ch: 0 });
+    sel.setSelection({ line: 0, ch: 2 }, { line: 0, ch: 10 });
+    run('expand-html-abbreviation', sel);
+    assert.strictEqual(sel.getValue(), 'x <span class="red"></span> y');
+    const source = '<p>A <b>bold</b> <a href="https://x.com">link</a></p>';
+    const html = editor(source, { line: 0, ch: 0 });
+    html.setSelection({ line: 0, ch: 0 }, { line: 0, ch: source.length });
+    run('html-to-markdown', html);
+    assert.strictEqual(html.getValue(), 'A **bold** [link](https://x.com)');
+    assert.deepStrictEqual(dr.htmlProblems('<img src="a.png"> <img src="b.png" alt=""> <a>x</a> <a id="top"></a> <a href="#">y</a>').map((p) => p.words.split(':')[0]), ['An image with no alt', 'A link with no address']);
+  });
+
   check.done();
 })();

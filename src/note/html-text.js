@@ -117,7 +117,10 @@ export const HTML_PARTS = [
   { name: 'A slider', markup: '<input type="range" min="0" max="10" value="⟨5⟩">' },
   { name: 'A colour to pick', markup: '<input type="color" value="⟨#000000⟩">' },
   { name: 'How many of this note’s tasks are done', markup: '<progress data-of="tasks"></progress>' },
+  { name: 'How many of the tasks under a heading are done', markup: '<progress data-of="tasks" data-under="⟨Heading⟩"></progress>' },
+  { name: 'How many tasks are done, in words', markup: '<output data-of="tasks"></output>' },
   { name: 'The sum of a column of this note’s tables', markup: '<output data-sum="⟨Price⟩"></output>' },
+  { name: 'The sum of a property of the notes in this folder', markup: '<output data-sum="⟨price⟩" data-in="folder"></output>' },
 ];
 
 const SLOT = /⟦([^⟧]*)⟧|⟨([^⟩]*)⟩/g;

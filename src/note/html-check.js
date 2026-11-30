@@ -5,10 +5,11 @@
 /* closed, a closing tag that closes nothing, Markdown inside an       */
 /* element with no blank line to be read by, what Obsidian takes out   */
 /* (a script, a style, an on… attribute, a javascript: address), a     */
-/* name that is no element, which Obsidian takes out too, and a radio  */
-/* in no group. Where the fix is sure, it comes with it: blank lines   */
-/* put round the Markdown, a misspelt name made the one it is nearest. */
-/* Code is passed over.                                                */
+/* name that is no element, which Obsidian takes out too, a radio in   */
+/* no group, an image with no alt and a link with no address. Where    */
+/* the fix is sure, it comes with it: blank lines put round the        */
+/* Markdown, a misspelt name made the one it is nearest. Code is       */
+/* passed over.                                                        */
 /* ------------------------------------------------------------------ */
 
 import { HOLDERS } from './html-blocks.js';
@@ -105,6 +106,8 @@ export function htmlProblems(text) {
       const on = /\s(on[a-z]+)\s*=/i.exec(t.tag);
       if (on) out.push({ at: t.from, words: `Obsidian takes ${on[1]} out of <${name}>: nothing in a note runs code.` });
       if (/=\s*["']?\s*javascript:/i.test(t.tag)) out.push({ at: t.from, words: `Obsidian takes a javascript: address out of <${name}>.` });
+      if (name === 'img' && !/\salt\s*=/i.test(t.tag)) out.push({ at: t.from, words: 'An image with no alt: give it words for who can’t see it (alt="…"), or alt="" if it says nothing.' });
+      if (name === 'a' && !/\shref\s*=\s*["']?[^"'\s>]/i.test(t.tag) && !/\s(id|name)\s*=/i.test(t.tag)) out.push({ at: t.from, words: 'A link with no address: give it one (href="…").' });
       if (name === 'input' && /\stype\s*=\s*["']?radio\b/i.test(t.tag) && !/\sname\s*=/i.test(t.tag)) out.push({ at: t.from, words: 'A radio with no name is a group of its own: give the radios of one group the same name.' });
       if (VOID.has(name) || t.self) continue;
       if (FOREIGN.has(name)) foreign += 1;
