@@ -169,5 +169,25 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.strictEqual(await w.app.vault.read(w.file('F.md')), '<details>\n<summary>a</summary>\n\nx\n\n</details>\n\n<details><summary>b</summary>y</details>');
   });
 
+  await check('a contents list of the note\'s headings: links nested as the headings are, code and the list itself passed over, written at the cursor and written again where it stands', async () => {
+    const note = ['# Aims', 'x', '## First | one', '```', '# not', '```', '### Deep', '## Second', '# Sources'];
+    const list = '<nav class="contents">\n\n- [[#Aims]]\n\t- [[#First one|First \\| one]]\n\t\t- [[#Deep]]\n\t- [[#Second]]\n- [[#Sources]]\n\n</nav>';
+    assert.strictEqual(dr.contentsOf(note), list);
+    assert.strictEqual(dr.contentsOf(['no heading']), null);
+
+    const w = await world({ 'A.md': 'x' });
+    const run = (ed) => feature(w, 'NoteContents').actions().find((a) => a.id === 'write-contents').run({ editor: ed });
+    const ed = editor('Intro\n\n# One\ntext\n## Two', { line: 1, ch: 0 });
+    run(ed);
+    assert.strictEqual(ed.getValue(), 'Intro\n\n<nav class="contents">\n\n- [[#One]]\n\t- [[#Two]]\n\n</nav>\n\n# One\ntext\n## Two');
+    ed.setValue(ed.getValue().replace('## Two', '## Three'));
+    ed.setCursor({ line: 0, ch: 0 });
+    run(ed);
+    assert.strictEqual(ed.getValue(), 'Intro\n\n<nav class="contents">\n\n- [[#One]]\n\t- [[#Three]]\n\n</nav>\n\n# One\ntext\n## Three');
+    const top = editor('# Only', { line: 0, ch: 2 });
+    run(top);
+    assert.strictEqual(top.getValue(), '<nav class="contents">\n\n- [[#Only]]\n\n</nav>\n\n# Only');
+  });
+
   check.done();
 })();

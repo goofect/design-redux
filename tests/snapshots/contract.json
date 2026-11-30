@@ -89,7 +89,8 @@
     "tidy-footnotes",
     "toggle-graph-3d",
     "toggle-graph-routes",
-    "undo-bulk-change"
+    "undo-bulk-change",
+    "write-contents"
   ],
   "views": [
     "design-redux-browse",

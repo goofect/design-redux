@@ -100,4 +100,25 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     await browser.executeObsidian(async ({ app }) => { await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Totals.md', mode: 'source' } }); app.workspace.activeLeaf.view.editor.setCursor({ line: 4, ch: 0 }); });
     expect(await readUntil(() => look('.markdown-source-view'), (r) => r && r[0] === 2)).toEqual([2, 3, '5.5']);
   });
+
+  it('writes a contents list of the note\'s headings, drawn as links that go to them, and kept as links to them in the note\'s web page', async function () {
+    await openNote('Politics/Contents.md', 'Intro\n\n\n\n# One\ntext\n## Two\nmore', 'source');
+    await browser.executeObsidian(({ app }) => { app.workspace.activeLeaf.view.editor.setCursor({ line: 2, ch: 0 }); app.commands.executeCommandById('design-redux:write-contents'); });
+    const text = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('<nav'));
+    expect(text).toContain('<nav class="contents">\n\n- [[#One]]\n\t- [[#Two]]\n\n</nav>');
+    await browser.executeObsidian(async ({ app }) => { await app.workspace.activeLeaf.view.save(); await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Contents.md', mode: 'preview' } }); });
+    const drawn = await readUntil(() => browser.execute(() => {
+      const nav = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view nav.contents');
+      return nav ? Array.from(nav.querySelectorAll('a.internal-link')).map((a) => [a.textContent, a.getAttribute('data-href'), !!a.closest('li li')]) : null;
+    }), (d) => d && d.length === 2);
+    expect(drawn).toEqual([['One', '#One', false], ['Two', '#Two', true]]);
+    await browser.executeObsidian(({ app }) => app.commands.executeCommandById('design-redux:export-web-page'));
+    const links = await readUntil(() => browser.executeObsidian(async ({ app }) => {
+      const file = app.vault.getAbstractFileByPath('Politics/Contents.html');
+      if (!file) return null;
+      const doc = new DOMParser().parseFromString(await app.vault.read(file), 'text/html');
+      return Array.from(doc.querySelectorAll('nav.contents a')).map((a) => [a.getAttribute('href'), !!doc.getElementById(a.getAttribute('href').slice(1))]);
+    }), (l) => l && l.length === 2);
+    expect(links).toEqual([['#one', true], ['#two', true]]);
+  });
 });
