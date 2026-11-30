@@ -231,5 +231,41 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.strictEqual(w.app.vault.getAbstractFileByPath('Site (web)/Private.html'), null);
   });
 
+  await check('a table written in HTML edited by its grid: a row added below or taken out, a column added after or taken out, cells joined right or down and split again; a joined cell grows or shrinks where an edit crosses it', () => {
+    const T = '<table>\n<tr><th>A</th><th>B</th><th>C</th></tr>\n<tr><td>1</td><td>2</td><td>3</td></tr>\n</table>';
+    const ed = (text, word, kind) => dr.applyChanges(text, dr.tableChanges(text, text.indexOf(word), kind));
+    assert.strictEqual(ed(T, '1', 'row-below'), T.replace('<td>3</td></tr>', '<td>3</td></tr>\n<tr><td></td><td></td><td></td></tr>'));
+    assert.strictEqual(ed(T, '2', 'remove-row'), '<table>\n<tr><th>A</th><th>B</th><th>C</th></tr>\n</table>');
+    assert.strictEqual(ed(T, 'B', 'column-after'), '<table>\n<tr><th>A</th><th>B</th><th></th><th>C</th></tr>\n<tr><td>1</td><td>2</td><td></td><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(T, 'C', 'remove-column'), '<table>\n<tr><th>A</th><th>B</th></tr>\n<tr><td>1</td><td>2</td></tr>\n</table>');
+    const joined = ed(T, '1', 'join-right');
+    assert.strictEqual(joined, '<table>\n<tr><th>A</th><th>B</th><th>C</th></tr>\n<tr><td colspan="2">1 2</td><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(joined, '1 2', 'split'), '<table>\n<tr><th>A</th><th>B</th><th>C</th></tr>\n<tr><td>1 2</td><td></td><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(joined, 'A', 'column-after'), '<table>\n<tr><th>A</th><th></th><th>B</th><th>C</th></tr>\n<tr><td colspan="3">1 2</td><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(joined, 'B', 'remove-column'), '<table>\n<tr><th>A</th><th>C</th></tr>\n<tr><td>1 2</td><td>3</td></tr>\n</table>');
+    const down = ed(T, 'B', 'join-down');
+    assert.strictEqual(down, '<table>\n<tr><th>A</th><th rowspan="2">B<br>2</th><th>C</th></tr>\n<tr><td>1</td><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(down, '1', 'row-below'), '<table>\n<tr><th>A</th><th rowspan="2">B<br>2</th><th>C</th></tr>\n<tr><td>1</td><td>3</td></tr>\n<tr><td></td><td></td><td></td></tr>\n</table>');
+    assert.strictEqual(ed(down, 'A', 'row-below'), '<table>\n<tr><th>A</th><th rowspan="3">B<br>2</th><th>C</th></tr>\n<tr><td></td><td></td></tr>\n<tr><td>1</td><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(down, 'A', 'remove-row'), '<table>\n<tr><td>1</td><th>B<br>2</th><td>3</td></tr>\n</table>');
+    assert.strictEqual(ed(down, 'B<br>', 'split'), '<table>\n<tr><th>A</th><th>B<br>2</th><th>C</th></tr>\n<tr><td>1</td><th></th><td>3</td></tr>\n</table>');
+    assert.deepStrictEqual(dr.tableChanges(T, T.indexOf('C'), 'join-right'), [], 'nothing after the last cell');
+    assert.deepStrictEqual(dr.tableChanges('<p>no table</p>', 3, 'row-below'), []);
+  });
+
+  await check('in the editor: a table edit is one change, offered only in a table, the cursor kept', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const tables = feature(w, 'HtmlTables');
+    const act = (id) => tables.actions().find((a) => a.id === id);
+    const text = 'Top\n\n<table>\n<tr><td>1</td><td>2</td></tr>\n</table>';
+    const e = editor(text, { line: 3, ch: 5 });
+    assert.strictEqual(act('add-table-row').when({ editor: editor('Top', { line: 0, ch: 1 }) }), false);
+    assert.strictEqual(act('add-table-row').when({ editor: e }), true);
+    act('add-table-column').run({ editor: e });
+    assert.strictEqual(e.getValue(), 'Top\n\n<table>\n<tr><td>1</td><td></td><td>2</td></tr>\n</table>');
+    assert.strictEqual(e.changes.length, 1);
+    assert.deepStrictEqual(e.getCursor(), { line: 3, ch: 5 });
+  });
+
   check.done();
 })();

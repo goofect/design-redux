@@ -108,6 +108,7 @@ export const HTML_PARTS = [
   { name: 'A page break when printed or exported to PDF', markup: '<div style="break-after: page"></div>\n' },
   { name: 'A quote and who said it', markup: '<blockquote>\n\n⟦Quote⟧\n\n<cite>⟨Who said it⟩</cite>\n\n</blockquote>' },
   { name: 'A heading with a line under it', markup: '<hgroup>\n<h2>⟦Heading⟧</h2>\n<p>⟨A line under it⟩</p>\n</hgroup>' },
+  { name: 'A table whose cells can be joined', markup: '<table>\n<tr><th>⟦Heading⟧</th><th>Heading</th><th>Heading</th></tr>\n<tr><td>⟨Cell⟩</td><td>Cell</td><td>Cell</td></tr>\n<tr><td>Cell</td><td>Cell</td><td>Cell</td></tr>\n</table>' },
   { name: 'Terms and what they mean', markup: '<dl>\n<dt>⟦Term⟧</dt>\n<dd>⟨What it means⟩</dd>\n</dl>' },
   { name: 'Coloured text', markup: '<span style="color: ⟨red⟩">⟦Text⟧</span>' },
   { name: 'Highlighted text in a colour', markup: '<mark style="background: ⟨rgb(255 200 0 / 40%)⟩">⟦Text⟧</mark>' },

@@ -185,4 +185,28 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
       private: false,
     });
   });
+
+  it('joins cells of a table written in HTML by a command, and draws the Markdown in its cells in reading view', async function () {
+    await openNote('Politics/Table.md', '<table>\n<tr><th>Name</th><th>Note</th><th>Link</th></tr>\n<tr><td>**Tea**</td><td>Green</td><td>[[Home]]</td></tr>\n</table>\n', 'source');
+    await browser.executeObsidian(({ app }) => {
+      const editor = app.workspace.activeLeaf.view.editor;
+      editor.setCursor({ line: 2, ch: 20 });
+      app.commands.executeCommandById('design-redux:join-cell-right');
+    });
+    const text = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('colspan'));
+    expect(text).toContain('<td colspan="2">Green [[Home]]</td>');
+    await browser.executeObsidian(async ({ app }) => {
+      const view = app.workspace.activeLeaf.view;
+      view.editor.setValue(view.editor.getValue().replace('<td colspan="2">Green [[Home]]</td>', '<td>Green</td><td>[[Home]]</td>'));
+      await view.save();
+      await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Table.md', mode: 'preview' } });
+    });
+    const drawn = await readUntil(() => browser.execute(() => {
+      const table = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view table');
+      if (!table) return null;
+      const cells = Array.from(table.querySelectorAll('td'));
+      return { bold: cells[0].querySelector('strong') && cells[0].querySelector('strong').textContent, link: cells[2] && cells[2].querySelector('a.internal-link') && cells[2].querySelector('a.internal-link').textContent, plain: cells[1].textContent, paragraphs: table.querySelectorAll('p').length };
+    }), (d) => d && d.bold && d.link);
+    expect(drawn).toEqual({ bold: 'Tea', link: 'Home', plain: 'Green', paragraphs: 0 });
+  });
 });
