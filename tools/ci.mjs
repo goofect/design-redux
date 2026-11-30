@@ -78,7 +78,8 @@ function summarize(dir) {
   ];
   // Passed only when tried again: not a failure, but named until fixed.
   fs.readdirSync(dir).filter((f) => f.endsWith('-flaky.txt')).forEach((f) => {
-    read(f).split('\n').filter(Boolean).forEach((t) => out.push(`  ~ flaky, passed on a retry: ${cut(t)}`));
+    // Each test a line, its first try's error on an indented line under it.
+    read(f).split('\n').filter(Boolean).forEach((t) => out.push(/^\s/.test(t) ? `    ${cut(t.trim())}` : `  ~ flaky, passed on a retry: ${cut(t)}`));
   });
   if (!ok) out.push('more: simulation-tests.txt, obsidian-tests.txt, *-errors.txt on ci-results');
   fs.writeFileSync(path.join(dir, 'summary.txt'), out.join('\n') + '\n');

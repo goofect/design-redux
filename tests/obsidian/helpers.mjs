@@ -57,13 +57,16 @@ export function suite(name, body) {
   describe(name, function () {
     const timings = [];
     const flaky = [];
+    // A test's first failure, kept for when it passes on a retry: what failed and at which line of the spec.
+    const first = new Map();
     let started = 0;
     before(start);
     beforeEach(() => { started = Date.now(); });
     afterEach(async function () {
       if (this.currentTest) timings.push([Date.now() - started, this.currentTest.title]);
-      if (this.currentTest && this.currentTest.state === 'passed' && this.currentTest.currentRetry() > 0) flaky.push(this.currentTest.title);
-      if (this.currentTest && this.currentTest.state === 'failed') await shot(`FAILED-${this.currentTest.title.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}`);
+      const t = this.currentTest;
+      if (t && t.state === 'passed' && t.currentRetry() > 0) flaky.push(`${t.title}\n    first try: ${first.get(t.title) || 'no error kept'}`);
+      if (t && t.state === 'failed') await shot(`FAILED-${t.title.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}`);
     });
     after(async function () {
       const dir = path.join(PARTS, version);
@@ -73,7 +76,21 @@ export function suite(name, body) {
       const errors = await browser.executeObsidian(() => window.__drErrors || []);
       fs.writeFileSync(path.join(dir, `${slug}.errors.json`), JSON.stringify(errors));
     });
-    body();
+    // Mocha tells no hook what a try that will be retried failed by: each test is wrapped to keep it.
+    const plain = globalThis.it;
+    const kept = (title, fn) => plain(title, fn && async function () {
+      try {
+        return await fn.call(this);
+      } catch (err) {
+        // Its first line and what was expected and received, and the spec's line it failed at.
+        const words = String((err && err.message) || err).split('\n').map((l) => l.trim()).filter((l, i) => l && (i === 0 || /^(Expected|Received)/.test(l)));
+        const at = Array.from(((err && err.stack) || '').matchAll(/tests\/obsidian\/[\w.-]+:\d+/g)).map((m) => m[0]).find((l) => !l.includes('helpers.mjs'));
+        if (!first.has(title)) first.set(title, `${words.join(' — ').slice(0, 300)}${at ? ` (${at})` : ''}`);
+        throw err;
+      }
+    });
+    globalThis.it = Object.assign(kept, { only: plain.only, skip: plain.skip, retries: plain.retries });
+    try { body(); } finally { globalThis.it = plain; }
     it('logged no errors of its own along the way', async function () {
       const errors = await browser.executeObsidian(() => window.__drErrors || []);
       expect(errors.filter((e) => /design redux|plugin:design-redux/i.test(e))).toEqual([]);
