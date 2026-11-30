@@ -111,5 +111,29 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(w.plugin.settings.htmlParts, []);
   });
 
+  await check('a note exported as a web page: one .html beside it, its properties left out, a plain style with it; a file of that name not made by an export replaced only on a yes', async () => {
+    const w = await world({ 'Politics/Note.md': '---\nstatus: draft\n---\n# Aims\nText', 'Politics/Mine.html': '<p>my own</p>' });
+    const out = feature(w, 'NoteOut');
+    const run = (file) => out.actions().find((a) => a.id === 'export-web-page').run({ file: w.file(file) });
+    await run('Politics/Note.md');
+    const page = await w.app.vault.read(w.file('Politics/Note.html'));
+    assert.match(page, /^<!doctype html>\n<html lang="en">/);
+    assert.match(page, /<meta name="generator" content="Design Redux">/);
+    assert.match(page, /<title>Note<\/title>/);
+    assert.match(page, /<h1 class="title">Note<\/h1>/);
+    assert.ok(page.includes('# Aims\nText') && !page.includes('status: draft'), 'the note\'s text, without its properties');
+    await w.app.vault.modify(w.file('Politics/Note.md'), 'Changed');
+    await run('Politics/Note.md');
+    assert.ok((await w.app.vault.read(w.file('Politics/Note.html'))).includes('Changed'), 'its own export replaced without asking');
+
+    await w.app.vault.rename(w.file('Politics/Note.md'), 'Politics/Mine.md');
+    const asked = run('Politics/Mine.md');
+    await new Promise((r) => setTimeout(r, 200));
+    await settle();
+    front().close();
+    await asked;
+    assert.strictEqual(await w.app.vault.read(w.file('Politics/Mine.html')), '<p>my own</p>');
+  });
+
   check.done();
 })();

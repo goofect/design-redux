@@ -1,19 +1,17 @@
 /* ------------------------------------------------------------------ */
-/* A note, out of the vault: copied as formatted text                  */
+/* A note, out of the vault: copied as formatted text, or a web page   */
 /*                                                                     */
 /* The clipboard's rich text, offered as a command and in the note's   */
 /* menus, nothing on the screen: pasted into mail or a document, the   */
-/* note keeps its headings, lists and emphasis.                        */
+/* note keeps its headings, lists and emphasis. As a web page, one     */
+/* .html file beside the note, its images in it (web-page.js).         */
 /* ------------------------------------------------------------------ */
 
-import { Component, MarkdownRenderer, Notice } from 'obsidian';
+import { Component, MarkdownRenderer, Notice, TFile } from 'obsidian';
 import { copyText } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
-
-/** A note's text without its properties. */
-export function noteBody(text) {
-  return text.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '');
-}
+import { confirm } from '../ui/sheet.js';
+import { noteBody, webPage } from './web-page.js';
 
 /** A note drawn as Obsidian draws it, in an element of its own; its links to other notes are left as their words, which mean nothing outside the vault. */
 export async function renderNote(app, file) {
@@ -50,8 +48,30 @@ export class NoteOut extends Feature {
     }
   }
 
+  /**
+   * Writes `text` to the vault at `path`, made or replaced. A file there the plugin did not write (no generator of
+   * its own) is replaced only on a yes. Returns whether it was written.
+   */
+  async writeExport(path, text) {
+    const there = this.app.vault.getAbstractFileByPath(path);
+    if (!there) return void (await this.app.vault.create(path, text)) || true;
+    if (!(there instanceof TFile)) return false;
+    const old = await this.app.vault.read(there);
+    if (!old.includes('content="Design Redux"') && !(await confirm(this.app, { title: `Replace ${there.name}?`, text: 'A file of that name is there, not made by an export. Replacing it loses what it holds.', action: 'Replace' }))) return false;
+    await this.app.vault.modify(there, text);
+    return true;
+  }
+
+  /** The note as a web page, written beside it: name.html, its images in it. */
+  async exportPage(file) {
+    const path = file.path.replace(/\.md$/, '.html');
+    const page = await webPage(this.app, file);
+    if (await this.writeExport(path, page)) new Notice(`Exported to ${path}.`);
+  }
+
   actions() {
     return [
+      { id: 'export-web-page', name: 'Export this note as a web page', on: 'note', section: 'action', run: (ctx) => this.exportPage(ctx.file) },
       { id: 'copy-note-formatted', name: 'Copy note as formatted text', on: 'note', section: 'action', run: (ctx) => this.copyFormatted(ctx.file) },
     ];
   }

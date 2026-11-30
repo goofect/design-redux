@@ -24,6 +24,7 @@
     "copy-note-formatted",
     "copy-properties-table",
     "disclose-selection",
+    "export-web-page",
     "fill-screen",
     "find-missing-properties",
     "folder-default-properties",
