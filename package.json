@@ -13,7 +13,8 @@
     "shot": "node tools/shot.mjs",
     "check": "node tools/work.mjs check",
     "digest": "node tools/work.mjs digest",
-    "push": "node tools/work.mjs push"
+    "push": "node tools/work.mjs push",
+    "test:remote": "node tools/work.mjs remote"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.1",

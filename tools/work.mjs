@@ -8,6 +8,10 @@
 //   node tools/work.mjs push
 //       only when the author asked for a push: check, fetch, rebase on origin/main, push,
 //       then wait for CI and print its summary (tools/ci.mjs --wait). A push releases.
+//   node tools/work.mjs remote
+//       the real-Obsidian tests run on GitHub, off the author's screen: the commit pushed to
+//       the branch test-run (never main, so nothing is released), CI waited for and its
+//       summary printed. Needs the changes committed.
 //   node tools/work.mjs digest [--staged | <commit>]
 //       what changed, without the diff: each file's lines added and removed, and the
 //       functions and constants the change touched (tools/symbols.mjs). With no argument,
@@ -91,6 +95,15 @@ function push() {
   process.exitCode = ci.status ?? 1;
 }
 
+/** The commit tested on GitHub: pushed to test-run, which CI tests in full but never releases from. */
+function remote() {
+  if (git('status', '--porcelain', '--untracked-files=no').out.trim()) return console.log('not run: uncommitted changes; commit them first');
+  const pushed = git('push', '-q', '-f', 'origin', 'HEAD:refs/heads/test-run');
+  if (!pushed.ok) return console.log(`not run: ${cut(pushed.out.trim())}`);
+  const ci = spawnSync(process.execPath, ['tools/ci.mjs', '--wait'], { cwd: root, stdio: 'inherit' });
+  process.exitCode = ci.status ?? 1;
+}
+
 /** Changed line ranges per file from a zero-context diff: { file: { old: [[a, b]], new: [[c, d]] } }. */
 function hunks(diff) {
   const files = {};
@@ -165,5 +178,6 @@ function digest(args) {
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'check') process.exitCode = check(rest) ? 0 : 1;
 else if (cmd === 'push') push();
+else if (cmd === 'remote') remote();
 else if (cmd === 'digest') digest(rest);
 else console.log('node tools/work.mjs check [--obsidian] [--screenshots] | push | digest [--staged | <commit>]');

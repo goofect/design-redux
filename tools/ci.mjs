@@ -6,9 +6,12 @@
 //                                       specs' output as one obsidian-tests.txt, without
 //                                       the runner's noise. Reads SHA, BRANCH, RUN_URL,
 //                                       SIMULATION and OBSIDIAN (the jobs' results).
-//   node tools/ci.mjs e2e [wdio args]   here: the real-Obsidian tests (npm run test:obsidian),
+//   node tools/ci.mjs e2e [wdio args]   the real-Obsidian tests (npm run test:obsidian),
 //                                       printing only the counts and each failure's first
 //                                       line; the whole output in ci-output/obsidian-tests.txt.
+//                                       Only in CI, or here with DR_LOCAL_OBSIDIAN=1: here it
+//                                       opens Obsidian on the author's screen. npm run
+//                                       test:remote runs them on GitHub instead.
 //   node tools/ci.mjs [--wait]          here: the result for this commit. With --wait,
 //                                       waits quietly for its run to finish first.
 import { execFileSync, spawnSync } from 'child_process';
@@ -115,6 +118,10 @@ function local(wait) {
 
 /** The real-Obsidian tests run here, told in a few lines: what wdio printed goes to a file. */
 function e2e(args) {
+  if (!process.env.CI && !process.env.DR_LOCAL_OBSIDIAN) {
+    console.log('obsidian: not run here: it opens Obsidian on the author\'s screen. Commit, then npm run test:remote (GitHub runs them).');
+    process.exit(1);
+  }
   const OUT = path.resolve('ci-output');
   const wdio = path.resolve('node_modules', '.bin', 'wdio');
   const started = Date.now();
