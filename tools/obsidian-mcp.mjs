@@ -5,11 +5,13 @@
 //
 //   start        the VM up, the plugin built and copied in, Obsidian started (or found running)
 //   reload       the plugin built again, copied in and reloaded in the running Obsidian
-//   eval         JavaScript run in Obsidian's window (`app` is there); its value returned
-//   screenshot   the window, or the element a selector names, as an image
-//   keys         keys pressed in the window, as typing would (text, Enter, Mod+z…)
-//   click        the element a selector names clicked at its middle
-//   logs         what the console said since the last call
+//   eval         JavaScript run in Obsidian's window (`app` is there); its value returned as compact JSON
+//   screenshot   the window, or the element a selector names, as an image 700px wide
+//   keys         keys pressed in the window, as typing would (text, Enter, Mod+z…); `read` returns a value after
+//   click        the element a selector names clicked at its middle; `read` returns a value after
+//   logs         what the console said since the last call, debug lines left out but with `all`
+//
+// Each reply costs the agent tokens: values are compact and cut, and an action returns what it is checked by.
 //   stop         Obsidian stopped (the VM stops itself an hour after its last use)
 //
 // As a command, for a session that has not loaded the server: node tools/obsidian-mcp.mjs <tool> ['<json args>']
@@ -149,7 +151,7 @@ async function reload() {
   return 'plugin rebuilt and reloaded';
 }
 
-async function screenshot({ selector } = {}) {
+async function screenshot({ selector, width = 700 } = {}) {
   let clip;
   if (selector) {
     const r = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
@@ -160,8 +162,8 @@ async function screenshot({ selector } = {}) {
   fs.mkdirSync(SHOTS, { recursive: true });
   const file = path.join(SHOTS, `vm-${Date.now()}.png`);
   fs.writeFileSync(file, Buffer.from(data, 'base64'));
-  // Shrunk, as npm run shot does: cheap to look at.
-  try { execFileSync('sips', ['-Z', '900', file], { stdio: 'ignore' }); } catch (err) { /* left full size */ }
+  // Shrunk: a picture costs by its pixels, and 700 wide reads text.
+  try { execFileSync('sips', ['-Z', String(Math.max(200, Math.min(1280, width))), file], { stdio: 'ignore' }); } catch (err) { /* left full size */ }
   return { file, data: fs.readFileSync(file).toString('base64') };
 }
 
@@ -186,6 +188,12 @@ async function keys({ keys: list = [], text = '' } = {}) {
   return `pressed ${all.length} keys`;
 }
 
+/** What `read` (code, as eval takes it) gives once an action is done, after its words; none without it. */
+async function after(done, read, max) {
+  if (!read) return done;
+  return `${done}; then: ${shown(await evaluate(read), max)}`;
+}
+
 async function click({ selector }) {
   const at = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
   if (!at) throw new Error(`nothing matches ${selector}`);
@@ -202,32 +210,50 @@ function stop() {
   return 'Obsidian stopped; the VM stops itself in 15 minutes';
 }
 
-const text = (s) => ({ content: [{ type: 'text', text: typeof s === 'string' ? s : JSON.stringify(s, null, 2) ?? 'undefined' }] });
-const cut = (s, n = 20000) => (s.length > n ? `${s.slice(0, n)}\n… (${s.length - n} more characters)` : s);
+const text = (s) => ({ content: [{ type: 'text', text: s }] });
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}\n… (${s.length - n} more characters; ask for less, or pass max)` : s);
+/** A value as compact JSON (no indent: it costs by the character), a string as itself, cut at `max`. */
+const shown = (v, max = 4000) => cut(typeof v === 'string' ? v : JSON.stringify(v) ?? 'undefined', max);
+
+/** The console since the last call: debug lines left out but with `all`, a line said again counted, the last 60 lines. */
+function saidSince(all) {
+  const lines = logs.splice(0).filter((l) => all || !/^debug: |^log: %cObsidian Developer Console/.test(l));
+  const out = [];
+  for (const l of lines) {
+    const last = out[out.length - 1];
+    if (last && last.line === l) last.n++;
+    else out.push({ line: l, n: 1 });
+  }
+  const kept = out.slice(-60).map((o) => (o.n > 1 ? `${o.line} (×${o.n})` : o.line));
+  return (out.length > 60 ? `… ${out.length - 60} earlier lines left out\n` : '') + (cut(kept.join('\n'), 4000) || 'nothing');
+}
+
+const READ = { type: 'string', description: 'Optional JS, as eval takes it, run once done; its value is returned with the reply (one call instead of two)' };
+const MAX = { type: 'integer', description: 'Most characters returned (default 4000)' };
 
 const TOOLS = [
   { name: 'start', description: 'Start the test Obsidian in the Linux VM (off the author\'s screen) with a fresh copy of the test vault and the plugin as built now. Call first; safe to call again.', inputSchema: { type: 'object', properties: {} }, run: async () => text(await start()) },
   { name: 'reload', description: 'Build the plugin again, copy it into the VM and reload it in the running test Obsidian. Call after changing src/ or styles/.', inputSchema: { type: 'object', properties: {} }, run: async () => text(await reload()) },
   {
     name: 'eval',
-    description: 'Run JavaScript in the test Obsidian\'s window and return its value as JSON: an expression, or statements with return. `app` is Obsidian\'s App; the plugin is app.plugins.plugins["design-redux"]; await works.',
-    inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
-    run: async ({ code }) => text(cut(JSON.stringify(await evaluate(code), null, 2) ?? 'undefined')),
+    description: 'Run JavaScript in the test Obsidian\'s window and return its value as compact JSON (cut at 4000 characters): an expression, or statements with return. Return only what is needed. `app` is Obsidian\'s App; the plugin is app.plugins.plugins["design-redux"]; await works.',
+    inputSchema: { type: 'object', properties: { code: { type: 'string' }, max: MAX }, required: ['code'] },
+    run: async ({ code, max }) => text(shown(await evaluate(code), max)),
   },
   {
     name: 'screenshot',
-    description: 'A picture of the test Obsidian\'s window, or of the element a CSS selector names; shrunk to 900px, saved in .claude-cache/shots.',
-    inputSchema: { type: 'object', properties: { selector: { type: 'string' } } },
+    description: 'A picture of the test Obsidian\'s window, or of the element a CSS selector names (cheaper); shrunk to 700px wide or `width`, saved in .claude-cache/shots. Prefer eval for what can be measured.',
+    inputSchema: { type: 'object', properties: { selector: { type: 'string' }, width: { type: 'integer', description: 'Longest side in pixels (default 700)' } } },
     run: async (a) => { const s = await screenshot(a); return { content: [{ type: 'image', data: s.data, mimeType: 'image/png' }, { type: 'text', text: s.file }] }; },
   },
   {
     name: 'keys',
     description: 'Press keys in the test Obsidian as typing would: `text` types characters; `keys` is a list of characters, named keys (Enter, Escape, Tab, Backspace, ArrowDown…) or chords (Mod+z, Shift+Tab). Focus an editor first (eval editor.focus()).',
-    inputSchema: { type: 'object', properties: { text: { type: 'string' }, keys: { type: 'array', items: { type: 'string' } } } },
-    run: async (a) => text(await keys(a)),
+    inputSchema: { type: 'object', properties: { text: { type: 'string' }, keys: { type: 'array', items: { type: 'string' } }, read: READ, max: MAX } },
+    run: async (a) => text(await after(await keys(a), a.read, a.max)),
   },
-  { name: 'click', description: 'Click the element a CSS selector names, at its middle, as a mouse would.', inputSchema: { type: 'object', properties: { selector: { type: 'string' } }, required: ['selector'] }, run: async (a) => text(await click(a)) },
-  { name: 'logs', description: 'What the test Obsidian\'s console said (logs, warnings, errors, exceptions) since the last call.', inputSchema: { type: 'object', properties: {} }, run: async () => { await connect(); return text(logs.splice(0).join('\n') || 'nothing'); } },
+  { name: 'click', description: 'Click the element a CSS selector names, at its middle, as a mouse would.', inputSchema: { type: 'object', properties: { selector: { type: 'string' }, read: READ, max: MAX }, required: ['selector'] }, run: async (a) => text(await after(await click(a), a.read, a.max)) },
+  { name: 'logs', description: 'What the test Obsidian\'s console said (logs, warnings, errors, exceptions) since the last call: debug lines left out, repeats counted, the last 60 lines.', inputSchema: { type: 'object', properties: { all: { type: 'boolean', description: 'Debug lines too' } } }, run: async (a) => { await connect(); return text(saidSince(a.all)); } },
   { name: 'stop', description: 'Stop the test Obsidian; the VM stops itself 15 minutes later.', inputSchema: { type: 'object', properties: {} }, run: async () => text(stop()) },
 ];
 
