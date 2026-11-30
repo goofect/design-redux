@@ -99,6 +99,12 @@ export const STYLE_PROPS = [
   ['opacity', 'How see-through it is', '0.6'],
 ].map(([name, words, example]) => ({ kind: 'css', name, words, example }));
 
+// The properties that take a colour, and the theme's colours (Obsidian's --color-*, which follow light and dark), each with
+// the value it has outside Obsidian, as a web page.
+const COLOURED = new Set(['color', 'background', 'background-color', 'border-color']);
+const THEME_COLOURS = [['Red', '#e93147', '233, 49, 71'], ['Orange', '#ec7500', '236, 117, 0'], ['Yellow', '#e0ac00', '224, 172, 0'], ['Green', '#08b94e', '8, 185, 78'],
+  ['Cyan', '#00bfbc', '0, 191, 188'], ['Blue', '#086ddd', '8, 109, 221'], ['Purple', '#7852ee', '120, 82, 238'], ['Pink', '#d53984', '213, 57, 132']];
+
 /** What the text before the cursor on its line asks to be suggested: { kind, query, start } (the offset in the line where the query starts), or null. */
 export function suggestionAt(before, forced = false) {
   const style = /<[a-z][^<>]*\sstyle\s*=\s*["']([^"']*)$/i.exec(before);
@@ -210,7 +216,17 @@ export class HtmlAssist extends Feature {
     const now = new Map(styleOf(text, el).map((d) => [d.prop, d.value]));
     const prop = await choose(this.app, STYLE_PROPS, { placeholder: `Style the <${el.name}>…`, name: (p) => (now.has(p.name) ? `${p.words}: ${now.get(p.name)}` : p.words), note: (p) => `${p.name}, as ${p.example}` });
     if (!prop) return;
-    const value = await ask(this.app, { title: prop.words, text: `${prop.name}, as ${prop.example}. Nothing takes it off.`, label: 'Value', value: now.get(prop.name) || prop.example, action: 'Set', optional: true });
+    // A colour: the theme's, by name, first; a fill as a light wash of it. Or a value typed.
+    let value = null;
+    if (COLOURED.has(prop.name)) {
+      const fill = /background/.test(prop.name);
+      const items = THEME_COLOURS.map(([name, hex, rgb]) => ({ name, value: fill ? `rgba(var(--color-${name.toLowerCase()}-rgb, ${rgb}), 0.15)` : `var(--color-${name.toLowerCase()}, ${hex})` }))
+        .concat([{ name: 'Grey', value: fill ? 'rgb(128 128 128 / 15%)' : 'rgb(128 128 128)' }, { name: 'A value of your own…', value: null }]);
+      const pick = await choose(this.app, items, { placeholder: `${prop.words}: the theme’s colours`, name: (c) => c.name, note: (c) => c.value || 'Typed as CSS writes it' });
+      if (!pick) return;
+      value = pick.value;
+    }
+    if (value === null) value = await ask(this.app, { title: prop.words, text: `${prop.name}, as ${prop.example}. Nothing takes it off.`, label: 'Value', value: now.get(prop.name) || prop.example, action: 'Set', optional: true });
     if (value === null) return;
     const change = styleChange(text, el, prop.name, value);
     if (!change) return;

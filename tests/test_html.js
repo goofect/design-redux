@@ -602,5 +602,63 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.ok(!act('rename-html').when({ editor: editor('plain', { line: 0, ch: 1 }) }));
   });
 
+  await check('a heading\'s section put in a block chosen, the heading in it, to the next heading as high (a lower one inside), blank lines at its end left out', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const html = feature(w, 'NoteHtml');
+    const act = (id) => html.actions().find((a) => a.id === id);
+    const ed = editor('# Top\n\n## Plan\nFirst\n### Detail\nMore\n\n## Next\nRest', { line: 3, ch: 2 });
+    assert.deepStrictEqual(html.sectionHere(ed), { from: 2, to: 5 });
+    const done = act('put-section-in').run({ editor: ed });
+    await settle();
+    const m = front();
+    assert.ok(m.getItems().every((p) => dr.isBlockHtml(p.markup) && p.markup.includes('⟦')), 'blocks that hold words, only');
+    m.pick(m.getItems().find((p) => p.name === 'A note box'));
+    await done;
+    assert.ok(ed.getValue().startsWith('# Top\n\n<div style="border-left: 4px solid var(--color-blue, #086ddd);'), ed.getValue());
+    assert.ok(ed.getValue().includes('">\n\n## Plan\nFirst\n### Detail\nMore\n\n</div>\n\n## Next\nRest'), ed.getValue());
+    assert.strictEqual(dr.htmlBlocks(ed.getValue().split('\n')).length, 1);
+    assert.ok(!act('put-section-in').when({ editor: editor('No heading', { line: 0, ch: 0 }) }));
+  });
+
+  await check('another part added like the one round the cursor: its own tags, a fold of a group closed and its summary a placeholder, the words to type over selected; inside the layout it is part of', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const html = feature(w, 'NoteHtml');
+    const act = (id) => html.actions().find((a) => a.id === id);
+    const side = dr.writeHtml(dr.HTML_PARTS.find((p) => p.name === 'Two parts side by side').markup).text;
+    const ed = editor(side, { line: 4, ch: 0 });
+    act('add-part-like').run({ editor: ed });
+    const parts = dr.htmlBlocks(ed.getValue().split('\n'));
+    assert.deepStrictEqual([parts.length, parts[0].inner.length], [1, 3], 'a third part inside the same row');
+    assert.strictEqual(ed.getSelection(), 'Text');
+    const folds = '<details name="g" open>\n<summary>One</summary>\n\nFirst\n\n</details>';
+    const fe = editor(folds, { line: 3, ch: 0 });
+    act('add-part-like').run({ editor: fe });
+    assert.strictEqual(fe.getValue(), `${folds}\n\n<details name="g">\n<summary>Summary</summary>\n\nText\n\n</details>`);
+    assert.ok(!act('add-part-like').when({ editor: editor('plain', { line: 0, ch: 0 }) }));
+  });
+
+  await check('a colour set by Style the HTML… chosen from the theme\'s by name: a line or words in it, a fill a light wash of it; a value of one\'s own still asked for', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const assist = feature(w, 'HtmlAssist');
+    const ed = editor('<div style="padding: 1em">x</div>', { line: 0, ch: 28 });
+    const style = async (prop, colour, typed) => {
+      const done = assist.styleHtml(ed);
+      await settle();
+      let m = front();
+      m.pick(m.getItems().find((p) => p.name === prop));
+      await settle();
+      m = front();
+      m.pick(m.getItems().find((c) => c.name === colour));
+      if (typed) await answer(typed);
+      await done;
+    };
+    await style('background', 'Blue');
+    assert.strictEqual(ed.getValue(), '<div style="padding: 1em; background: rgba(var(--color-blue-rgb, 8, 109, 221), 0.15)">x</div>');
+    await style('color', 'Red');
+    assert.ok(ed.getValue().includes('color: var(--color-red, #e93147)'));
+    await style('border-color', 'A value of your own…', 'teal');
+    assert.ok(ed.getValue().includes('border-color: teal'));
+  });
+
   check.done();
 })();

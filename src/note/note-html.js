@@ -19,6 +19,9 @@
 /*   The HTML round the cursor taken off (its words kept), changed     */
 /*     for another part round the same words, or its values selected   */
 /*     one by one to type over (html-edit.js).                         */
+/*   A heading's section put in a block (a box, columns…) as one, and  */
+/*     another part added like the one the cursor is in: a column, a   */
+/*     cell of a grid, a fold of a group.                              */
 /*   The person's own parts: HTML they wrote, kept under a name and    */
 /*     offered first by Add HTML…, its words where the selection goes. */
 /* Controls that write back (a progress bar among them) are            */
@@ -27,10 +30,12 @@
 /* ------------------------------------------------------------------ */
 
 import { Notice } from 'obsidian';
+import { codeLines } from '../core/text.js';
 import { Feature } from '../core/feature.js';
 import { choose } from '../ui/choose.js';
 import { ask } from '../ui/sheet.js';
 import { fileOfState, isLive } from './editor-state.js';
+import { htmlBlocks } from './html-blocks.js';
 import { htmlBlocksField, renderHtmlBlocks } from './html-draw.js';
 import { htmlAt, innerOf, isBlockElement, nextValue, partOf, takeOff } from './html-edit.js';
 import { HTML_PARTS, SCRIPT_MARKS, findScripts, isBlockHtml, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
@@ -52,6 +57,9 @@ export class NoteHtml extends Feature {
     // In the note's text, its menu offers what Add HTML… offers.
     this.listen(this.app.workspace, 'editor-menu', (menu, editor) => {
       menu.addItem((i) => i.setTitle('Add HTML…').setSection('selection').onClick(() => this.addHtml(editor)));
+      const real = editor && typeof editor.getCursor === 'function' && typeof editor.getValue === 'function';
+      if (real && !editor.somethingSelected() && this.headingAt(editor) === editor.getCursor().line) menu.addItem((i) => i.setTitle('Put this section in…').setSection('selection').onClick(() => this.putSection(editor)));
+      if (real && this.blockHere(editor)) menu.addItem((i) => i.setTitle('Add another part like this one').setSection('selection').onClick(() => this.addLike(editor)));
       if (!this.htmlHere(editor)) return;
       menu.addItem((i) => i.setTitle('Change the HTML…').setSection('selection').onClick(() => this.changeHtml(editor)));
       menu.addItem((i) => i.setTitle('Take the HTML off').setSection('selection').onClick(() => this.takeHtmlOff(editor)));
@@ -92,6 +100,65 @@ export class NoteHtml extends Feature {
     editor.replaceRange(before + text + after, start, end);
     if (select) editor.setSelection(at(base, select[0]), at(base, select[1]));
     else editor.setCursor(at(base, text.length));
+  }
+
+  /** The editor: the line of the heading the cursor is under (or on), or -1. Code is passed over. */
+  headingAt(editor) {
+    const lines = editor.getValue().split('\n');
+    const code = codeLines(lines);
+    for (let l = editor.getCursor().line; l >= 0; l--) if (!code.has(l) && /^#{1,6}\s+\S/.test(lines[l])) return l;
+    return -1;
+  }
+
+  /** The editor: the section of the heading the cursor is under, its heading to the line before the next as high, blank lines at its end left out. */
+  sectionHere(editor) {
+    const from = this.headingAt(editor);
+    if (from < 0) return null;
+    const lines = editor.getValue().split('\n');
+    const code = codeLines(lines);
+    const level = /^(#+)/.exec(lines[from])[1].length;
+    let to = from + 1;
+    while (to < lines.length && !(!code.has(to) && /^(#{1,6})\s/.test(lines[to]) && /^(#+)/.exec(lines[to])[1].length <= level)) to++;
+    to -= 1;
+    while (to > from && !lines[to].trim()) to--;
+    return { from, to };
+  }
+
+  /** The editor: the section of the heading the cursor is under put in a block chosen (a box, columns…), the heading in it. */
+  async putSection(editor) {
+    const section = this.sectionHere(editor);
+    if (!section) return void new Notice('Put the cursor under a heading: its section is what is put in.');
+    const parts = this.parts().filter((p) => p.markup.includes('⟦') && isBlockHtml(p.markup) && !p.markup.startsWith('<hgroup>'));
+    const part = await choose(this.app, parts, { placeholder: 'Put this section in…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
+    if (!part) return;
+    editor.setSelection({ line: section.from, ch: 0 }, { line: section.to, ch: editor.getLine(section.to).length });
+    this.putHtml(editor, part.markup);
+  }
+
+  /** The editor: the innermost element holding Markdown the cursor's line is in, or null. */
+  blockHere(editor) {
+    if (!editor || typeof editor.getValue !== 'function') return null;
+    const line = editor.getCursor().line;
+    let found = null;
+    const look = (blocks) => blocks.forEach((b) => { if (b.from <= line && line <= b.to) { found = b; look(b.inner); } });
+    look(htmlBlocks(editor.getValue().split('\n')));
+    return found;
+  }
+
+  /**
+   * The editor: another part like the element holding Markdown the cursor is in, written after it: its own tags
+   * (a fold of a group closed, a label's words its kind's), and words to type over, left selected.
+   */
+  addLike(editor) {
+    const block = this.blockHere(editor);
+    if (!block) return void new Notice('Put the cursor in a part that holds text, as in a box or a column.');
+    const lines = editor.getValue().split('\n');
+    const head = lines.slice(block.from, block.head + 1).join('\n')
+      .replace(/^(<details\b[^>]*?)\s+open\b/i, '$1')
+      .replace(/<(summary|legend|figcaption)>[\s\S]*?<\/\1>/gi, (m, tag) => `<${tag}>${{ summary: 'Summary', legend: 'Title', figcaption: 'Caption' }[tag.toLowerCase()]}</${tag}>`);
+    editor.replaceRange(`\n\n${head}\n\nText\n\n${lines[block.to]}`, { line: block.to, ch: lines[block.to].length });
+    const at = block.to + 2 + (block.head - block.from + 1) + 1;
+    editor.setSelection({ line: at, ch: 0 }, { line: at, ch: 4 });
   }
 
   /** What Add HTML… offers: the person's own parts, then the plugin's. */
@@ -236,6 +303,8 @@ export class NoteHtml extends Feature {
     const onHeading = (ctx) => /^#{1,6}\s+\S|<hgroup>|<\/h[1-6]>|<\/?p>/.test(lineAt(ctx));
     return [
       { id: 'add-html', name: 'Add HTML…', on: 'editor', menu: false, run: (ctx) => this.addHtml(ctx.editor) },
+      { id: 'put-section-in', name: 'Put this section in…', on: 'editor', menu: false, when: (ctx) => this.headingAt(ctx.editor) >= 0, run: (ctx) => this.putSection(ctx.editor) },
+      { id: 'add-part-like', name: 'Add another part like the one round the cursor', on: 'editor', menu: false, when: (ctx) => !!this.blockHere(ctx.editor), run: (ctx) => this.addLike(ctx.editor) },
       { id: 'change-html', name: 'Change the HTML round the cursor…', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.changeHtml(ctx.editor) },
       { id: 'take-html-off', name: 'Take the HTML off round the cursor, keeping its words', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.takeHtmlOff(ctx.editor) },
       { id: 'select-html-value', name: 'Select the next value of the HTML round the cursor', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.selectHtmlValue(ctx.editor) },

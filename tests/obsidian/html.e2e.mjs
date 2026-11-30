@@ -205,6 +205,39 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     expect(pasted).toBe('<p><b>Bold</b> and <a href="https://example.com/">link</a></p>');
   });
 
+  it('draws the layout parts Add HTML… writes in the theme\'s colours, light or dark, and stacks parts side by side when the pane is narrow', async function () {
+    const parts = await browser.executeObsidian(({ app }) => {
+      const plugin = app.plugins.plugins['design-redux'];
+      const html = plugin.features.find((f) => f.constructor.name === 'NoteHtml');
+      return html.parts().filter((p) => ['A note box', 'Two parts side by side'].includes(p.name)).map((p) => p.markup.replace(/[⟦⟧⟨⟩]/g, ''));
+    });
+    await openNote('Politics/Design.md', `${parts.join('\n\n')}\n`);
+    const look = () => browser.execute(() => {
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const box = root && root.querySelector('div[style*="border-left"]');
+      const sides = root ? Array.from(root.querySelectorAll('div[style*="flex: 1 1"]')) : [];
+      if (!box || sides.length !== 2) return null;
+      return { fill: getComputedStyle(box).backgroundColor, tops: sides.map((d) => Math.round(d.getBoundingClientRect().top)) };
+    });
+    const wide = await readUntil(look, (r) => !!r);
+    expect(wide.fill).toBe('rgba(8, 109, 221, 0.1)');
+    expect(wide.tops[0]).toBe(wide.tops[1]);
+    const after = await browser.execute(async () => {
+      document.body.classList.replace('theme-light', 'theme-dark');
+      const root = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view');
+      const fill = getComputedStyle(root.querySelector('div[style*="border-left"]')).backgroundColor;
+      document.body.classList.replace('theme-dark', 'theme-light');
+      const sizer = root.querySelector('.markdown-preview-sizer');
+      sizer.style.maxWidth = '300px';
+      await new Promise((r) => setTimeout(r, 50));
+      const tops = Array.from(root.querySelectorAll('div[style*="flex: 1 1"]')).map((d) => Math.round(d.getBoundingClientRect().top));
+      sizer.style.maxWidth = '';
+      return { fill, tops };
+    });
+    expect(after.fill).not.toBe(wide.fill);
+    expect(after.tops[1]).toBeGreaterThan(after.tops[0]);
+  });
+
   it('draws totals from the note in reading view and live preview: its tasks done, the sum of a column, drawn again when a task elsewhere is ticked', async function () {
     const text = 'Done: <progress data-of="tasks"></progress> Sum: <output data-sum="Price"></output>\n\n- [x] one\n- [ ] two\n- [ ] three\n\n| Item | Price |\n| --- | --- |\n| Tea | 2.5 |\n| Cake | 3 |\n';
     await openNote('Politics/Totals.md', text);
