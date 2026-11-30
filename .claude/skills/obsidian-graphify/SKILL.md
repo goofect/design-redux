@@ -150,7 +150,7 @@ stand-in for Obsidian is not a use of it. Tests anywhere, and a top-level `tools
 Each link's `source_location` is its line (graphify prints `at=src/x.js:L12`). A use the
 text states (an import, a call with the name) is `EXTRACTED`. A use read from a name is
 `INFERRED`: an alias, `type: 'x'`, `icon: 'x'`, or an event on an emitter it can't tell.
-On Design Redux: 253 uses from 64 of its 99 files.
+On Design Redux: 277 uses from 71 of its 111 files.
 
 ## Serve it while you work (MCP)
 
