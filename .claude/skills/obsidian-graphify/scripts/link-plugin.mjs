@@ -61,6 +61,20 @@ const fileId = (rel) => {
   return fileNode.get(rel);
 };
 
+// The plugin's own parts, where it writes them as a layer (<plugin>/graphify-out/plugin-layer.json: its features,
+// commands, settings, styles…): a link to code names code:<path> or code:<path>#<name>, given the code graph's id.
+const layerPath = path.join(plugin, 'graphify-out', 'plugin-layer.json');
+if (fs.existsSync(layerPath)) {
+  const layer = JSON.parse(fs.readFileSync(layerPath, 'utf8'));
+  const named = new Map(pgNodes.map((n) => [`${String(n.source_file ?? '').replace(/\\/g, '/')}#${n.label}`, n.id]));
+  const resolve = (ref) => {
+    if (!String(ref).startsWith('code:')) return ref;
+    const [file, name] = ref.slice(5).split('#');
+    return name ? named.get(`${file}#${name}`) : fileId(file);
+  };
+  graph.absorb({ nodes: layer.nodes, links: layer.links.map((e) => ({ ...e, source: resolve(e.source), target: resolve(e.target) })).filter((e) => e.source && e.target) });
+}
+
 // ---- the plugin's own source ---------------------------------------------------------------
 // git's files when it is a repository (so no copies in worktrees, test vaults or build output),
 // every folder whose name starts with a dot left out either way, and its tests and tools only
