@@ -130,6 +130,41 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     expect(await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue())).toBe(`Top\n\n${table}\n\nEnd\n`);
   });
 
+  it('writes a field filled in, in reading view and live preview: a line of text, a date', async function () {
+    await openNote('Politics/Fields.md', 'Name <input type="text" value="Ann"> due <input type="date">\n');
+    const read = () => browser.executeObsidian(({ app }) => app.vault.read(app.vault.getAbstractFileByPath('Politics/Fields.md')));
+    const fill = (where, sel, value) => browser.execute((where, sel, value) => {
+      const el = document.querySelector(`.workspace-leaf.mod-active ${where} ${sel}`);
+      if (!el) return false;
+      el.focus();
+      el.value = value;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }, where, sel, value);
+    await readUntil(() => fill('.markdown-reading-view', 'input[type="text"]', 'Bea & co'), (ok) => ok);
+    expect(await readUntil(read, (t) => t.includes('Bea'))).toBe('Name <input type="text" value="Bea &amp; co"> due <input type="date">\n');
+    await browser.executeObsidian(async ({ app }) => { await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Fields.md', mode: 'source' } }); app.workspace.activeLeaf.view.editor.setCursor({ line: 1, ch: 0 }); });
+    await readUntil(() => fill('.cm-content', 'input[type="date"]', '2026-12-01'), (ok) => ok);
+    const text = await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('2026'));
+    expect(text).toBe('Name <input type="text" value="Bea &amp; co"> due <input type="date" value="2026-12-01">\n');
+  });
+
+  it('draws folds of which one is open in reading view and live preview alike, the note drawn in both at once; one opened closes the other, written into the note', async function () {
+    const group = '<details name="g" open>\n<summary>One</summary>\n\nFirst\n\n</details>\n\n<details name="g">\n<summary>Two</summary>\n\nSecond\n\n</details>\n';
+    await openNote('Politics/Folds.md', group);
+    const opened = (where) => browser.execute((where) => {
+      const all = Array.from(document.querySelectorAll(`.workspace-leaf.mod-active ${where} details`));
+      return all.length === 2 ? all.map((d) => d.open) : null;
+    }, where);
+    expect(await readUntil(() => opened('.markdown-reading-view'), (o) => o && o[0])).toEqual([true, false]);
+    await browser.execute(() => document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view details summary')[1].click());
+    expect(await readUntil(() => opened('.markdown-reading-view'), (o) => o && o[1])).toEqual([false, true]);
+    const read = () => browser.executeObsidian(({ app }) => app.vault.read(app.vault.getAbstractFileByPath('Politics/Folds.md')));
+    expect(await readUntil(read, (t) => t.includes('name="g" open>\n<summary>Two'))).toBe(group.replace('name="g" open', 'name="g"').replace('name="g">\n<summary>Two', 'name="g" open>\n<summary>Two'));
+    await browser.executeObsidian(async ({ app }) => { await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: 'Politics/Folds.md', mode: 'source' } }); app.workspace.activeLeaf.view.editor.setCursor({ line: 13, ch: 0 }); });
+    expect(await readUntil(() => opened('.cm-content'), (o) => o && o[1])).toEqual([false, true]);
+  });
+
   it('draws totals from the note in reading view and live preview: its tasks done, the sum of a column, drawn again when a task elsewhere is ticked', async function () {
     const text = 'Done: <progress data-of="tasks"></progress> Sum: <output data-sum="Price"></output>\n\n- [x] one\n- [ ] two\n- [ ] three\n\n| Item | Price |\n| --- | --- |\n| Tea | 2.5 |\n| Cake | 3 |\n';
     await openNote('Politics/Totals.md', text);

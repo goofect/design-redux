@@ -58,6 +58,8 @@ async function standAlone(app, file, host, opts) {
   host.querySelectorAll('.frontmatter, .frontmatter-container, .metadata-container, button, .copy-code-button, .collapse-indicator, .heading-collapse-indicator, .list-collapse-indicator, .edit-block-button, .markdown-embed-link, .dr-sr').forEach((n) => n.remove());
   host.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => { if (!h.id) h.id = slug(h.textContent); });
   host.querySelectorAll('input[type="checkbox"]').forEach((box) => box.setAttribute('disabled', ''));
+  // Folds of a group, drawn by the plugin's own mark (html-controls.js): their name given back, which a browser keeps one of open.
+  host.querySelectorAll('details[data-dr-group]').forEach((d) => { d.setAttribute('name', d.getAttribute('data-dr-group')); d.removeAttribute('data-dr-group'); });
   for (const embed of Array.from(host.querySelectorAll('.internal-embed'))) {
     const target = app.metadataCache.getFirstLinkpathDest((embed.getAttribute('src') || '').split('#')[0], file.path);
     if (!target || !IMAGE.has(target.extension)) continue;

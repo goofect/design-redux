@@ -827,10 +827,18 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(dr.shownHtml(part('Text that folds under a summary').markup), '<details> <summary>Summary</summary> Text that folds </details>');
     // Every part is named, shown without its marks, and a block that holds Markdown is found as one.
     dr.HTML_PARTS.forEach((p) => {
-      assert.ok(p.name && !/[⟦⟧⟨⟩]/.test(dr.shownHtml(p.markup)), p.name);
+      assert.ok(p.name && !/[⟦⟧⟨⟩§]/.test(dr.shownHtml(p.markup)), p.name);
       const { text } = dr.writeHtml(p.markup);
-      if (/^<(details|div|figure|blockquote|fieldset)/.test(text) && text.includes('\n\n')) assert.strictEqual(dr.htmlBlocks(text.split('\n')).length, 1, `${p.name} is not found as HTML holding Markdown`);
+      assert.ok(!text.includes('§'), `${p.name} is written with its group named`);
+      // Found whole: from its first line to its last, as one element or as elements one after another.
+      const lines = text.split('\n');
+      const found = dr.htmlBlocks(lines);
+      if (/^<(details|div|figure|blockquote|fieldset)/.test(text) && text.includes('\n\n')) assert.ok(found.length && found[0].from === 0 && found[found.length - 1].to === lines.length - 1, `${p.name} is not found as HTML holding Markdown`);
     });
+    // A group is named as the note has none yet, the same for each of its parts.
+    const choices = part('Choices of which one is picked').markup;
+    assert.deepStrictEqual(Array.from(dr.writeHtml(choices, '', 'Pick <input type="radio" name="group">').text.matchAll(/name="([^"]+)"/g)).map((m) => m[1]), ['group-2', 'group-2', 'group-2']);
+    assert.ok(dr.shownHtml(choices).includes('name="group"'));
 
     const w = await world({ 'A.md': 'x' });
     const html = feature(w, 'NoteHtml');

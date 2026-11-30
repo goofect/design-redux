@@ -1,40 +1,40 @@
 /* ------------------------------------------------------------------ */
-/* Controls in a note that write back, and totals drawn from it        */
+/* Controls in a note that write back                                  */
 /*                                                                     */
 /* A box ticked, a radio picked, a choice made from a list, a fold     */
-/* opened or closed, or a progress bar set (pressed along, or with the */
-/* arrows, Home and End: a slider to a screen reader), in reading view */
-/* or live preview, is written into the note's text (checked,          */
-/* selected, open, value), so it is so when the note is opened again   */
-/* and wherever it is read. A control's place in the text is found     */
-/* from where it is drawn: the block of reading view, the widget of    */
-/* live preview, and its order among its kind there. Set by the keys,  */
-/* it keeps the focus when it is drawn again. Totals are drawn, not    */
-/* written: a progress bar of the note's tasks done (<progress         */
-/* data-of="tasks">), the sum of a column of its tables, Markdown's or */
-/* HTML's (<output data-sum="Price">), drawn again as the note         */
-/* changes. Commands open or close every fold, and step the bar at the */
-/* cursor.                                                             */
+/* opened or closed (one of a named group closing the others), a field */
+/* filled in (text, a number, a date or time, a slider, a colour) or a */
+/* progress bar set (pressed along, or with the arrows, Home and End:  */
+/* a slider to a screen reader), in reading view or live preview, is   */
+/* written into the note's text (checked, selected, open, value), so   */
+/* it is so when the note is opened again and wherever it is read. A   */
+/* control's place in the text is found from where it is drawn: the   */
+/* block of reading view, the widget of live preview, and its order    */
+/* among its kind there. Set by the keys, it keeps the focus when it   */
+/* is drawn again. Totals are drawn here too (html-totals.js).         */
+/* Commands open or close every fold, and step the bar at the cursor.  */
 /* ------------------------------------------------------------------ */
 
 import { ViewPlugin } from '@codemirror/view';
-import { codeLines } from '../core/text.js';
 import { Feature } from '../core/feature.js';
 import { applyChanges, attrChange, attrOf, flagChange, htmlElements } from './html-edit.js';
-import { cellWords, htmlTables } from './html-table.js';
+import { TOTALS, fillTotals } from './html-totals.js';
 import { progressTag } from './html-text.js';
 
 /* The controls, as text. */
+
+// The fields whose value a person types or picks; the rest of <input>'s kinds are no note's.
+const FIELDS = ['text', 'number', 'date', 'time', 'datetime-local', 'month', 'week', 'range', 'color', 'email', 'url', 'tel', 'search'];
 
 const KIND_OF = (text, el) => {
   if (el.name === 'select' || el.name === 'details') return el.name;
   // A bar of the note's tasks is drawn from them, not set.
   if (el.name === 'progress') return attrOf(text, el, 'data-of') === null ? 'progress' : null;
-  const type = el.name === 'input' && (attrOf(text, el, 'type') || '').toLowerCase();
-  return type === 'checkbox' || type === 'radio' ? type : null;
+  const type = el.name === 'input' && (attrOf(text, el, 'type') || 'text').toLowerCase();
+  return type === 'checkbox' || type === 'radio' ? type : FIELDS.includes(type) ? 'field' : null;
 };
 
-/** The controls written in `text` at or after `from`, of `kind` ('checkbox', 'radio', 'select', 'details', 'progress'), in order. */
+/** The controls written in `text` at or after `from`, of `kind` ('checkbox', 'radio', 'select', 'details', 'progress', 'field'), in order. */
 export function controlsOf(text, kind, from = 0) {
   return htmlElements(text).filter((el) => el.from >= from && KIND_OF(text, el) === kind);
 }
@@ -55,91 +55,66 @@ export function barOf(text, el) {
 
 /**
  * The changes that set the `index`th control of `kind` at or after `from` in `text` to `value`: a box ticked or
- * not, a fold open or not, a radio picked (the others of its group left), a list's `value`th choice picked, a bar's
- * value (kept within it). [{ from, to, insert }], none where it is so already.
+ * not, a fold open or not (one of a group opened, the others closed), a radio picked (the others of its group
+ * left), a list's `value`th choice picked, a bar's value (kept within it), a field's value. [{ from, to, insert }],
+ * none where it is so already.
  */
 export function controlChanges(text, kind, index, value, from = 0) {
   const el = controlsOf(text, kind, from)[index];
   if (!el) return [];
   const flag = (e, name, on) => flagChange(text, e, name, on);
   if (kind === 'checkbox') return [flag(el, 'checked', !!value)].filter(Boolean);
-  if (kind === 'details') return [flag(el, 'open', !!value)].filter(Boolean);
   if (kind === 'progress') return [attrChange(text, el, 'value', clampProgress(value, barOf(text, el).max))].filter(Boolean);
-  if (kind === 'radio') {
-    const group = attrOf(text, el, 'name');
-    const others = group ? controlsOf(text, 'radio').filter((r) => r !== el && attrOf(text, r, 'name') === group) : [];
-    return [flag(el, 'checked', true), ...others.map((r) => flag(r, 'checked', false))].filter(Boolean);
-  }
+  if (kind === 'field') return [attrChange(text, el, 'value', String(value))].filter(Boolean);
+  // A radio picked, or a fold of a named group opened: the others of its group left, or closed.
+  const group = attrOf(text, el, 'name');
+  const others = group ? controlsOf(text, kind).filter((o) => o !== el && attrOf(text, o, 'name') === group) : [];
+  const on = kind === 'radio' ? 'checked' : 'open';
+  if (kind === 'details' && !value) return [flag(el, 'open', false)].filter(Boolean);
+  if (kind === 'radio' || kind === 'details') return [flag(el, on, true), ...others.map((o) => flag(o, on, false))].filter(Boolean);
   const options = htmlElements(text).filter((o) => o.name === 'option' && o.from > el.from && o.to < el.to);
   return options.map((o, i) => flag(o, 'selected', i === value)).filter(Boolean);
 }
 
-/* Totals, as text. */
-
-/** A note's tasks: { done, all }, its code passed over. */
-export function tasksOf(text) {
-  const lines = text.split('\n');
-  const code = codeLines(lines);
-  let done = 0;
-  let all = 0;
-  lines.forEach((line, i) => {
-    const m = !code.has(i) && /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]/.exec(line);
-    if (!m) return;
-    all += 1;
-    if (m[1] !== ' ') done += 1;
-  });
-  return { done, all };
-}
-
-/** A cell's number: its tags and all but the digits, point and sign left out; NaN where it has none. */
-const numberIn = (words) => parseFloat(String(words).replace(/<[^>]*>/g, '').replace(/[^\d.-]/g, ''));
-
-/** The sum of the numbers under `column` (a heading of a table, any case) in the note's tables, Markdown's and HTML's. */
-export function columnSum(text, column) {
-  const lines = text.split('\n');
-  const code = codeLines(lines);
-  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-  const want = String(column).trim().toLowerCase();
-  let sum = 0;
-  const add = (words) => { const n = numberIn(words); if (Number.isFinite(n)) sum += n; };
-  for (let i = 0; i + 1 < lines.length; i++) {
-    if (code.has(i) || !lines[i].includes('|') || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1])) continue;
-    const at = cells(lines[i]).findIndex((c) => c.toLowerCase() === want);
-    let j = i + 2;
-    for (; j < lines.length && lines[j].includes('|') && !code.has(j); j++) if (at >= 0) add(cells(lines[j])[at] || '');
-    i = j - 1;
-  }
-  htmlTables(text).forEach((t) => {
-    const col = (t.grid[0] || []).findIndex((c) => c && cellWords(text, c).replace(/<[^>]*>/g, '').trim().toLowerCase() === want);
-    // A cell joined down is counted once, in the row it starts in.
-    if (col >= 0) t.grid.slice(1).forEach((row, r) => { const c = row[col]; if (c && c.row === r + 1 && c.col === col) add(cellWords(text, c)); });
-  });
-  return Math.round(sum * 100) / 100;
-}
-
 /* Drawn. */
 
-const CONTROLS = 'input[type="checkbox"]:not(.task-list-item-checkbox), input[type="radio"], select, details, progress:not([data-of])';
-const TOTALS = 'progress[data-of="tasks"], output[data-sum]';
+const CONTROLS = ['input[type="checkbox"]:not(.task-list-item-checkbox)', 'input[type="radio"]', 'select', 'details', 'progress:not([data-of])', 'input:not([type])']
+  .concat(FIELDS.map((f) => `input[type="${f}" i]`)).join(', ');
 const WIDGET = '.cm-html-embed, .cm-embed-block';
-const kindOf = (el) => ({ SELECT: 'select', DETAILS: 'details', PROGRESS: 'progress' }[el.tagName] || el.type);
-const valueOf = (el, kind) => (kind === 'select' ? el.selectedIndex : kind === 'details' ? el.open : kind === 'progress' ? Number(el.value) : el.checked);
+const kindOf = (el) => ({ SELECT: 'select', DETAILS: 'details', PROGRESS: 'progress' }[el.tagName] || (FIELDS.includes(el.type) ? 'field' : el.type));
+const valueOf = (el, kind) => {
+  if (kind === 'select') return el.selectedIndex;
+  if (kind === 'details') return el.open;
+  if (kind === 'progress') return Number(el.value);
+  return kind === 'field' ? el.value : el.checked;
+};
+/*
+ * Folds of a named group, drawn: the browser keeps one open in the whole window, and a note is drawn there twice
+ * (its editor and its reading view), so each draws its group as data-dr-group, and the others of a group in the
+ * same view are closed here as one opens. A web page gives them back their name (web-page.js).
+ */
+const groupOf = (el) => el.tagName === 'DETAILS' && el.getAttribute('data-dr-group');
+// The view a fold is drawn in: reading view, or the editor (whose blocks are each drawn on their own), or a page.
+const viewOf = (el) => el.closest('.markdown-reading-view') || el.closest('.cm-content') || el.closest('.markdown-rendered') || el.ownerDocument;
+const othersOf = (el) => Array.from(viewOf(el).querySelectorAll('details[data-dr-group]')).filter((d) => d !== el && d.getAttribute('data-dr-group') === groupOf(el));
+
+/** The folds of named groups in `root` drawn by group, not by name. */
+export function drawGroups(root) {
+  root.querySelectorAll('details[name]').forEach((d) => {
+    d.setAttribute('data-dr-group', d.getAttribute('name'));
+    d.removeAttribute('name');
+  });
+}
+
+/** A fold of a group opened: the others of its group in its view closed. A fold closed as another opens is the opening one's to write. */
+function alone(el) {
+  if (!groupOf(el)) return false;
+  if (el.open) othersOf(el).forEach((d) => { if (d.open) d.open = false; });
+  return !el.open && othersOf(el).some((d) => d.open);
+}
 const isControl = (el) => !!el && typeof el.matches === 'function' && el.matches(CONTROLS);
 const STEP_KEYS = new Set(['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 const barAt = (el) => (el && typeof el.closest === 'function' ? el.closest('progress:not([data-of])') : null);
-
-/** The totals drawn in `root`, filled from the note's `text`. */
-export function fillTotals(root, text) {
-  const totals = root.querySelectorAll(TOTALS);
-  if (!totals.length) return;
-  const tasks = tasksOf(text);
-  totals.forEach((el) => {
-    if (el.tagName === 'OUTPUT') return void (el.textContent = String(columnSum(text, el.getAttribute('data-sum'))));
-    el.max = Math.max(1, tasks.all);
-    el.value = tasks.done;
-    el.setAttribute('aria-valuetext', `${tasks.done} of ${tasks.all} done`);
-  });
-}
 
 /** Each bar in `root` a slider a person sets: reached by the keys, named to a screen reader. */
 function sliders(root) {
@@ -210,7 +185,8 @@ const liveControls = (feature) => ViewPlugin.fromClass(class {
       if (focused) focusAgain(() => Array.from(view.contentDOM.querySelectorAll(WIDGET)).find((w) => view.posAtDOM(w) === at), kind, index);
     };
     this.on = (e) => {
-      if (feature.on && isControl(e.target) && kindOf(e.target) !== 'progress') this.set(e.target, valueOf(e.target, kindOf(e.target)));
+      const el = e.target;
+      if (feature.on && isControl(el) && kindOf(el) !== 'progress' && !alone(el)) this.set(el, valueOf(el, kindOf(el)));
     };
     // A bar pressed or stepped: taken before the editor, which would put the cursor there and show the HTML.
     this.slide = (e) => {
@@ -236,7 +212,7 @@ const liveControls = (feature) => ViewPlugin.fromClass(class {
   }
 
   fill() {
-    this.view.requestMeasure({ read: () => null, write: () => { fillTotals(this.view.contentDOM, this.view.state.doc.toString()); sliders(this.view.contentDOM); } });
+    this.view.requestMeasure({ read: () => null, write: () => { fillTotals(this.view.contentDOM, this.view.state.doc.toString()); sliders(this.view.contentDOM); drawGroups(this.view.contentDOM); } });
   }
 
   destroy() {
@@ -253,6 +229,7 @@ export class NoteControls extends Feature {
     this.registerEditor();
     this.plugin.registerMarkdownPostProcessor((el, ctx) => {
       if (!this.on) return;
+      drawGroups(el);
       const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(el) : null;
       if (info) fillTotals(el, info.text);
       else if (el.querySelector(TOTALS)) this.fillFromFile(el, ctx && ctx.sourcePath);
@@ -299,7 +276,7 @@ export class NoteControls extends Feature {
     };
     const on = (e) => {
       const el = e.target;
-      if (e.drWritten || !isControl(el) || kindOf(el) === 'progress' || !owns(el)) return;
+      if (e.drWritten || !isControl(el) || kindOf(el) === 'progress' || alone(el) || !owns(el)) return;
       e.drWritten = true;
       write(el, valueOf(el, kindOf(el)));
     };

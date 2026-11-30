@@ -200,8 +200,9 @@ export function flagChange(text, el, name, on) {
 export function attrChange(text, el, name, value) {
   const attr = attrsOf(text, el).find((a) => a.name === name);
   if (value === null) return attr ? { from: attr.from, to: attr.to, insert: '' } : null;
-  const put = ` ${name}="${String(value).replace(/"/g, '&quot;')}"`;
-  if (attr) return attr.value === String(value) ? null : { from: attr.from, to: attr.to, insert: put };
+  const written = String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const put = ` ${name}="${written}"`;
+  if (attr) return attr.value === written ? null : { from: attr.from, to: attr.to, insert: put };
   const end = el.from + /\s*\/?>$/.exec(text.slice(el.from, el.openTo)).index;
   return { from: end, to: end, insert: put };
 }

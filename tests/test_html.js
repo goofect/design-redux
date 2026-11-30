@@ -161,6 +161,52 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     const html = '<table>\n<tr><th>Item</th><th><b>Price</b></th></tr>\n<tr><td>Tea</td><td rowspan="2">2.50</td></tr>\n<tr><td>More tea</td></tr>\n<tr><td>Cake</td><td><span style="font-size: 1.5em">3</span></td></tr>\n</table>';
     assert.strictEqual(dr.columnSum(html, 'price'), 5.5);
     assert.strictEqual(dr.columnSum(`${note}\n\n${html}`, 'Price'), 15);
+    // Read other ways: the average, the least, the most, how many numbers; none to read is nothing.
+    assert.deepStrictEqual(['average', 'min', 'max', 'count'].map((r) => dr.columnTotal(note, 'Price', r)), [3.17, 2.5, 4, 3]);
+    assert.deepStrictEqual(['sum', 'average', 'min', 'count'].map((r) => dr.columnTotal(note, 'Nothing', r)), [0, '', '', 0]);
+    const outs = new (require('jsdom').JSDOM)('<p><output data-average="Price"></output><output data-count="price"></output></p>').window.document;
+    dr.fillTotals(outs.body, note);
+    assert.deepStrictEqual(Array.from(outs.querySelectorAll('output')).map((o) => o.textContent), ['3.17', '3']);
+  });
+
+  await check('a field filled in is written as its value: text (quotes and ampersands written as HTML writes them), a date, a slider; an <input> with no type is text; a password is no note\'s', () => {
+    const set = (text, index, value) => dr.applyChanges(text, dr.controlChanges(text, 'field', index, value));
+    const note = 'Name <input type="text" value="Ann"> Due <input type="date"> Level <input type="range" min="0" max="10" value="4"> <input> <input type="password">';
+    assert.strictEqual(dr.controlsOf(note, 'field').length, 4);
+    assert.strictEqual(set(note, 0, 'Ann "B" & co'), note.replace('value="Ann"', 'value="Ann &quot;B&quot; &amp; co"'));
+    assert.strictEqual(set(note, 1, '2026-12-01'), note.replace('type="date">', 'type="date" value="2026-12-01">'));
+    assert.strictEqual(set(note, 2, '7'), note.replace('value="4"', 'value="7"'));
+    assert.deepStrictEqual(dr.controlChanges(note, 'field', 0, 'Ann'), [], 'so already');
+    const amp = set(note, 0, 'a & b');
+    assert.deepStrictEqual(dr.controlChanges(amp, 'field', 0, 'a & b'), [], 'an ampersand read back as written');
+  });
+
+  await check('folds of a named group: one opened closes the others, written as one change; one closed alone is closed; drawn by group, one opened closing the others of its view, their closing not written', async () => {
+    const group = '<details name="g" open>\n<summary>A</summary>\n\nOne\n\n</details>\n\n<details name="g">\n<summary>B</summary>\n\nTwo\n\n</details>\n\n<details>\n<summary>C</summary>\n\nThree\n\n</details>';
+    const set = (text, index, value) => dr.applyChanges(text, dr.controlChanges(text, 'details', index, value));
+    const opened = set(group, 1, true);
+    assert.deepStrictEqual(Array.from(opened.matchAll(/<details[^>]*>/g)).map((m) => m[0]), ['<details name="g">', '<details name="g" open>', '<details>']);
+    assert.ok(set(group, 0, false).startsWith('<details name="g">'));
+    assert.strictEqual(set(group, 2, true), group.replace('<details>', '<details open>'), 'a fold in no group opens alone');
+
+    const w = await world({ 'A.md': group });
+    const controls = feature(w, 'NoteControls');
+    const section = w.doc.body.appendChild(w.doc.createElement('div'));
+    section.className = 'markdown-preview-section';
+    const block = section.appendChild(w.doc.createElement('div'));
+    ['A', 'B'].forEach((name, i) => { const d = block.appendChild(w.doc.createElement('details')); d.setAttribute('name', 'g'); d.open = i === 0; });
+    // Drawn by group, not by name: the browser would keep one open in the whole window, across a note's two views.
+    dr.drawGroups(block);
+    const [a, b] = block.querySelectorAll('details');
+    assert.deepStrictEqual([a.getAttribute('name'), a.getAttribute('data-dr-group')], [null, 'g']);
+    controls.listenIn(block, { sourcePath: 'A.md', getSectionInfo: () => ({ lineStart: 0, lineEnd: 13 }) });
+    // One opened: the other of its view closed at once, and both written as one change; its closing is not written.
+    b.open = true;
+    b.dispatchEvent(new window.Event('toggle'));
+    assert.strictEqual(a.open, false);
+    a.dispatchEvent(new window.Event('toggle'));
+    await settle();
+    assert.strictEqual(await w.app.vault.read(w.file('A.md')), opened);
   });
 
   await check('every fold of a note opened, or closed, by a command', async () => {
@@ -398,6 +444,54 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.ok(!act('table-to-html').when({ editor: ed }) && act('table-to-markdown').when({ editor: ed }));
     act('table-to-markdown').run({ editor: ed });
     assert.strictEqual(ed.getValue(), ['Top', '', back.text, '', 'End'].join('\n'));
+  });
+
+  await check('a table sorted by a column: numbers by size, words as read, the empty last; again, the other way round; its heading rows and footing left; joined rows refused', () => {
+    const md = ['| Item | Price |', '| --- | --: |', '| Tea | €2.50 |', '| cake |  |', '| Bread | 10 |', '| apple | 1,200 |'];
+    const byPrice = dr.sortMarkdownTable(md, 1);
+    assert.deepStrictEqual(byPrice.lines.slice(2).map((l) => l.split('|')[1].trim()), ['Tea', 'Bread', 'apple', 'cake']);
+    assert.deepStrictEqual([byPrice.rising, byPrice.heading], [true, 'Price']);
+    assert.deepStrictEqual(dr.sortMarkdownTable(md, 0).lines.slice(2).map((l) => l.split('|')[1].trim()), ['apple', 'Bread', 'cake', 'Tea']);
+    const back = dr.sortMarkdownTable(byPrice.lines, 1);
+    assert.deepStrictEqual([back.rising, back.lines.slice(2).map((l) => l.split('|')[1].trim())], [false, ['apple', 'Bread', 'Tea', 'cake']], 'the empty last either way');
+    assert.deepStrictEqual([dr.markdownColumnAt('| Tea | 2 |', 3), dr.markdownColumnAt('| Tea | 2 |', 7), dr.markdownColumnAt('Tea \\| x | 2', 10)], [0, 1, 1]);
+
+    const html = '<table>\n<thead><tr><th>Item</th><th>Price</th></tr></thead>\n<tr><td>Tea</td><td>3</td></tr>\n<tr><td>Cake</td><td>1</td></tr>\n<tfoot><tr><td>All</td><td>4</td></tr></tfoot>\n</table>';
+    const sorted = dr.sortHtmlTable(html, dr.tableAt(html, html.indexOf('Tea')), 1);
+    assert.strictEqual(dr.applyChanges(html, sorted.changes), html.replace('<tr><td>Tea</td><td>3</td></tr>\n<tr><td>Cake</td><td>1</td></tr>', '<tr><td>Cake</td><td>1</td></tr>\n<tr><td>Tea</td><td>3</td></tr>'));
+    assert.deepStrictEqual([sorted.rising, sorted.heading], [true, 'Price']);
+    const plain = '<table>\n<tr><th>N</th></tr>\n<tr><td>b</td></tr>\n<tr><td>a</td></tr>\n</table>';
+    assert.ok(dr.applyChanges(plain, dr.sortHtmlTable(plain, dr.tableAt(plain, 10), 0).changes).includes('<tr><td>a</td></tr>\n<tr><td>b</td></tr>'), 'a first row of headings stays');
+    const joined = '<table>\n<tr><th>N</th><th>M</th></tr>\n<tr><td rowspan="2">b</td><td>1</td></tr>\n<tr><td>2</td></tr>\n</table>';
+    assert.match(dr.sortHtmlTable(joined, dr.tableAt(joined, 10), 1).why, /joined/);
+  });
+
+  await check('in the editor: a table sorted by the cursor\'s column as one change, the cursor kept, a notice saying how; the selection put in a tag chosen', async () => {
+    const w = await world({ 'A.md': 'x' });
+    const tables = feature(w, 'HtmlTables');
+    const sort = tables.actions().find((a) => a.id === 'sort-table');
+    const ed = editor('Top\n\n| Item | Price |\n| --- | --- |\n| Tea | 3 |\n| Cake | 1 |\n', { line: 4, ch: 9 });
+    assert.ok(sort.when({ editor: ed }));
+    sort.run({ editor: ed });
+    assert.strictEqual(ed.getValue(), 'Top\n\n| Item | Price |\n| --- | --- |\n| Cake | 1 |\n| Tea | 3 |\n');
+    assert.deepStrictEqual(ed.getCursor(), { line: 4, ch: 9 });
+    const notices = require('./obsidian.js').Notice.log;
+    assert.strictEqual(notices[notices.length - 1], 'Sorted by Price, rising.');
+    assert.ok(!sort.when({ editor: editor('No table', { line: 0, ch: 0 }) }));
+
+    const assist = feature(w, 'HtmlAssist');
+    const words = editor('Say hello now', { line: 0, ch: 4 });
+    words.setSelection({ line: 0, ch: 4 }, { line: 0, ch: 9 });
+    const done = assist.actions().find((a) => a.id === 'suggest-html').run({ editor: words });
+    await settle();
+    const m = front();
+    m.pick(m.getItems().find((t) => t.name === 'mark'));
+    await done;
+    assert.strictEqual(words.getValue(), 'Say <mark>hello</mark> now');
+  });
+
+  await check('the HTML checked: a radio with no name is a group of its own', () => {
+    assert.deepStrictEqual(dr.htmlProblems('<input type="radio"> <input type="radio" name="g">').map((p) => p.at), [0]);
   });
 
   check.done();

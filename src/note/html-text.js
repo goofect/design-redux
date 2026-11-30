@@ -61,12 +61,14 @@ export function progressTag(value = 0, max = 10) {
 
 /*
  * What HTML can add to a note, for "Add HTML…": each part's name, and its markup. In the markup, ⟦words⟧ is where
- * the selection goes (the words where nothing is selected, left selected to type over), and ⟨value⟩ the value a
- * person may change, left selected once the selection is put in. Markup on lines of its own is a block, written
- * round whole lines; a blank line round the Markdown it holds keeps it Markdown (html-blocks.js).
+ * the selection goes (the words where nothing is selected, left selected to type over), ⟨value⟩ the value a
+ * person may change, left selected once the selection is put in, and § the name of a group (radios, folds of which
+ * one is open), one the note has none of. Markup on lines of its own is a block, written round whole lines; a blank
+ * line round the Markdown it holds keeps it Markdown (html-blocks.js).
  */
 export const HTML_PARTS = [
   { name: 'Text that folds under a summary', markup: '<details>\n<summary>⟨Summary⟩</summary>\n\n⟦Text that folds⟧\n\n</details>' },
+  { name: 'Folds of which one is open at a time', markup: '<details name="§" open>\n<summary>⟨One⟩</summary>\n\n⟦Text⟧\n\n</details>\n\n<details name="§">\n<summary>Two</summary>\n\nText\n\n</details>\n\n<details name="§">\n<summary>Three</summary>\n\nText\n\n</details>' },
   { name: 'Text in columns', markup: '<div style="columns: ⟨2⟩">\n\n⟦Text⟧\n\n</div>' },
   { name: 'Centred text', markup: '<div style="text-align: ⟨center⟩">\n\n⟦Text⟧\n\n</div>' },
   { name: 'Text in a box', markup: '<div style="border: ⟨1px solid⟩; padding: 1em">\n\n⟦Text⟧\n\n</div>' },
@@ -106,7 +108,14 @@ export const HTML_PARTS = [
   { name: 'A progress bar', markup: '<progress value="⟨0⟩" max="10"></progress>' },
   { name: 'A gauge', markup: '<meter value="⟨0.6⟩"></meter>' },
   { name: 'A box to tick', markup: '<input type="checkbox">' },
+  { name: 'Choices of which one is picked', markup: '<label><input type="radio" name="§" checked> ⟦One⟧</label> <label><input type="radio" name="§"> Two</label> <label><input type="radio" name="§"> Three</label>' },
   { name: 'A choice from a list', markup: '<select><option>⟦One⟧</option><option>Two</option><option>Three</option></select>' },
+  { name: 'A line of text to fill in', markup: '<input type="text" value="⟨⟩">' },
+  { name: 'A number to set', markup: '<input type="number" value="⟨0⟩">' },
+  { name: 'A date to pick', markup: '<input type="date" value="⟨⟩">' },
+  { name: 'A time to pick', markup: '<input type="time" value="⟨⟩">' },
+  { name: 'A slider', markup: '<input type="range" min="0" max="10" value="⟨5⟩">' },
+  { name: 'A colour to pick', markup: '<input type="color" value="⟨#000000⟩">' },
   { name: 'How many of this note’s tasks are done', markup: '<progress data-of="tasks"></progress>' },
   { name: 'The sum of a column of this note’s tables', markup: '<output data-sum="⟨Price⟩"></output>' },
 ];
@@ -117,14 +126,23 @@ const SLOT = /⟦([^⟧]*)⟧|⟨([^⟩]*)⟩/g;
 export const isBlockHtml = (markup) => markup.includes('\n');
 
 /** A part's markup as the person reads it in the chooser: on one line, its words in place. */
-export const shownHtml = (markup) => markup.replace(SLOT, (m, words, value) => (words !== undefined ? words : value)).replace(/\n+/g, ' ').trim();
+export const shownHtml = (markup) => markup.replace(SLOT, (m, words, value) => (words !== undefined ? words : value)).replace(/§/g, 'group').replace(/\n+/g, ' ').trim();
+
+/** A name for a group a note's `text` has none of yet: group, then group-2 and on. */
+function freeGroup(text) {
+  const taken = new Set(Array.from(String(text).matchAll(/\sname\s*=\s*["']?([^"'\s>]+)/gi)).map((m) => m[1]));
+  let n = 1;
+  while (taken.has(n === 1 ? 'group' : `group-${n}`)) n++;
+  return n === 1 ? 'group' : `group-${n}`;
+}
 
 /**
- * A part's markup written round `selected` (or round its own words where it is ''): { text, select }, `select` the
- * [from, to] in `text` to leave selected, or null for the cursor after it. Markup that holds no words is written
- * after the selection, a block a blank line after it.
+ * A part's markup written round `selected` (or round its own words where it is ''), in a note whose text is `note`:
+ * { text, select }, `select` the [from, to] in `text` to leave selected, or null for the cursor after it. Markup that
+ * holds no words is written after the selection, a block a blank line after it.
  */
-export function writeHtml(markup, selected = '') {
+export function writeHtml(markup, selected = '', note = '') {
+  if (markup.includes('§')) markup = markup.replace(/§/g, freeGroup(note));
   let text = '';
   let words = null;
   let value = null;

@@ -60,7 +60,8 @@ const TAGS = [
   ['hr', 'A line across', '<hr>⟦⟧'],
   ['progress', 'A progress bar', '<progress value="⟨0⟩" max="10"></progress>'],
   ['meter', 'A gauge', '<meter value="⟨0.6⟩"></meter>'],
-  ['input', 'A box to tick', '<input type="checkbox">⟦⟧'],
+  ['input', 'A box to tick, or a field to fill in', '<input type="⟨checkbox⟩">'],
+  ['label', 'Words that go with a box or a field', '<label>⟦⟧</label>'],
   ['select', 'A choice from a list', '<select><option>⟦⟧</option><option></option></select>'],
   ['option', 'A choice of a list', '<option>⟦⟧</option>'],
   ['output', 'A sum of a column, drawn from the note', '<output data-sum="⟨Price⟩"></output>'],
@@ -74,10 +75,13 @@ const COMMON = [['style', 'How it looks'], ['title', 'Words shown when pointed a
 const OWN = {
   a: [['href', 'The address it goes to']], img: [['src', 'The image’s address'], ['alt', 'Words for who can’t see it'], ['width', 'How wide']],
   iframe: [['src', 'The page’s address'], ['width', 'How wide'], ['height', 'How tall']], td: [['colspan', 'Columns it covers'], ['rowspan', 'Rows it covers']],
-  th: [['colspan', 'Columns it covers'], ['rowspan', 'Rows it covers']], details: [['open', 'Open when the note opens', true]],
-  input: [['type', 'checkbox or radio'], ['checked', 'Ticked', true], ['name', 'The group of radios it is in']], option: [['selected', 'The one chosen', true]],
+  th: [['colspan', 'Columns it covers'], ['rowspan', 'Rows it covers']], details: [['open', 'Open when the note opens', true], ['name', 'The group of folds of which one is open']],
+  input: [['type', 'checkbox, radio, text, number, date, time, range or color'], ['value', 'What it holds'], ['checked', 'Ticked', true], ['name', 'The group of radios it is in'], ['min', 'The least'], ['max', 'The most'], ['step', 'How far one step goes'], ['placeholder', 'Words shown while it is empty']],
+  option: [['selected', 'The one chosen', true]],
   progress: [['value', 'How far'], ['max', 'How far is full']], meter: [['value', 'Its value'], ['min', 'The least'], ['max', 'The most']],
-  ol: [['start', 'The first number'], ['reversed', 'Counting down', true]], abbr: [['title', 'What it stands for']], output: [['data-sum', 'The column it sums']],
+  label: [['for', 'The id of the box or field it names']],
+  ol: [['start', 'The first number'], ['reversed', 'Counting down', true]], abbr: [['title', 'What it stands for']],
+  output: [['data-sum', 'The column it sums'], ['data-average', 'The column it averages'], ['data-min', 'The column whose least it shows'], ['data-max', 'The column whose most it shows'], ['data-count', 'The column whose numbers it counts']],
 };
 
 /** A style's properties, in plain words, with a value to show what one looks like. */
@@ -172,9 +176,22 @@ export class HtmlAssist extends Feature {
     this.plugin.registerEditorSuggest(new HtmlSuggest(this));
   }
 
-  /** The editor: what may be written at the cursor offered in a chooser: the attributes or style properties where it is in a tag, else the tags. */
+  /**
+   * The editor: what may be written at the cursor offered in a chooser: the attributes or style properties where it
+   * is in a tag, else the tags; with words selected, the tags, the one chosen written round them.
+   */
   async suggestHere(editor) {
     const cursor = editor.getCursor();
+    if (editor.somethingSelected()) {
+      const tag = await choose(this.app, suggestionsFor({ kind: 'tag', query: '' }), { placeholder: 'Put the selection in a tag…', name: (x) => `<${x.name}>`, note: (x) => x.words });
+      if (!tag) return;
+      const { text, select } = writeHtml(tag.snippet, editor.getSelection());
+      const start = editor.getCursor('from');
+      editor.replaceSelection(text);
+      const base = editor.posToOffset(start);
+      if (select) editor.setSelection(editor.offsetToPos(base + select[0]), editor.offsetToPos(base + select[1]));
+      return;
+    }
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
     const at = suggestionAt(before, true) || { kind: 'tag', query: '', start: cursor.ch };
     const names = { tag: 'Add a tag…', attr: `Add to the <${at.tag}>…`, css: 'Add to its style…' };
@@ -216,7 +233,7 @@ export class HtmlAssist extends Feature {
   actions() {
     const inHtml = (ctx) => !!htmlAt(ctx.editor.getValue(), ctx.editor.posToOffset(ctx.editor.getCursor('from')));
     return [
-      { id: 'suggest-html', name: 'Suggest HTML at the cursor', on: 'editor', menu: false, run: (ctx) => this.suggestHere(ctx.editor) },
+      { id: 'suggest-html', name: 'Suggest HTML at the cursor, or round the selection', on: 'editor', menu: false, run: (ctx) => this.suggestHere(ctx.editor) },
       { id: 'style-html', name: 'Style the HTML round the cursor…', on: 'editor', menu: false, when: inHtml, run: (ctx) => this.styleHtml(ctx.editor) },
       { id: 'check-html', name: 'Check the HTML in this note', on: 'editor', menu: false, run: (ctx) => this.checkHtml(ctx.editor) },
     ];

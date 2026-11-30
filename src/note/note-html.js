@@ -88,7 +88,7 @@ export class NoteHtml extends Feature {
     }
     const base = editor.posToOffset(start) + before.length;
     const selected = editor.getValue().slice(editor.posToOffset(start), editor.posToOffset(end));
-    const { text, select } = writeHtml(markup, selected.trim() ? selected : '');
+    const { text, select } = writeHtml(markup, selected.trim() ? selected : '', editor.getValue());
     editor.replaceRange(before + text + after, start, end);
     if (select) editor.setSelection(at(base, select[0]), at(base, select[1]));
     else editor.setCursor(at(base, text.length));
@@ -147,7 +147,7 @@ export class NoteHtml extends Feature {
     const parts = this.parts().filter((p) => p.markup.includes('⟦') && isBlockHtml(p.markup) === block);
     const part = await choose(this.app, parts, { placeholder: 'Change the HTML to…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
     if (!part) return false;
-    const { text, select } = writeHtml(part.markup, innerOf(here.text, here.el));
+    const { text, select } = writeHtml(part.markup, innerOf(here.text, here.el), here.text);
     editor.replaceRange(text, here.pos(here.el.from), here.pos(here.el.to));
     if (select) editor.setSelection(editor.offsetToPos(here.el.from + select[0]), editor.offsetToPos(here.el.from + select[1]));
     return true;
