@@ -211,5 +211,25 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(await pick('The usual layout'), ['mine']);
   });
 
+  await check('a folder as a website: each note a page beside its folders, each folder an index of them, a note whose publish is false left out; addresses relative so the site opens from disk', async () => {
+    assert.strictEqual(dr.relativeUrl('', 'Sub/B.html'), 'Sub/B.html');
+    assert.strictEqual(dr.relativeUrl('Sub', 'A.html'), '../A.html');
+    assert.strictEqual(dr.relativeUrl('Sub/Deep', 'Sub/Other/C d.html'), '../Other/C%20d.html');
+    assert.strictEqual(dr.relativeUrl('Sub', 'index.html'), '../index.html');
+
+    const w = await world({ 'Site/A.md': 'See B', 'Site/Sub/B.md': '# Two', 'Site/Private.md': '---\npublish: false\n---\nsecret', 'Site/Empty/x.png': 'png', 'Other.md': 'out' });
+    const site = feature(w, 'WebSite');
+    const { notes } = dr.siteOf(w.app, w.app.vault.getAbstractFileByPath('Site'));
+    assert.deepStrictEqual(notes.map((n) => n.path), ['Site/A.md', 'Site/Sub/B.md']);
+    await site.actions().find((a) => a.id === 'export-website').run({ folder: w.app.vault.getAbstractFileByPath('Site') });
+    const read = (p) => w.app.vault.read(w.app.vault.getAbstractFileByPath(p));
+    const index = await read('Site (web)/index.html');
+    assert.ok(index.includes('<a href="Sub/index.html">Sub/</a>') && index.includes('<a href="A.html">A</a>'), index);
+    assert.ok(!index.includes('Private') && !index.includes('Empty/'), 'no page for a note left out, no index of a folder with no notes');
+    assert.ok((await read('Site (web)/Sub/index.html')).includes('<a href="B.html">B</a>'));
+    assert.ok((await read('Site (web)/Sub/B.html')).includes('<a href="../index.html">Site/</a><a href="index.html">Sub/</a>'), 'the path over the page');
+    assert.strictEqual(w.app.vault.getAbstractFileByPath('Site (web)/Private.html'), null);
+  });
+
   check.done();
 })();

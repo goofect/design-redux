@@ -144,4 +144,45 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     expect([centred.align, centred.head]).toEqual(['center', 'start']);
     await shot('note-layout-centred');
   });
+
+  it('exports a folder as a website: a link to a note in it goes to its page and heading, one to a note outside or left out is its words, images copied once, each folder an index', async function () {
+    await browser.executeObsidian(async ({ app }, pixel) => {
+      const make = async (path, text) => (app.vault.getAbstractFileByPath(path) ? app.vault.modify(app.vault.getAbstractFileByPath(path), text) : app.vault.create(path, text));
+      for (const dir of ['Site', 'Site/Sub']) if (!app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
+      if (!app.vault.getAbstractFileByPath('Site/Dot.png')) await app.vault.createBinary('Site/Dot.png', Uint8Array.from(atob(pixel), (c) => c.charCodeAt(0)).buffer);
+      await make('Site/A.md', 'To [[B#Two]], [[Home]] and [[Private]].\n\n![[Dot.png]]\n');
+      await make('Site/Sub/B.md', '# One\n\n# Two\n\n![[Dot.png]]\n');
+      await make('Site/Private.md', '---\npublish: false\n---\nsecret\n');
+      await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath('Site/A.md'), { state: { mode: 'preview' } });
+    }, PIXEL);
+    await browser.executeObsidian(({ app }) => app.commands.executeCommandById('design-redux:export-website'));
+    const site = await readUntil(() => browser.executeObsidian(async ({ app }) => {
+      const read = async (p) => { const f = app.vault.getAbstractFileByPath(p); return f ? new DOMParser().parseFromString(await app.vault.read(f), 'text/html') : null; };
+      const [index, a, b, sub] = await Promise.all(['Site (web)/index.html', 'Site (web)/A.html', 'Site (web)/Sub/B.html', 'Site (web)/Sub/index.html'].map(read));
+      if (!index || !a || !b || !sub) return null;
+      const links = (doc, sel) => Array.from(doc.querySelectorAll(sel)).map((l) => [l.textContent, l.getAttribute('href')]);
+      return {
+        index: links(index, 'ul.site a'),
+        sub: links(sub, 'ul.site a'),
+        a: links(a, 'main > p a'),
+        aWords: a.querySelector('main > p') && a.querySelector('main > p').textContent,
+        images: [a.querySelector('main img') && a.querySelector('main img').getAttribute('src'), b.querySelector('main img') && b.querySelector('main img').getAttribute('src')],
+        copied: !!app.vault.getAbstractFileByPath('Site (web)/images/Dot.png'),
+        path: links(b, 'nav.path a'),
+        heading: !!b.getElementById('two'),
+        private: !!app.vault.getAbstractFileByPath('Site (web)/Private.html'),
+      };
+    }), (s) => s);
+    expect(site).toEqual({
+      index: [['Sub/', 'Sub/index.html'], ['A', 'A.html']],
+      sub: [['B', 'B.html']],
+      a: [['B > Two', 'Sub/B.html#two']],
+      aWords: 'To B > Two, Home and Private.',
+      images: ['images/Dot.png', '../images/Dot.png'],
+      copied: true,
+      path: [['Site/', '../index.html'], ['Sub/', 'index.html']],
+      heading: true,
+      private: false,
+    });
+  });
 });
