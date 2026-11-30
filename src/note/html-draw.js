@@ -14,7 +14,7 @@
 
 import { Component, Keymap, MarkdownRenderChild, MarkdownRenderer } from 'obsidian';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType } from '@codemirror/view';
+import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import { clear } from '../core/dom.js';
 import { blocksOf, htmlBlocks } from './html-blocks.js';
 import { drawsRun } from './reading-runs.js';
@@ -172,5 +172,15 @@ export function htmlBlocksField(app, pathOf, live) {
     // Over Obsidian's own drawing of the same lines, which shows the Markdown in them as typed.
     provide: (f) => Prec.highest(EditorView.decorations.from(f, (v) => v.deco)),
   });
-  return [field, knowsFocus ? EditorView.focusChangeEffect.of((state, focusing) => focused.of(focusing)) : []];
+  // A note opened in an editor that has the focus: no change of focus says so, so it is read as the field is made,
+  // else the block the cursor is put in is drawn over it and what is typed goes after it.
+  const told = ViewPlugin.define((view) => {
+    let gone = false;
+    Promise.resolve().then(() => {
+      const value = !gone && view.state.field(field, false);
+      if (value && value.focus !== view.hasFocus) view.dispatch({ effects: focused.of(view.hasFocus) });
+    });
+    return { destroy: () => { gone = true; } };
+  });
+  return [field, knowsFocus ? [EditorView.focusChangeEffect.of((state, focusing) => focused.of(focusing)), told] : []];
 }

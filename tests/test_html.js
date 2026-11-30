@@ -346,7 +346,7 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.deepStrictEqual(dr.writeSuggestion({ kind: 'attr', name: 'open', flag: true }), { text: 'open', select: [4, 4] });
   });
 
-  await check('the suggestion list in the editor: open after <d, closed in code, the one chosen written over what was typed', async () => {
+  await check('the suggestion list in the editor: open after <d, closed in code, the one chosen written over what was typed; a block on lines of its own', async () => {
     const w = await world({ 'A.md': 'x' });
     const suggest = w.plugin.editorSuggests[0];
     const ed = editor('Write <ma', { line: 0, ch: 9 });
@@ -358,6 +358,18 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     suggest.selectSuggestion(items[0]);
     assert.strictEqual(ed.getValue(), 'Write <mark></mark>');
     assert.deepStrictEqual(ed.getCursor(), { line: 0, ch: 12 });
+    // A block on lines of its own: after the line's words, in place of a list's mark alone, a blank line round it.
+    const block = (text, cursor) => {
+      const e = editor(text, cursor);
+      suggest.context = Object.assign({ editor: e }, suggest.onTrigger(cursor, e, null));
+      suggest.selectSuggestion(suggest.getSuggestions(suggest.context).find((x) => x.name === 'section'));
+      return [e.getValue(), e.getCursor()];
+    };
+    assert.deepStrictEqual(block('Some words <sec', { line: 0, ch: 15 }), ['Some words\n\n<section>\n\n\n\n</section>', { line: 4, ch: 0 }]);
+    assert.deepStrictEqual(block('- a\n- <sec\n- b', { line: 1, ch: 6 }), ['- a\n\n<section>\n\n\n\n</section>\n\n- b', { line: 4, ch: 0 }]);
+    assert.deepStrictEqual(block('> <sec', { line: 0, ch: 6 }), ['<section>\n\n\n\n</section>', { line: 2, ch: 0 }]);
+    assert.deepStrictEqual(block('Text\n<sec', { line: 1, ch: 4 }), ['Text\n\n<section>\n\n\n\n</section>', { line: 4, ch: 0 }]);
+    assert.strictEqual(dr.htmlBlocks(block('- a\n- <sec\n- b', { line: 1, ch: 6 })[0].split('\n')).length, 1, 'drawn as a block');
     assert.strictEqual(suggest.onTrigger({ line: 1, ch: 3 }, editor('```\n<ma\n```', { line: 1, ch: 3 }), null), null, 'not in a fence');
     assert.strictEqual(suggest.onTrigger({ line: 0, ch: 4 }, editor('`<ma', { line: 0, ch: 4 }), null), null, 'not in backticks');
   });
@@ -602,7 +614,7 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.ok(!act('rename-html').when({ editor: editor('plain', { line: 0, ch: 1 }) }));
   });
 
-  await check('a heading\'s section put in a block chosen, the heading in it, to the next heading as high (a lower one inside), blank lines at its end left out', async () => {
+  await check('a heading\'s section put in a block chosen, the heading in it, to the next heading as high (a lower one inside), blank lines at its end left out, inside the HTML it is in', async () => {
     const w = await world({ 'A.md': 'x' });
     const html = feature(w, 'NoteHtml');
     const act = (id) => html.actions().find((a) => a.id === id);
@@ -618,6 +630,10 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     assert.ok(ed.getValue().includes('">\n\n## Plan\nFirst\n### Detail\nMore\n\n</div>\n\n## Next\nRest'), ed.getValue());
     assert.strictEqual(dr.htmlBlocks(ed.getValue().split('\n')).length, 1);
     assert.ok(!act('put-section-in').when({ editor: editor('No heading', { line: 0, ch: 0 }) }));
+    // Inside the HTML the heading is in, and not into HTML closed after the section.
+    assert.deepStrictEqual(html.sectionHere(editor('<div>\n\n## A\ntext\n\n</div>\n\n## B', { line: 3, ch: 0 })), { from: 2, to: 3 });
+    assert.deepStrictEqual(html.sectionHere(editor('## A\ntext\n\n<div>\n\n## B\n\n</div>', { line: 1, ch: 0 })), { from: 0, to: 1 });
+    assert.deepStrictEqual(html.sectionHere(editor('## A\n\n<div>\n\nin\n\n</div>\n\nafter', { line: 0, ch: 0 })), { from: 0, to: 8 }, 'HTML wholly in it is in it');
   });
 
   await check('another part added like the one round the cursor: its own tags, a fold of a group closed and its summary a placeholder, the words to type over selected; inside the layout it is part of', async () => {

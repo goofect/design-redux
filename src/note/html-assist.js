@@ -23,7 +23,7 @@ import { ask } from '../ui/sheet.js';
 import { abbreviationStart, expandAbbreviation } from './html-abbrev.js';
 import { htmlProblems } from './html-check.js';
 import { htmlAt, styleChange, styleOf } from './html-edit.js';
-import { writeHtml } from './html-text.js';
+import { isBlockHtml, putBlock, putHtml, writeHtml } from './html-text.js';
 
 // The tags, each in plain words, and what choosing it writes, in Add HTML…'s marks (html-text.js): ⟨value⟩ is
 // left selected, ⟦⟧ is where the cursor goes.
@@ -131,8 +131,20 @@ export function writeSuggestion(s) {
   return writeHtml(markup);
 }
 
-/** A suggestion written in the editor over `start`–`end`, what to type over left selected. */
+// A line that holds only a list's or a quote's marks.
+const MARKS_ONLY = /^\s*(?:(?:[-*+]|\d+[.)]|>)\s*)*(?:\[.\]\s*)?$/;
+
+/**
+ * A suggestion written in the editor over `start`–`end` (on one line), what to type over left selected. A block
+ * can't open inside a line, a list or a quote: it goes on lines of its own after the line's words, a mark alone
+ * taken away.
+ */
 function putSuggestion(editor, s, start, end) {
+  if (s.kind === 'tag' && isBlockHtml(s.snippet)) {
+    const line = editor.getLine(start.line);
+    const kept = (line.slice(0, start.ch) + line.slice(end.ch)).trimEnd();
+    return void putBlock(editor, s.snippet, start.line, start.line, '', MARKS_ONLY.test(kept) ? '' : kept);
+  }
   const { text, select } = writeSuggestion(s);
   editor.replaceRange(text, start, end);
   const base = editor.posToOffset(start);
@@ -187,18 +199,13 @@ export class HtmlAssist extends Feature {
 
   /**
    * The editor: what may be written at the cursor offered in a chooser: the attributes or style properties where it
-   * is in a tag, else the tags; with words selected, the tags, the one chosen written round them.
+   * is in a tag, else the tags; with words selected, the tags, the one chosen written round them (a block round their whole lines).
    */
   async suggestHere(editor) {
     const cursor = editor.getCursor();
     if (editor.somethingSelected()) {
       const tag = await choose(this.app, suggestionsFor({ kind: 'tag', query: '' }), { placeholder: 'Put the selection in a tag…', name: (x) => `<${x.name}>`, note: (x) => x.words });
-      if (!tag) return;
-      const { text, select } = writeHtml(tag.snippet, editor.getSelection());
-      const start = editor.getCursor('from');
-      editor.replaceSelection(text);
-      const base = editor.posToOffset(start);
-      if (select) editor.setSelection(editor.offsetToPos(base + select[0]), editor.offsetToPos(base + select[1]));
+      if (tag) putHtml(editor, tag.snippet);
       return;
     }
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);

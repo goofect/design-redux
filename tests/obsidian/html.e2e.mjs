@@ -382,6 +382,20 @@ suite('Design Redux in Obsidian: HTML in a note', function () {
     expect(await readUntil(() => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue()), (t) => t.includes('\n'))).toBe('a < b\n');
   });
 
+  it('writes a block tag clicked in the suggestions on lines of its own, out of a list, in live preview in a note opened where the editor had the focus, what is typed next inside it', async function () {
+    // The editor in focus as the note opens: no change of focus tells the live preview so.
+    await openNote(`Politics/Block ${Date.now()}.md`, 'x', 'source');
+    await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.focus());
+    await openNote(`Politics/Block ${Date.now()}.md`, '- item\n- \n- last', 'source');
+    await browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.setCursor({ line: 1, ch: 2 }));
+    await browser.keys(['<', 's', 'e', 'c']);
+    await readUntil(() => browser.execute(() => document.querySelectorAll('.suggestion-container .suggestion-item').length), (n) => n === 1);
+    await $('.suggestion-container .suggestion-item').click();
+    await browser.keys(['h', 'i']);
+    const value = () => browser.executeObsidian(({ app }) => app.workspace.activeLeaf.view.editor.getValue());
+    expect(await readUntil(value, (t) => t.includes('hi'))).toBe('- item\n\n<section>\n\nhi\n\n</section>\n\n- last');
+  });
+
   it('lays words over an image, inside its edges, as Add HTML… writes them', async function () {
     await openNote('Politics/Over.md', '<div style="position: relative; width: fit-content; line-height: 0">\n\n![[Dot.png|300]]\n\n<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 0.6em 1em; line-height: 1.4; color: white; background: rgb(0 0 0 / 50%)">Words over it</div>\n\n</div>\n');
     const r = await readUntil(() => browser.execute(() => {

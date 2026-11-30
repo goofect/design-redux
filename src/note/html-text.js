@@ -1,7 +1,8 @@
 /* ------------------------------------------------------------------ */
 /* The HTML a note holds, as text: what Add HTML… writes, and the      */
 /* short spellings, folds and heading groups written and taken off     */
-/* again (note-html.js puts them in the editor)                        */
+/* again (note-html.js puts them in the editor); a part put in the     */
+/* editor, a block on lines of its own                                 */
 /* ------------------------------------------------------------------ */
 
 export const SCRIPT_MARKS = {
@@ -163,4 +164,39 @@ export function writeHtml(markup, selected = '', note = '') {
   }
   text += markup.slice(at);
   return { text, select: selected ? value : words || value };
+}
+
+/**
+ * The editor: a part's markup written round the selection; a block round the whole lines selected or the cursor's
+ * line (none where it is empty), on lines of its own. What to type over, or the value to change, is left selected.
+ */
+export function putHtml(editor, markup) {
+  const start = editor.getCursor('from');
+  const end = editor.getCursor('to');
+  if (isBlockHtml(markup)) {
+    const last = end.ch === 0 && end.line > start.line ? end.line - 1 : end.line;
+    const lines = editor.getRange({ line: start.line, ch: 0 }, { line: last, ch: editor.getLine(last).length });
+    return void putBlock(editor, markup, start.line, last, lines.trim() ? lines : '');
+  }
+  const { text, select } = writeHtml(markup, editor.getSelection(), editor.getValue());
+  place(editor, start, end, '', text, select || [text.length, text.length]);
+}
+
+/**
+ * The editor: a block's markup in place of lines `first`–`last`, round `inner`, on lines of its own: after `kept`
+ * (words that stay, a line of their own), a blank line from the lines round it, as Markdown reads a block.
+ */
+export function putBlock(editor, markup, first, last, inner = '', kept = '') {
+  const prev = kept || (first > 0 ? editor.getLine(first - 1) : '');
+  const next = last < editor.lastLine() ? editor.getLine(last + 1) : '';
+  const { text, select } = writeHtml(markup, inner, editor.getValue());
+  const before = (kept ? `${kept}\n` : '') + (prev.trim() ? '\n' : '');
+  place(editor, { line: first, ch: 0 }, { line: last, ch: editor.getLine(last).length }, before, text + (next.trim() ? '\n' : ''), select || [text.length, text.length]);
+}
+
+// `text` written over `from`–`to` after `before`, `select` (in `text`) selected.
+function place(editor, from, to, before, text, select) {
+  editor.replaceRange(before + text, from, to);
+  const base = editor.posToOffset(from) + before.length;
+  editor.setSelection(editor.offsetToPos(base + select[0]), editor.offsetToPos(base + select[1]));
 }

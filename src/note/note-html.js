@@ -38,7 +38,7 @@ import { fileOfState, isLive } from './editor-state.js';
 import { htmlBlocks } from './html-blocks.js';
 import { htmlBlocksField, renderHtmlBlocks } from './html-draw.js';
 import { htmlAt, innerOf, isBlockElement, nextValue, partOf, takeOff } from './html-edit.js';
-import { HTML_PARTS, SCRIPT_MARKS, findScripts, isBlockHtml, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
+import { HTML_PARTS, SCRIPT_MARKS, findScripts, isBlockHtml, putHtml, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
 import { redrawSoon } from './reading-runs.js';
 
 export class NoteHtml extends Feature {
@@ -62,34 +62,7 @@ export class NoteHtml extends Feature {
     if (!part) return;
     // On a heading, a heading group is made of it and the line under it.
     if (part.markup.startsWith('<hgroup>') && this.groupHeading(editor) !== false) return;
-    this.putHtml(editor, part.markup);
-  }
-
-  /**
-   * The editor: a part's markup written round the selection; a block round the whole lines selected or the
-   * cursor's line (none where it is empty), on lines of its own. What to type over, or the value to change, is
-   * left selected.
-   */
-  putHtml(editor, markup) {
-    const at = (base, i) => editor.offsetToPos(base + i);
-    let start = editor.getCursor('from');
-    let end = editor.getCursor('to');
-    let before = '';
-    let after = '';
-    if (isBlockHtml(markup)) {
-      const last = end.ch === 0 && end.line > start.line ? end.line - 1 : end.line;
-      start = { line: start.line, ch: 0 };
-      end = { line: last, ch: editor.getLine(last).length };
-      // A blank line from the lines round it: Markdown reads it as a block of its own.
-      before = start.line > 0 && editor.getLine(start.line - 1).trim() ? '\n' : '';
-      after = last < editor.lastLine() && editor.getLine(last + 1).trim() ? '\n' : '';
-    }
-    const base = editor.posToOffset(start) + before.length;
-    const selected = editor.getValue().slice(editor.posToOffset(start), editor.posToOffset(end));
-    const { text, select } = writeHtml(markup, selected.trim() ? selected : '', editor.getValue());
-    editor.replaceRange(before + text + after, start, end);
-    if (select) editor.setSelection(at(base, select[0]), at(base, select[1]));
-    else editor.setCursor(at(base, text.length));
+    putHtml(editor, part.markup);
   }
 
   /** The editor: the line of the heading the cursor is under (or on), or -1. Code is passed over. */
@@ -100,7 +73,7 @@ export class NoteHtml extends Feature {
     return -1;
   }
 
-  /** The editor: the section of the heading the cursor is under, its heading to the line before the next as high, blank lines at its end left out. */
+  /** The editor: the section of the heading the cursor is under, its heading to the line before the next as high, inside the HTML it is in, blank lines at its end left out. */
   sectionHere(editor) {
     const from = this.headingAt(editor);
     if (from < 0) return null;
@@ -110,6 +83,13 @@ export class NoteHtml extends Feature {
     let to = from + 1;
     while (to < lines.length && !(!code.has(to) && /^(#{1,6})\s/.test(lines[to]) && /^(#+)/.exec(lines[to])[1].length <= level)) to++;
     to -= 1;
+    // Not out of the HTML the heading is in, nor into HTML opened in the section and closed after it.
+    const walk = (blocks) => blocks.forEach((b) => {
+      if (b.from < from && from <= b.to) to = Math.min(to, b.to - 1);
+      else if (from < b.from && b.from <= to && b.to > to) to = b.from - 1;
+      walk(b.inner);
+    });
+    walk(htmlBlocks(lines, code));
     while (to > from && !lines[to].trim()) to--;
     return { from, to };
   }
@@ -122,7 +102,7 @@ export class NoteHtml extends Feature {
     const part = await choose(this.app, parts, { placeholder: 'Put this section in…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
     if (!part) return;
     editor.setSelection({ line: section.from, ch: 0 }, { line: section.to, ch: editor.getLine(section.to).length });
-    this.putHtml(editor, part.markup);
+    putHtml(editor, part.markup);
   }
 
   /** The editor: the innermost element holding Markdown the cursor's line is in, or null. */
