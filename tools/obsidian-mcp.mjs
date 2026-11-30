@@ -9,6 +9,8 @@
 //   screenshot   the window, or the element a selector names, as an image 700px wide
 //   keys         keys pressed in the window, as typing would (text, Enter, Mod+z…); `read` returns a value after
 //   click        the element a selector names clicked at its middle; `read` returns a value after
+//   note         a note made with text and opened in a mode, focused, the cursor put, in one call
+//   dom          what is drawn under a selector as a short text outline, cheaper than a picture
 //   logs         what the console said since the last call, debug lines left out but with `all`
 //
 // Each reply costs the agent tokens: values are compact and cut, and an action returns what it is checked by.
@@ -204,6 +206,60 @@ async function click({ selector }) {
   return `clicked ${selector} at ${Math.round(at.x)},${Math.round(at.y)}`;
 }
 
+/** A note made (or remade) with `text`, opened in the active tab in `mode`, the editor focused and the cursor put. */
+async function note({ path: file = 'Try.md', text: body = '', mode = 'live', line, ch = 0 }) {
+  if (!['live', 'source', 'reading'].includes(mode)) throw new Error('mode is live, source or reading');
+  const code = `(async () => {
+    const [file, body, mode, line, ch] = ${JSON.stringify([file, body, mode, line ?? null, ch])};
+    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+    if (dir && !app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
+    let f = app.vault.getAbstractFileByPath(file);
+    if (f) await app.vault.modify(f, body); else f = await app.vault.create(file, body);
+    const leaf = app.workspace.getLeaf(false);
+    await leaf.openFile(f, { active: true, state: { mode: mode === 'reading' ? 'preview' : 'source', source: mode === 'source' } });
+    if (mode === 'reading') return file + ' open in reading view';
+    const ed = leaf.view.editor;
+    ed.focus();
+    const at = line === null ? { line: ed.lastLine(), ch: ed.getLine(ed.lastLine()).length } : { line, ch };
+    ed.setCursor(at);
+    return file + ' open in ' + (mode === 'live' ? 'live preview' : 'source mode') + ', cursor ' + at.line + ':' + at.ch + ', focused';
+  })()`;
+  return evaluate(code);
+}
+
+// In the window: what is drawn under a selector as an indented outline, tag and two classes a line, a leaf's words
+// after it, alike leaves in a row counted, what is not drawn left out.
+const OUTLINE = `(sel, depth, most) => {
+  const root = document.querySelector(sel);
+  if (!root) return null;
+  const lines = [];
+  const name = (el) => el.tagName.toLowerCase() + Array.from(el.classList).slice(0, 2).map((c) => '.' + c).join('') + (el.open === true ? '[open]' : '');
+  const words = (el) => { const t = (el.textContent || '').replace(/\\s+/g, ' ').trim(); return ' "' + (t.length > 50 ? t.slice(0, 50) + '…' : t) + '"'; };
+  const shown = (el) => el.tagName !== 'BR' && !el.classList.contains('cm-widgetBuffer') && el.getClientRects().length > 0;
+  const walk = (el, d) => {
+    const kids = Array.from(el.children).filter(shown);
+    const pad = '  '.repeat(d);
+    if (d >= depth || !kids.length) return void lines.push(pad + name(el) + words(el));
+    lines.push(pad + name(el));
+    for (let i = 0; i < kids.length;) {
+      let j = i + 1;
+      const leaf = (k) => d + 1 >= depth || !Array.from(k.children).some(shown);
+      if (leaf(kids[i])) while (j < kids.length && leaf(kids[j]) && name(kids[j]) + words(kids[j]) === name(kids[i]) + words(kids[i])) j++;
+      if (j - i > 1) lines.push(pad + '  ' + name(kids[i]) + words(kids[i]) + ' ×' + (j - i));
+      else walk(kids[i], d + 1);
+      i = j;
+    }
+  };
+  walk(root, 0);
+  return lines.length > most ? lines.slice(0, most).concat('… ' + (lines.length - most) + ' more lines: a narrower selector or less depth') : lines;
+}`;
+
+async function dom({ selector = '.workspace-leaf.mod-active .view-content', depth = 4, lines = 80 }) {
+  const out = await evaluate(`(${OUTLINE})(${JSON.stringify(selector)}, ${Number(depth)}, ${Number(lines)})`);
+  if (!out) throw new Error(`nothing matches ${selector}`);
+  return out.join('\n');
+}
+
 function stop() {
   if (socket) socket.close();
   inVm('test -f /tmp/obsidian.pid && kill -- -"$(cat /tmp/obsidian.pid)" 2>/dev/null; rm -f /tmp/obsidian.pid; pkill -x Xvfb; sudo shutdown -c >/dev/null 2>&1; sudo shutdown -h +15 >/dev/null 2>&1; true');
@@ -251,6 +307,18 @@ const TOOLS = [
     description: 'Press keys in the test Obsidian as typing would: `text` types characters; `keys` is a list of characters, named keys (Enter, Escape, Tab, Backspace, ArrowDown…) or chords (Mod+z, Shift+Tab). Focus an editor first (eval editor.focus()).',
     inputSchema: { type: 'object', properties: { text: { type: 'string' }, keys: { type: 'array', items: { type: 'string' } }, read: READ, max: MAX } },
     run: async (a) => text(await after(await keys(a), a.read, a.max)),
+  },
+  {
+    name: 'note',
+    description: 'Make (or remake) a note with `text` and open it in the active tab in one call: live preview (default), source or reading; the editor focused and the cursor at line:ch (0-based; default the end).',
+    inputSchema: { type: 'object', properties: { text: { type: 'string' }, path: { type: 'string', description: 'Default Try.md' }, mode: { type: 'string', enum: ['live', 'source', 'reading'] }, line: { type: 'integer' }, ch: { type: 'integer' }, read: READ, max: MAX } },
+    run: async (a) => text(await after(await note(a), a.read, a.max)),
+  },
+  {
+    name: 'dom',
+    description: 'What is drawn under a selector (default the active note) as a short text outline: tag and two classes a line, a leaf\'s words, alike leaves counted (×3), what is hidden left out. Cheaper than a screenshot for checking what is drawn.',
+    inputSchema: { type: 'object', properties: { selector: { type: 'string' }, depth: { type: 'integer', description: 'Levels below the selector (default 4)' }, lines: { type: 'integer', description: 'Most lines (default 80)' } } },
+    run: async (a) => text(await dom(a)),
   },
   { name: 'click', description: 'Click the element a CSS selector names, at its middle, as a mouse would.', inputSchema: { type: 'object', properties: { selector: { type: 'string' }, read: READ, max: MAX }, required: ['selector'] }, run: async (a) => text(await after(await click(a), a.read, a.max)) },
   { name: 'logs', description: 'What the test Obsidian\'s console said (logs, warnings, errors, exceptions) since the last call: debug lines left out, repeats counted, the last 60 lines.', inputSchema: { type: 'object', properties: { all: { type: 'boolean', description: 'Debug lines too' } } }, run: async (a) => { await connect(); return text(saidSince(a.all)); } },

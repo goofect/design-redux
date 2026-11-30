@@ -25,7 +25,9 @@ paths:
 - To try something in the real app before or instead of writing an `it`, use
   the `obsidian-vm` MCP server (tools/obsidian-mcp.mjs): a sandboxed Obsidian
   in the VM with a copy of the test vault and the plugin as built: `start`,
-  then `eval`, `keys`, `click`, `screenshot`, `logs`; `reload` after a change.
+  then `note` (a note open in a mode, cursor put), `eval`, `keys` and `click`
+  (each with `read` for what to check after), `dom` (what is drawn, as text:
+  before a `screenshot`), `logs`; `reload` after a change.
   Without the server loaded: `node tools/obsidian-mcp.mjs <tool> '<json>'`.
   What it shows is checked; what must stay so becomes an `it`.
 - A test that fails is read from its own lines (`tests/run.js` prints only
