@@ -19,16 +19,20 @@
 /*   The HTML round the cursor taken off (its words kept), changed     */
 /*     for another part round the same words, or its values selected   */
 /*     one by one to type over (html-edit.js).                         */
+/*   The person's own parts: HTML they wrote, kept under a name and    */
+/*     offered first by Add HTML…, its words where the selection goes. */
 /*   A progress bar: <progress value max>, set by the person: in       */
 /*     reading view with the arrows, Home, End or a press along it,    */
 /*     the value written back into the text; in the editor, stepped.  */
 /* ------------------------------------------------------------------ */
 
+import { Notice } from 'obsidian';
 import { Feature } from '../core/feature.js';
 import { choose } from '../ui/choose.js';
+import { ask } from '../ui/sheet.js';
 import { fileOfState, isLive } from './editor-state.js';
 import { htmlBlocksField, renderHtmlBlocks } from './html-draw.js';
-import { htmlAt, innerOf, isBlockElement, nextValue, takeOff } from './html-edit.js';
+import { htmlAt, innerOf, isBlockElement, nextValue, partOf, takeOff } from './html-edit.js';
 import { HTML_PARTS, SCRIPT_MARKS, clampProgress, findScripts, isBlockHtml, progressBars, progressStep, progressTag, setProgress, shownHtml, toggleDetails, toggleHeadingGroup, toggleScript, writeHtml } from './html-text.js';
 import { redrawSoon } from './reading-runs.js';
 
@@ -57,7 +61,7 @@ export class NoteHtml extends Feature {
 
   /** The editor: one of the parts HTML can add, chosen, and written in. */
   async addHtml(editor) {
-    const part = await choose(this.app, HTML_PARTS, { placeholder: 'Add HTML…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
+    const part = await choose(this.app, this.parts(), { placeholder: 'Add HTML…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
     if (!part) return;
     // On a heading, a heading group is made of it and the line under it.
     if (part.markup.startsWith('<hgroup>') && this.groupHeading(editor) !== false) return;
@@ -91,6 +95,33 @@ export class NoteHtml extends Feature {
     else editor.setCursor(at(base, text.length));
   }
 
+  /** What Add HTML… offers: the person's own parts, then the plugin's. */
+  parts() {
+    const own = Array.isArray(this.settings.htmlParts) ? this.settings.htmlParts.filter((p) => p && p.name && p.markup) : [];
+    return own.concat(HTML_PARTS);
+  }
+
+  /** The editor: the HTML selected kept as a part of the person's own, under a name they give. */
+  async keepPart(editor) {
+    const markup = partOf(editor.getSelection());
+    if (!markup) return void new Notice('Select the HTML to keep: the selection holds none.');
+    const taken = new Set(this.parts().map((p) => p.name.toLowerCase()));
+    const name = await ask(this.app, { title: 'Keep as an HTML part', text: shownHtml(markup), label: 'Name', action: 'Keep', check: (v) => (taken.has(v.toLowerCase()) ? 'Add HTML… has a part of that name.' : null) });
+    if (!name) return;
+    this.settings.htmlParts = (this.settings.htmlParts || []).concat([{ name, markup }]);
+    await this.plugin.saveSettings();
+    new Notice(`Kept: ${name} is in Add HTML….`);
+  }
+
+  /** A part of the person's own taken out of Add HTML…. */
+  async forgetPart() {
+    const part = await choose(this.app, this.settings.htmlParts || [], { placeholder: 'Forget an HTML part of your own…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
+    if (!part) return;
+    this.settings.htmlParts = this.settings.htmlParts.filter((p) => p !== part);
+    await this.plugin.saveSettings();
+    new Notice(`Forgotten: ${part.name}.`);
+  }
+
   /** The editor: the element the cursor is in, with the note's text, or null. */
   htmlHere(editor) {
     if (!editor || typeof editor.getValue !== 'function') return null;
@@ -114,7 +145,7 @@ export class NoteHtml extends Feature {
     const here = this.htmlHere(editor);
     if (!here) return false;
     const block = isBlockElement(here.text, here.el);
-    const parts = HTML_PARTS.filter((p) => p.markup.includes('⟦') && isBlockHtml(p.markup) === block);
+    const parts = this.parts().filter((p) => p.markup.includes('⟦') && isBlockHtml(p.markup) === block);
     const part = await choose(this.app, parts, { placeholder: 'Change the HTML to…', name: (p) => p.name, note: (p) => shownHtml(p.markup) });
     if (!part) return false;
     const { text, select } = writeHtml(part.markup, innerOf(here.text, here.el));
@@ -291,6 +322,8 @@ export class NoteHtml extends Feature {
       { id: 'change-html', name: 'Change the HTML round the cursor…', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.changeHtml(ctx.editor) },
       { id: 'take-html-off', name: 'Take the HTML off round the cursor, keeping its words', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.takeHtmlOff(ctx.editor) },
       { id: 'select-html-value', name: 'Select the next value of the HTML round the cursor', on: 'editor', menu: false, when: (ctx) => !!this.htmlHere(ctx.editor), run: (ctx) => this.selectHtmlValue(ctx.editor) },
+      { id: 'keep-html-part', name: 'Keep the selected HTML as a part of your own…', on: 'editor', menu: false, when: (ctx) => ctx.editor.somethingSelected(), run: (ctx) => this.keepPart(ctx.editor) },
+      { id: 'forget-html-part', name: 'Forget an HTML part of your own…', on: 'app', menu: false, when: () => (this.settings.htmlParts || []).length > 0, run: () => this.forgetPart() },
       { id: 'superscript', name: 'Superscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sup') },
       { id: 'subscript', name: 'Subscript', on: 'editor', menu: false, run: (ctx) => this.apply(ctx.editor, 'sub') },
       { id: 'disclose-selection', name: 'Fold the selection under a summary, or open it again', on: 'editor', menu: false, run: (ctx) => this.disclose(ctx.editor) },

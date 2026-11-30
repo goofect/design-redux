@@ -4,6 +4,7 @@
  */
 const assert = require('assert');
 const { load, world, suite, settle, front } = require('./harness.js');
+const answer = async (value) => { await settle(); const m = front(); m.contentEl.querySelector('input').value = value; m.contentEl.querySelector('.dr-sheet-actions > .dr-button:last-child').click(); await settle(); };
 const { editor } = require('./editor.js');
 
 const dr = load();
@@ -72,6 +73,42 @@ const feature = (w, name) => w.plugin.features.find((f) => f.constructor.name ==
     act('take-html-off').run({ editor: box });
     assert.strictEqual(box.getValue(), 'Top\n\nIn a box\n\nEnd');
     assert.strictEqual(box.getSelection(), 'In a box');
+  });
+
+  await check('HTML a person wrote kept as a part: its words where the selection goes, its first label or value to change; offered first by Add HTML…, and forgotten again', async () => {
+    assert.strictEqual(dr.partOf('<span style="color: teal; font-weight: 600">Note</span>'), '<span style="color: ⟨teal⟩; font-weight: 600">⟦Note⟧</span>');
+    assert.strictEqual(dr.partOf('<fieldset style="padding: 1em">\n<legend>Aims</legend>\n\n- one\n- two\n\n</fieldset>\n'), '<fieldset style="padding: 1em">\n<legend>⟨Aims⟩</legend>\n\n⟦- one\n- two⟧\n\n</fieldset>');
+    assert.strictEqual(dr.partOf('<hr> <br>'), '<hr> <br>');
+    assert.strictEqual(dr.partOf('no html'), null);
+    assert.strictEqual(dr.partOf('<b>⟦x⟧</b>'), '<b>⟦[x]⟧</b>');
+
+    const w = await world({ 'A.md': 'x' });
+    const html = feature(w, 'NoteHtml');
+    const act = (id) => html.actions().find((a) => a.id === id);
+    assert.strictEqual(act('forget-html-part').when({}), false);
+    const ed = editor('<span style="color: teal">Note</span>', { line: 0, ch: 0 });
+    ed.setSelection({ line: 0, ch: 0 }, { line: 0, ch: 37 });
+    const kept = act('keep-html-part').run({ editor: ed });
+    await answer('Teal note');
+    await kept;
+    assert.deepStrictEqual(w.plugin.settings.htmlParts, [{ name: 'Teal note', markup: '<span style="color: ⟨teal⟩">⟦Note⟧</span>' }]);
+
+    const into = editor('A word here', { line: 0, ch: 2 });
+    into.setSelection({ line: 0, ch: 2 }, { line: 0, ch: 6 });
+    const added = act('add-html').run({ editor: into });
+    await settle();
+    const m = front();
+    assert.strictEqual(m.getItemText(m.getItems()[0]), 'Teal note');
+    m.pick(m.getItems()[0]);
+    await added;
+    assert.strictEqual(into.getValue(), 'A <span style="color: teal">word</span> here');
+    assert.strictEqual(into.getSelection(), 'teal');
+
+    const forgot = act('forget-html-part').run({});
+    await settle();
+    front().pick(w.plugin.settings.htmlParts[0]);
+    await forgot;
+    assert.deepStrictEqual(w.plugin.settings.htmlParts, []);
   });
 
   check.done();

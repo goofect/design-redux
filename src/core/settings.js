@@ -42,6 +42,7 @@ export const DEFAULTS = {
   notePage: true,
   notePages: true,
   pagesOpen: {}, // by note path: the page left open
+  htmlParts: [], // the person's own parts for Add HTML…: { name, markup }
 
   // The ledger: the properties listed first, everywhere and by folder
   panelPrimaryProps: 'type, domain, status',

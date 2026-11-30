@@ -121,3 +121,37 @@ export function nextValue(text, el, offset) {
   const values = htmlValues(text, el);
   return values.find(([from]) => from > offset) || values[0] || null;
 }
+
+/**
+ * HTML a person wrote, as a part Add HTML… can write again (html-text.js's markup): the words it holds where the
+ * selection goes (a block's Markdown, an element's words), the first label's words or the first value as the value
+ * to change. HTML that is no one element is kept whole, written after the selection. Null for text with no HTML.
+ */
+export function partOf(selected) {
+  const text = selected.replace(/^\s*\n|\s+$/g, '');
+  const all = htmlElements(text);
+  if (!all.length) return null;
+  // The part's own marks, written by the person, made plain brackets: one character for one, so the places found stay true.
+  const esc = (t) => t.replace(/[⟦⟨]/g, '[').replace(/[⟧⟩]/g, ']');
+  const el = all[0];
+  if (el.from !== 0 || el.to !== text.length || el.closeFrom === el.openTo) return esc(text);
+  const inner = text.slice(el.openTo, el.closeFrom);
+  let at = -1;
+  let end = -1;
+  if (isBlockElement(text, el) && inner.includes('\n\n')) {
+    at = inner.indexOf('\n\n') + 2;
+    end = inner.lastIndexOf('\n\n');
+  } else if (!htmlElements(inner).length && inner.trim()) {
+    at = 0;
+    end = inner.length;
+  }
+  const words = at >= 0 && end > at ? [el.openTo + at, el.openTo + end] : null;
+  const label = all.find((k) => LABELS.has(k.name) && (!words || k.to <= words[0] || k.from >= words[1]));
+  const value = label && label.closeFrom > label.openTo ? [label.openTo, label.closeFrom] : htmlValues(text, el)[0] || null;
+  const marks = [words && [words[0], '⟦'], words && [words[1], '⟧'], value && [value[0], '⟨'], value && [value[1], '⟩']].filter(Boolean);
+  if (words && value && value[0] < words[1] && value[1] > words[0]) marks.splice(2);
+  // From the last, so the places found stay true.
+  let out = esc(text);
+  marks.sort((a, b) => b[0] - a[0]).forEach(([i, m]) => { out = out.slice(0, i) + m + out.slice(i); });
+  return out;
+}
