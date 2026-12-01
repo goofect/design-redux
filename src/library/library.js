@@ -42,7 +42,7 @@ export class Library extends Feature {
     this.keepShown();
     this.fitSidebarOnce();
     this.listen(ws, 'layout-change', () => this.keepShown());
-    // Two fingers sideways over a note step to the next or the one before.
+    // Two fingers sideways over a page go back and forward through the pages seen in that pane.
     new NoteSwipe(this).start();
   }
 

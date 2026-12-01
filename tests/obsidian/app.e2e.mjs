@@ -208,7 +208,7 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(got).toEqual({ widget: 'function', drag: ['function', 'function', 'function'], full: 'function', clip: 'function', picker: 'function', fill: true });
   });
 
-  it('steps to the next note in its folder on two fingers sideways over the editor, and back the other way', async function () {
+  it('goes back and forward through the pages seen in a pane on two fingers sideways over it, as a browser does', async function () {
     const swipe = (dx) => browser.executeObsidian(async ({ app }, dx) => {
       const view = app.workspace.getActiveViewOfType(require('obsidian').MarkdownView);
       const at = view.containerEl.querySelector('.cm-content');
@@ -223,13 +223,15 @@ suite('Design Redux in Obsidian: the app', function () {
       const leaf = app.workspace.getLeaf(true);
       await leaf.openFile(app.vault.getFileByPath('Politics/Anarchy.md'), { state: { mode: 'source' } });
       app.workspace.setActiveLeaf(leaf, { focus: true });
+      await new Promise((r) => setTimeout(r, 300));
+      await leaf.openFile(app.vault.getFileByPath('Home.md'), { state: { mode: 'source' } });
+      await new Promise((r) => setTimeout(r, 300));
     });
-    await swipe(20);
-    const next = await readUntil(active, (p) => p !== 'Politics/Anarchy.md');
-    expect(next).not.toBe('Politics/Anarchy.md');
-    expect(next.startsWith('Politics/')).toBe(true);
+    // Fingers to the right: back to the page seen before; to the left: forward again.
     await swipe(-20);
     expect(await readUntil(active, (p) => p === 'Politics/Anarchy.md')).toBe('Politics/Anarchy.md');
+    await swipe(20);
+    expect(await readUntil(active, (p) => p === 'Home.md')).toBe('Home.md');
   });
 
   it('opens the page a sign-in comes back to on this machine, and a refusal in the browser leaves the vault signed out, said in a notice', async function () {
