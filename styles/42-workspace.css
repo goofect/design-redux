@@ -34,6 +34,8 @@
 /*   .nav-header > .nav-buttons-container  a pane's toolbar            */
 /*   .inline-title                      a note's title, on its path's  */
 /*                                      line (the note head's)         */
+/*   body.is-fullscreen  .mod-left-split .workspace-tab-header-container */
+/*                                      full screen, the sidebar's head */
 /*   .mod-left-split > .workspace-leaf-resize-handle  the sidebar's    */
 /*                                      edge, a line beside the frame  */
 /*   .workspace-sidedock-vault-profile  the vault's name, help and     */
@@ -107,8 +109,8 @@ body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-container-inn
    three units under it. */
 /* (.workspace-tabs: past Obsidian's frameless window's room for its buttons, five classes deep) */
 body.dr-active.dr-region-workspace .mod-root .workspace-tabs .workspace-tab-header-container {
-  height: calc(9 * var(--dr-u));
-  padding: calc(6 * var(--dr-u)) 0 0; /* the room Obsidian keeps beside it for the window's buttons is above its line */
+  height: calc(var(--dr-top) + 3 * var(--dr-u));
+  padding: var(--dr-top) 0 0; /* the room Obsidian keeps beside it for the window's buttons is above its line */
   align-items: flex-start;
   /* The room a note keeps for its scrollbar, kept here too, so the words stand over the note's column. */
   overflow-y: hidden;
@@ -281,10 +283,27 @@ body.dr-active.dr-region-workspace .inline-title:not([data-level]) {
   text-indent: var(--dr-path);
 }
 
-/* Every first line six units from the window's top, the sidebar's, a note's path and the library's page alike; with the
-   tab bar back, the note and the page three units under its line of words. */
+/* Every first line on one line from the window's top (--dr-top), the sidebar's, a note's path and the library's page
+   alike: five units, just under the sidebar's own head, where the window's buttons are; in full screen, where there are
+   none, three, the head gone. With the tab bar back, the note and the page three units under its line of words. */
+body.dr-active.dr-region-workspace {
+  --dr-top: calc(5 * var(--dr-u));
+}
+
+body.dr-active.dr-region-workspace.is-fullscreen {
+  --dr-top: calc(3 * var(--dr-u));
+}
+
+body.dr-active.dr-region-workspace.is-fullscreen .workspace-split.mod-left-split .workspace-tab-header-container {
+  display: none;
+}
+
+body.dr-active.dr-region-workspace.is-fullscreen .workspace-split.mod-left-split .dr-library {
+  padding-top: var(--dr-top);
+}
+
 body.dr-active.dr-region-workspace:not(.dr-show-tabs) {
-  --file-margins-y: calc(6 * var(--dr-u));
+  --file-margins-y: var(--dr-top);
 }
 
 body.dr-active.dr-region-workspace.dr-show-tabs {
@@ -292,11 +311,11 @@ body.dr-active.dr-region-workspace.dr-show-tabs {
 }
 
 body.dr-active.dr-region-workspace:not(.dr-show-tabs) .dr-library > main.dr-pane > .dr-library-body {
-  padding-top: calc(5 * var(--dr-u));
+  padding-top: var(--dr-top);
 }
 
 body.dr-active.dr-region-workspace.dr-show-tabs .dr-library > main.dr-pane > .dr-library-body {
-  padding-top: calc(2 * var(--dr-u));
+  padding-top: calc(3 * var(--dr-u));
 }
 
 /* A menu: words on the ground, no frame, no shadow; its groups parted by a unit of space, its entries a row each,

@@ -14,12 +14,12 @@
   flex-direction: column;
   min-width: 0;
   height: 100%;
-  padding: var(--dr-u) var(--dr-gutter) var(--dr-gutter);
+  padding: 0 var(--dr-gutter) var(--dr-gutter);
 }
 
 /* Inside one of Obsidian's leaves, the same inset: its own padding for a view (12, and 32 at the foot) gives way. */
 .dr-library.view-content {
-  padding: var(--dr-u) var(--dr-gutter) var(--dr-gutter);
+  padding: 0 var(--dr-gutter) var(--dr-gutter);
 }
 
 /* The pane: no frame; space is what parts it from the rest. */
