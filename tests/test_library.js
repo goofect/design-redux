@@ -47,17 +47,17 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.ok(s.host.firstChild !== tree, 'a change to the vault should still draw the tree again');
   });
 
-  await check('the sidebar opens with the plugin: no head, its folders as a tree, a slash after one that holds more, no glyph, no notes, no control', async () => {
+  await check('the sidebar opens with the plugin: no head, its folders as a tree, then the vault\'s own notes; a slash after one that holds more, no glyph, no control', async () => {
     const w = await world(VAULT);
     const s = sidebar(w);
     assert.ok(!s.host.querySelector('.dr-head'), 'a head over the tree');
     // The sidebar is the library's navigation, named for a screen reader by unseen words (an aria-label would draw Obsidian's tooltip).
     const pane = s.host.querySelector('.dr-pane');
     assert.deepStrictEqual([pane.tagName, pane.hasAttribute('aria-label'), w.doc.getElementById(pane.getAttribute('aria-labelledby')).textContent], ['NAV', false, 'Library']);
-    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree > .dr-tree-row')).map((r) => r.tagName), ['LI', 'LI', 'LI']);
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading'], 'the vault is no row of the tree');
-    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.textContent), ['Inbox/', 'Logic/', 'Reading/']);
-    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.getAttribute('aria-expanded')), ['false', 'false', 'false']);
+    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree > .dr-tree-row')).map((r) => r.tagName), ['LI', 'LI', 'LI', 'LI']);
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Loose.md'], 'the vault is no row of the tree; its notes after its folders');
+    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.textContent), ['Inbox/', 'Logic/', 'Reading/', 'Loose']);
+    assert.deepStrictEqual(Array.from(s.host.querySelectorAll('.dr-tree-row')).map((r) => r.getAttribute('aria-expanded')), ['false', 'false', 'false', null]);
     assert.ok(!s.host.querySelector('svg'), 'a glyph in the tree');
     assert.deepStrictEqual(controls(s.host), []);
   });
@@ -67,13 +67,14 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     const s = sidebar(w);
     await w.app.workspace.getLeaf().openFile(w.file('Reading/Hume.md'));
     await settle();
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Hume.md']);
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Hume.md', 'Loose.md']);
     const note = s.host.querySelector('.dr-tree-row[data-path="Reading/Hume.md"]');
     assert.deepStrictEqual([note.getAttribute('aria-level'), note.getAttribute('aria-current'), note.textContent], ['2', 'page', 'Hume']);
     assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Reading"]').getAttribute('aria-current'), null, 'the open note\'s folder is marked as well as the note');
     await w.app.workspace.getLeaf().openFile(w.file('Loose.md'));
     await settle();
     assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Loose.md'], 'a note at the top: its neighbours after the folders');
+    assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Loose.md"]').getAttribute('aria-current'), 'page');
     s.host.querySelector('.dr-tree-row[data-path="Inbox"]').click();
     await settle();
     s.host.querySelector('.dr-tree-row[data-path="Inbox/Scrap.md"]').click();
@@ -87,14 +88,25 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     s.host.querySelector('.dr-tree-row[data-path="Logic"]').click();
     await settle();
     const logic = ['Logic/Truth tables.md', 'Logic/Validity.md', 'Logic/Week 2.md', 'Logic/Week 10.md'];
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', ...logic, 'Reading']);
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', ...logic, 'Reading', 'Loose.md']);
     assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Logic/Sets"]').getAttribute('aria-level'), '2');
     s.host.querySelector('.dr-tree-row[data-path="Logic/Sets"]').click();
     await settle();
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', 'Logic/Sets/Finite', 'Logic/Sets/Problem set 1.md', 'Reading']);
+    // Every folder on the way down unfolded, as a file tree shows an open folder: its folders, then its notes.
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', 'Logic/Sets/Finite', 'Logic/Sets/Problem set 1.md', ...logic, 'Reading', 'Loose.md']);
     s.host.querySelector('.dr-tree-row[data-path="Reading"]').click();
     await settle();
-    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Old', 'Reading/Hume.md']);
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Reading', 'Reading/Old', 'Reading/Hume.md', 'Loose.md']);
+    // A note brought forward in a tab of its own, the folder's page still open behind it: the tree follows the note.
+    const tab = w.app.workspace._leaf('main');
+    await tab.openFile(w.file('Logic/Validity.md'));
+    await settle();
+    assert.deepStrictEqual(paths(s.host, '.dr-tree-row'), ['Inbox', 'Logic', 'Logic/Sets', ...logic, 'Reading', 'Loose.md']);
+    assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Logic/Validity.md"]').getAttribute('aria-current'), 'page');
+    // And the page brought forward again: its folder.
+    w.app.workspace.setActiveLeaf(w.app.workspace.getLeavesOfType('design-redux-browse')[0]);
+    await settle();
+    assert.strictEqual(s.host.querySelector('.dr-tree-row[data-path="Reading"]').getAttribute('aria-current'), 'location');
   });
 
   await check('with the look on, the library is kept the tab the left sidebar shows: brought forward after a layout change, and opened again if gone', async () => {

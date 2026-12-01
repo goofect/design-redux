@@ -233,6 +233,7 @@ class Component {
 }
 
 class WorkspaceLeaf {
+  getRoot() { return this.side === 'main' ? this.workspace.rootSplit : null; }
   constructor(workspace, side) { this.workspace = workspace; this.side = side; this.view = null; this.containerEl = workspace.doc.createElement('div'); this.containerEl.className = 'workspace-leaf'; workspace.containerEl.appendChild(this.containerEl); }
   getViewState() { return { type: this.view ? this.view.getViewType() : 'empty', state: this.view && this.view.getState ? this.view.getState() : {} }; }
   async setViewState(vs) {
@@ -259,7 +260,11 @@ class WorkspaceLeaf {
 }
 
 class Workspace extends Events {
-  constructor(app, doc) { super(); this.app = app; this.doc = doc; this.leaves = []; this.activeLeaf = null; this.layoutReady = true; this.containerEl = doc.createElement('div'); this.containerEl.className = 'workspace'; doc.body.appendChild(this.containerEl); }
+  constructor(app, doc) { super(); this.app = app; this.doc = doc; this.leaves = []; this.rootSplit = { kind: 'root' }; this.recentMain = null; this.active = null; this.layoutReady = true; this.containerEl = doc.createElement('div'); this.containerEl.className = 'workspace'; doc.body.appendChild(this.containerEl); }
+  // The leaf in front, and the main area's last used, as Obsidian keeps them.
+  get activeLeaf() { return this.active; }
+  set activeLeaf(leaf) { this.active = leaf; if (leaf && leaf.side === 'main') this.recentMain = leaf; }
+  getMostRecentLeaf(root) { return root && root !== this.rootSplit ? null : this.recentMain && this.leaves.includes(this.recentMain) ? this.recentMain : null; }
   onLayoutReady(fn) { fn(); }
   _leaf(side) { const leaf = new WorkspaceLeaf(this, side); this.leaves.push(leaf); return leaf; }
   getLeaf() { return this.leaves.find((l) => l.side === 'main' && (!l.view || ['markdown', 'empty'].includes(l.view.getViewType()))) || this._leaf('main'); }

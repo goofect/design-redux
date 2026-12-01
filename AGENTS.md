@@ -37,8 +37,10 @@ something away.
 2. **An inventory, not a showcase.** A collection is one list, like a
    stock sheet: names in rows, parted by space. No grid of cards, no
    images, no counts, no numbers, no decoration that carries nothing.
-3. **One job per pane.** The sidebar is the folders as a tree, and under
-   the folder you are in (open in the page, or the open note's) its notes.
+3. **One job per pane.** The sidebar is the vault as a file tree: its
+   folders, then its own notes; every folder on the way down to what is in
+   front in the page (a folder's page, or the open note's folder)
+   unfolded, its folders then its notes; nothing else.
    The vault's page is the index: its folders side by side, each its name
    over its notes. A folder's page is its path, then only the notes
    directly in it; its subfolders live in the tree. A note shows its path
