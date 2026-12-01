@@ -9,7 +9,10 @@
 /* open note in its middle. At the vault's top, its folders, each with */
 /* its first pinned note's name as its title, then its own notes. A    */
 /* letter typed filters the list; Enter opens the first; Escape ends   */
-/* it; none found offers the search. Read from the index alone.        */
+/* it; none found offers the search. A folder's name pressed goes      */
+/* inside it: it alone, its name at the top (pressed again, out to its */
+/* level, it open), its list the whole sidebar; → goes in, ← out a     */
+/* step. Read from the index alone.                                    */
 /* ------------------------------------------------------------------ */
 
 import { TFile } from 'obsidian';
@@ -48,17 +51,21 @@ export function drawTree(screen, host) {
   if (screen.sideFront !== frontKey) {
     screen.sideFront = frontKey;
     screen.sideAt = front.folder ? front.folder.path : '/';
+    screen.sideIn = false;
     screen.sideFilter = null;
     screen.sideReveal = true;
   }
   const here = vaultOrFolder(app, screen.sideAt) || root;
   if (here !== root && here.path !== screen.sideAt) screen.sideAt = '/';
   const top = here === root;
+  // Inside a folder: it alone, its name at the top (pressed, out again), its list the whole sidebar.
+  const inside = !top && !!screen.sideIn;
   const query = screen.sideFilter;
   const filtering = query !== null && query !== undefined;
   const hit = (text) => !filtering || text.toLowerCase().includes(query.toLowerCase());
-  const walk = (folder, focusPath) => {
+  const walk = (folder, focusPath, into = false) => {
     screen.sideAt = folder ? folder.path : '/';
+    screen.sideIn = !!folder && into;
     screen.sideFilter = null;
     screen.sideReveal = true;
     screen.sideFocus = focusPath;
@@ -80,7 +87,7 @@ export function drawTree(screen, host) {
   const titleOf = (folder) => { const first = pinned.find((p) => p instanceof TFile && p.parent === folder); return first ? first.basename : ''; };
   const folderRow = (parentList, folder, open) => {
     const current = !open && front.folder && (front.folder === folder || front.folder.path.startsWith(`${folder.path}/`));
-    const node = row(parentList, { name: `${folder.name}/`, end: titleOf(folder), path: folder.path, run: () => walk(open ? (folder.parent && folder.parent.path !== '/' ? folder.parent : null) : folder, folder.path), current: current && 'location', selected: !current && plugin.selection.is(folder) });
+    const node = row(parentList, { name: `${folder.name}/`, end: titleOf(folder), path: folder.path, run: () => walk(folder, folder.path, !(open && inside)), current: current && 'location', selected: !current && plugin.selection.is(folder) });
     node.classList.add('dr-tree-row', 'dr-side-folder');
     if (open) {
       node.classList.add('dr-side-open');
@@ -90,7 +97,7 @@ export function drawTree(screen, host) {
   };
   // Over the folders, ".." up a level, where the folder open is not one of the vault's own.
   const level = top ? root : here.parent || root;
-  if (!top && level !== root && !filtering) {
+  if (!top && !inside && level !== root && !filtering) {
     const up = rows(side);
     up.classList.add('dr-side-step', 'dr-side-up');
     const node = row(up, { name: '..', path: level.path, run: () => walk(level, level.path) });
@@ -106,7 +113,7 @@ export function drawTree(screen, host) {
     each.classList.add('dr-side-step', cls);
     folders.forEach((f) => folderRow(each, f, false));
   };
-  levelRows(siblings.slice(0, Math.max(0, at)), 'dr-side-before');
+  if (!inside) levelRows(siblings.slice(0, Math.max(0, at)), 'dr-side-before');
   if (!top) {
     const open = rows(side);
     open.classList.add('dr-side-step');
@@ -115,12 +122,12 @@ export function drawTree(screen, host) {
 
   const list = rows(side, { outline: true });
   list.classList.add('dr-side-list');
-  if (!top) list.classList.add('dr-side-box');
+  if (!top) list.classList.add(inside ? 'dr-side-inside' : 'dr-side-box');
   // In it, its folders; at the vault's top, each with its first pinned note's name beside it, as a title.
   const folders = pinnedFirst(plugin, here, shownFolders(plugin, here)).filter((f) => hit(`${f.name} ${titleOf(f)}`));
   folders.forEach((folder) => folderRow(list, folder, false));
   // Its notes: those pinned first, no letter; the rest under their first letter, but where they go by their codes.
-  const notes = listedNotes(plugin, here).filter((n) => hit(n.basename));
+  const notes = pinnedFirst(plugin, here, listedNotes(plugin, here)).filter((n) => hit(n.basename));
   const isPinned = (n) => pinned.includes(n);
   const lettered = !notes.some((n) => readCode(plugin.notes.get(n, 'code')) || valuesOf(plugin.notes.get(n, 'code')).length);
   const noteRow = (parentList, note) => {
@@ -147,12 +154,23 @@ export function drawTree(screen, host) {
     const all = rows(none);
     row(all, { name: 'Search all notes', run: () => screen.search(query) }).classList.add('dr-link-row');
   }
-  levelRows(at >= 0 ? siblings.slice(at + 1) : [], 'dr-side-after');
+  if (!inside) levelRows(at >= 0 ? siblings.slice(at + 1) : [], 'dr-side-after');
 
   // The arrows move through all of it; a letter typed starts the filter, and goes on into it.
   screen.roving(side, '.dr-row', () => 1);
   side.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;
+    // As a file tree's: → on a folder goes into it; ← comes out a step (out of the folder inside, else up a level).
+    const on = e.target.closest ? e.target.closest('.dr-row[data-path]') : null;
+    if (e.key === 'ArrowRight' && on && on.classList.contains('dr-side-folder')) {
+      e.preventDefault();
+      return void walk(app.vault.getAbstractFileByPath(on.dataset.path), on.dataset.path, true);
+    }
+    if (e.key === 'ArrowLeft' && !top) {
+      e.preventDefault();
+      if (inside) return void walk(here, here.path, false);
+      return void walk(level === root ? null : level, here.path, false);
+    }
     if (e.key.length === 1 && e.key !== ' ') {
       e.preventDefault();
       screen.sideFilter = (screen.sideFilter || '') + e.key;

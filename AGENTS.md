@@ -43,8 +43,10 @@ something away.
    ink, its list in a box of its own that scrolls while they stay (its
    folders, its pinned notes, then its notes under their first letter,
    kept at the top as they scroll), the folders after; ".." over them up a
-   level. A folder's title is its first pinned note's name. A letter typed
-   filters the list; nothing else.
+   level. A folder's name pressed goes inside it: it alone, its name at the
+   top, its list the whole sidebar; pressed again, out to its level. → goes
+   in, ← out. A folder's title is its first pinned note's name. A letter
+   typed filters the list; nothing else.
    Notes stand in a catalogue's order (unless another is chosen): coded
    ones first by their code, the rest by name, dates newest first. The
    vault's page is the index: its folders side by side, each its name

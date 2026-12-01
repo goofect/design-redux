@@ -129,6 +129,11 @@
   overscroll-behavior: contain;
 }
 
+/* Inside a folder its list is the whole sidebar under its name: no box, the room all its. */
+.dr-side-inside {
+  flex: 1 1 auto;
+}
+
 .dr-side-box {
   min-height: calc(18 * var(--dr-u));
   padding-left: var(--dr-u);

@@ -61,38 +61,52 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.deepStrictEqual(controls(s.host), []);
   });
 
-  await check('a note open: the folders of its level, its own open in ink and its list in a box under it, its notes under their letters, the open one marked; another opened from there, ".." up a level', async () => {
-    const w = await world(Object.assign({}, VAULT, { 'Reading/Austen.md': '', 'Reading/Hobbes.md': '' }));
+  await check('a note open: the folders of its level, its own open in ink and its list in a box under it, its notes under their letters, the open one marked; a folder pressed goes inside it, pressed again out; ".." up a level; → in, ← out', async () => {
+    const w = await world(Object.assign({}, VAULT, { 'Reading/Austen.md': '', 'Reading/Hobbes.md': '', 'Reading/Zeno.md': '' }));
     const s = sidebar(w);
+    w.plugin.settings.pinOrder = ['Reading/Zeno.md'];
     await w.app.workspace.getLeaf().openFile(w.file('Reading/Hume.md'));
     await settle();
     const words = (sel) => Array.from(s.host.querySelectorAll(sel)).map((n) => n.textContent);
     assert.deepStrictEqual([words('.dr-side-before .dr-row-name'), words('.dr-side-open .dr-row-name'), words('.dr-side-after .dr-row-name')], [['Inbox/', 'Logic/'], ['Reading/'], []]);
     assert.strictEqual(s.host.querySelector('.dr-side-open').getAttribute('aria-expanded'), 'true');
     assert.ok(!s.host.querySelector('.dr-side-up'), '".." over the vault\'s own folders');
-    assert.deepStrictEqual(paths(s.host, '.dr-side-box .dr-row'), ['Reading/Austen.md', 'Reading/Hobbes.md', 'Reading/Hume.md']);
-    assert.deepStrictEqual(words('.dr-side-letter'), ['A', 'H']);
+    assert.deepStrictEqual(paths(s.host, '.dr-side-box .dr-row'), ['Reading/Zeno.md', 'Reading/Austen.md', 'Reading/Hobbes.md', 'Reading/Hume.md'], 'the pinned note not first');
+    assert.deepStrictEqual(words('.dr-side-letter'), ['', 'A', 'H']);
     assert.strictEqual(s.host.querySelector('.dr-row[data-path="Reading/Hume.md"]').getAttribute('aria-current'), 'page');
-    // Another folder of the level opened: it in ink with its list, the rest around it.
+    // A folder's name pressed goes inside it: it alone, its name at the top, its list the whole sidebar.
     s.host.querySelector('.dr-side-before .dr-row[data-path="Logic"]').click();
     await settle();
+    assert.deepStrictEqual([words('.dr-side-before .dr-row-name'), words('.dr-side-open .dr-row-name'), words('.dr-side-after .dr-row-name')], [[], ['Logic/'], []]);
+    assert.ok(s.host.querySelector('.dr-side-inside') && !s.host.querySelector('.dr-side-box'), 'not inside');
+    assert.deepStrictEqual(paths(s.host, '.dr-side-inside .dr-row'), ['Logic/Sets', 'Logic/Truth tables.md', 'Logic/Validity.md', 'Logic/Week 2.md', 'Logic/Week 10.md']);
+    // Its name pressed again: out to its level, it open there, the rest around it.
+    s.host.querySelector('.dr-row.dr-side-open').click();
+    await settle();
     assert.deepStrictEqual([words('.dr-side-before .dr-row-name'), words('.dr-side-open .dr-row-name'), words('.dr-side-after .dr-row-name')], [['Inbox/'], ['Logic/'], ['Reading/']]);
-    assert.deepStrictEqual(paths(s.host, '.dr-side-box .dr-row'), ['Logic/Sets', 'Logic/Truth tables.md', 'Logic/Validity.md', 'Logic/Week 2.md', 'Logic/Week 10.md']);
     assert.strictEqual(s.host.querySelector('.dr-row[data-path="Reading"]').getAttribute('aria-current'), 'location');
-    // A folder in it: its level now, ".." over it back up to Logic.
+    // A folder in its box: inside that; out, its level with ".." over it, back up to Logic.
     s.host.querySelector('.dr-side-box .dr-row[data-path="Logic/Sets"]').click();
     await settle();
-    assert.deepStrictEqual([words('.dr-side-open .dr-row-name'), s.host.querySelector('.dr-side-up .dr-row').getAttribute('aria-label')], [['Sets/'], 'Up to Logic']);
+    assert.deepStrictEqual(words('.dr-side-open .dr-row-name'), ['Sets/']);
+    s.host.querySelector('.dr-row.dr-side-open').click();
+    await settle();
+    assert.strictEqual(s.host.querySelector('.dr-side-up .dr-row').getAttribute('aria-label'), 'Up to Logic');
     s.host.querySelector('.dr-side-up .dr-row').click();
     await settle();
     assert.deepStrictEqual(words('.dr-side-open .dr-row-name'), ['Logic/']);
-    s.host.querySelector('.dr-row[data-path="Logic/Validity.md"]').click();
+    // From the keys: → on a folder goes in, ← comes out.
+    const reading = s.host.querySelector('.dr-row[data-path="Reading"]');
+    reading.focus();
+    key(reading, 'ArrowRight');
     await settle();
-    assert.strictEqual(w.app.workspace.getActiveFile().path, 'Logic/Validity.md');
-    // The open folder pressed folds it: the level without one open.
-    s.host.querySelector('.dr-row.dr-side-open').click();
+    assert.ok(s.host.querySelector('.dr-side-inside') && words('.dr-side-open .dr-row-name')[0] === 'Reading/', '→ did not go in');
+    key(s.host.querySelector('.dr-side [tabindex="0"]'), 'ArrowLeft');
     await settle();
-    assert.ok(!s.host.querySelector('.dr-side-open'), 'still open');
+    assert.ok(s.host.querySelector('.dr-side-box') && words('.dr-side-before .dr-row-name').length === 2, '← did not come out');
+    s.host.querySelector('.dr-row[data-path="Reading/Hume.md"]').click();
+    await settle();
+    assert.strictEqual(w.app.workspace.getActiveFile().path, 'Reading/Hume.md');
   });
 
   await check('a letter typed filters the list where the sidebar stands; Enter opens the first, Escape ends it; nothing found offers the search', async () => {
