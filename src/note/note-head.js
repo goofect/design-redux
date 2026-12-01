@@ -15,7 +15,7 @@ import { MarkdownView, TFile } from 'obsidian';
 import { asButton, clear, el, nameRegion } from '../core/dom.js';
 import { Feature } from '../core/feature.js';
 import { addProperty, addRow, drawLedger, renameHere } from './ledger.js';
-import { clearLinkedFrom, drawLinkedFrom } from './linked-from.js';
+import { clearLinkedFrom, drawLinkedFrom, liftFeet } from './linked-from.js';
 
 /** Where a note is laid out, each holding its inline title: the editor's sizer and reading view's header. The note's own, not an embed's. */
 function placesOf(view) {
@@ -136,6 +136,8 @@ export class NotePage extends Feature {
     this.paths = new Map();
     this.add(() => { this.paths.forEach((o) => o.disconnect()); this.paths.clear(); });
     this.listen(ws, 'design-redux:links', () => noteViews(this.app).forEach((view) => drawLinkedFrom(this.plugin, view)));
+    // The editor's room past the text's end follows its height: the foot is lifted by it again.
+    this.listen(ws, 'resize', () => setTimeout(() => noteViews(this.app).forEach(liftFeet), 50));
     this.redrawOn(ws, ['file-open', 'layout-change', 'design-redux:settings', 'design-redux:renamed', 'design-redux:page'], draw);
     this.listen(ws, 'design-redux:props', (file) => viewsOf(this.app, file).forEach((view) => this.draw(view)));
     // In the note itself: its text's menu and its tab's offer Add a property, which opens the row under its title.

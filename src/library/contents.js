@@ -12,7 +12,7 @@
 import { asButton, el, nameRegion } from '../core/dom.js';
 import { row, rows } from '../ui/row.js';
 import { sayso } from '../ui/state.js';
-import { valuesOf } from '../core/notes.js';
+import { readCode, valuesOf } from '../core/notes.js';
 import { listedNotes, pins } from './order.js';
 
 /** The folders of `folder` that are shown: empty ones left out (but the one picked). */
@@ -27,7 +27,9 @@ export function shownFolders(plugin, folder) {
  */
 function noteRows(screen, host, notes, folder) {
   const plugin = screen.plugin;
-  const beside = folder ? (plugin.settings.besideNames || {})[folder.path] : null;
+  // The property the folder shows beside its names ('' none), else its notes' codes where they have them.
+  const chosen = folder ? (plugin.settings.besideNames || {})[folder.path] : undefined;
+  const beside = chosen !== undefined ? chosen : notes.some((n) => valuesOf(plugin.notes.get(n, 'code')).length) ? 'code' : null;
   const list = rows(host);
   if (beside) list.classList.add('dr-beside');
   notes.forEach((note) => {
@@ -68,6 +70,16 @@ export function drawFolderPage(screen, host, folder) {
   return noteRows(screen, host, notes, folder);
 }
 
+/** Notes in the index's order: those with a code by their code, then the rest by name, dates newest first. */
+export function indexOrder(plugin, notes) {
+  const code = (n) => readCode(plugin.notes.get(n, 'code'));
+  const date = (n) => (/^\d{4}-\d{2}-\d{2}/.test(n.basename) ? n.basename : null);
+  const coded = notes.filter(code).sort((a, b) => code(a).prefix.localeCompare(code(b).prefix) || code(a).n - code(b).n);
+  const rest = notes.filter((n) => !code(n));
+  const dated = rest.filter(date).sort((a, b) => date(b).localeCompare(date(a)));
+  return coded.concat(dated, rest.filter((n) => !date(n)).sort((a, b) => a.basename.localeCompare(b.basename, undefined, { numeric: true })));
+}
+
 /** The index, the vault's page: its own notes, then each of its folders, its name (pressed, its page) over its notes. */
 export function drawIndex(screen, host) {
   const plugin = screen.plugin;
@@ -75,7 +87,7 @@ export function drawIndex(screen, host) {
   host.classList.add('dr-index-page');
   const index = el(host, 'div', 'dr-index');
   [root].concat(pinnedFirst(plugin, root, shownFolders(plugin, root))).forEach((folder) => {
-    const notes = pinnedFirst(plugin, folder, listedNotes(plugin, folder));
+    const notes = indexOrder(plugin, listedNotes(plugin, folder));
     if (folder === root && !notes.length) return;
     const section = el(index, 'section', 'dr-index-folder');
     // A section's title, a heading; a folder's name in it goes to its page.

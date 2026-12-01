@@ -46,6 +46,13 @@ body {
   --dr-ink: var(--text-normal);
   --dr-muted: var(--text-muted);
   --dr-error: var(--text-error);
+  /* The ink as the body has it, kept for what stays ink while a menu greys the page (42-workspace). */
+  --dr-ink-held: var(--dr-ink);
+}
+
+/* Where the person chose it, the one face is their monospace font. */
+body.dr-active.dr-mono {
+  --dr-font: var(--font-monospace);
 }
 
 /* The palette: black, white, one grey, red for an error. No lines, no fills: what is here is black, what is not is grey. */
@@ -61,4 +68,14 @@ body.dr-active.theme-dark {
   --dr-ink: #FFFFFF;
   --dr-muted: #8C8C8C;
   --dr-error: #FF5A5A;
+}
+
+/* While a menu is open the page goes grey but the thing it is open on (42-workspace greys Obsidian's text): what the
+   plugin draws in ink is in grey, and its subject takes back the ink the body holds. */
+body.dr-active.dr-menu-open .dr {
+  --dr-ink: var(--dr-muted);
+}
+
+body.dr-active.dr-menu-open .dr-menu-subject {
+  --dr-ink: var(--dr-ink-held);
 }

@@ -6,11 +6,14 @@
 /* one note's value to every note beside it. Each says what would      */
 /* change, asks, and is one Undo (tools/bulk.js). From the palette,    */
 /* and from a property's row in the ledger, where it acts on that one. */
+/* And a note's code, as a catalogue's: the next in its folder, AR-05 */
+/* after AR-04, written to its `code`; a folder with none is asked its */
+/* prefix first. Never one a note has, never of its own accord.        */
 /* ------------------------------------------------------------------ */
 
 import { Notice } from 'obsidian';
 import { Feature } from '../core/feature.js';
-import { assignedType, blank, copyValue, keyOf, namesIn, offerUndo, sameValue, valuesOf } from '../core/notes.js';
+import { assignedType, blank, copyValue, keyOf, namesIn, offerUndo, readCode, sameValue, valuesOf } from '../core/notes.js';
 import { counted } from '../core/text.js';
 import { choose } from '../ui/choose.js';
 import { Sheet, ask } from '../ui/sheet.js';
@@ -21,6 +24,20 @@ export const propertyNames = (plugin, files) => namesIn(plugin.app, files || plu
 
 /** The values a property takes, most used first: [[value, count]]. */
 export const propertyValues = (plugin, key) => plugin.index.values(key);
+
+/** The next code among a folder's: its prefix the one most used, one past the highest number, as many figures. Null where none is. */
+export function nextCode(codes) {
+  if (!codes.length) return null;
+  const counts = new Map();
+  codes.forEach((c) => counts.set(c.prefix, (counts.get(c.prefix) || 0) + 1));
+  const prefix = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0][0];
+  const same = codes.filter((c) => c.prefix === prefix);
+  const n = Math.max(...same.map((c) => c.n)) + 1;
+  return `${prefix}-${String(n).padStart(Math.max(2, ...same.map((c) => c.width)), '0')}`;
+}
+
+/** A prefix offered for a folder with no codes: its name's first two letters, capitals. */
+export const prefixFor = (name) => (String(name).replace(/[^A-Za-z]/g, '').slice(0, 2) || 'NO').toUpperCase();
 
 // Obsidian's own icon for each type, as its properties show them.
 const TYPE_ICONS = { text: 'text', multitext: 'list', number: 'binary', checkbox: 'check-square', date: 'calendar', datetime: 'clock' };
@@ -147,6 +164,28 @@ export class PropertyTools extends Feature {
     return one == null ? 0 : this.renameValue(key, one);
   }
 
+  /** A note's code, as written, or null. */
+  codeOf(file) {
+    const code = this.plugin.notes.get(file, 'code');
+    return valuesOf(code).length ? valuesOf(code)[0] : null;
+  }
+
+  /** Gives a note the next code in its folder, asking a folder with none for its prefix. Resolves the code written, or null. */
+  async assignCode(file) {
+    if (this.codeOf(file)) return null;
+    const folder = file.parent;
+    const codes = this.plugin.index.notes(folder).map((n) => readCode(this.plugin.notes.get(n, 'code'))).filter(Boolean);
+    let code = nextCode(codes);
+    if (!code) {
+      const name = folder && folder.path !== '/' ? `${folder.name}/` : 'the vault';
+      const prefix = await ask(this.app, { title: `No codes in ${name} yet.`, label: 'Prefix', value: prefixFor(folder && folder.path !== '/' ? folder.name : this.app.vault.getName()), action: 'Assign', check: (v) => (/^\s*[A-Za-z]{1,6}\s*$/.test(v) ? null : 'Letters only, six at the most.') });
+      if (!prefix) return null;
+      code = `${prefix.trim().toUpperCase()}-01`;
+    }
+    await this.plugin.notes.write(file, (fm) => (fm.code = code), { undo: `${code} written to ${file.basename}.` });
+    return code;
+  }
+
   actions() {
     const types = Object.keys(VALUE_TYPES).map((t) => ({
       id: `property-type-${t}`, icon: TYPE_ICONS[t], name: VALUE_TYPES[t], on: 'property', palette: false, group: 'Type',
@@ -160,6 +199,7 @@ export class PropertyTools extends Feature {
       { id: 'remove-property-everywhere', name: 'Remove a property everywhere…', run: () => this.removeEverywhere() },
       { id: 'rename-tag-everywhere', name: 'Rename a tag everywhere…', run: () => this.renameTag() },
       { id: 'undo-bulk-change', name: 'Undo the last bulk change', when: () => !!this.bulk.last, run: () => this.bulk.undo() },
+      { id: 'assign-code', icon: 'hash', name: 'Assign code', on: 'note', section: 'system', disabled: (ctx) => (this.codeOf(ctx.file) ? `Has ${this.codeOf(ctx.file)}` : null), run: (ctx) => this.assignCode(ctx.file) },
       // On a property's row: the same, for that property.
       { id: 'property-rename-everywhere', icon: 'pencil-line', name: 'Rename everywhere…', on: 'property', palette: false, run: (ctx) => this.renameProperty(ctx.key) },
       { id: 'property-value-everywhere', icon: 'replace', name: 'Rename this value everywhere…', on: 'property', palette: false, when: (ctx) => ctx.present && valuesOf(ctx.value).length > 0, run: (ctx) => this.renameOneValue(ctx.key, ctx.value) },

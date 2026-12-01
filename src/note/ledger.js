@@ -20,7 +20,7 @@
 
 import { Keymap, Menu, parseYaml, stringifyYaml } from 'obsidian';
 import { addActionItems, propertyContext } from '../core/actions.js';
-import { clear, clipboardText, copyText, el } from '../core/dom.js';
+import { clear, clipboardText, copyText, el, menuSubject } from '../core/dom.js';
 import { copyValue, keyOf, linkOf, namesIn, setInOrder, valueShown, valuesOf } from '../core/notes.js';
 import { counted, listOf } from '../core/text.js';
 import { link } from '../ui/button.js';
@@ -292,7 +292,7 @@ export function ledgerRow(plugin, host, file, key, value, redraw) {
   node.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    propertyMenu(plugin, file, key, host.parentElement).showAtMouseEvent(e);
+    menuSubject(propertyMenu(plugin, file, key, host.parentElement), node.ownerDocument, () => [node]).showAtMouseEvent(e);
   });
   return node;
 }

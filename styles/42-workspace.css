@@ -2,14 +2,16 @@
 /* The workspace, bare: only the panes                                 */
 /*                                                                     */
 /* With the look on, Obsidian's chrome around the panes is taken away: */
-/* the ribbons, the right sidebar, the status bar, the sidebar's tab,  */
-/* every view's header, the vault's name at the sidebar's foot (its    */
-/* settings are Cmd-, and the palette's), and Obsidian's               */
-/* properties block (the note's ledger holds them). What is left is   */
-/* the library in the left sidebar and the page beside it, its open   */
-/* notes over it as a row of names: grey, the one in front ink; no     */
-/* box, icon, close button or +: Cmd-W closes, Ctrl-Tab moves, a tab's */
-/* menu does the rest. The look off puts it all back. Kept too: the    */
+/* the right sidebar, the sidebar's tab, the vault's name at the       */
+/* sidebar's foot (its settings are Cmd-, and the palette's), and      */
+/* Obsidian's properties block (the note's ledger holds them); and,    */
+/* each until its command brings it back, the ribbon, the tab bar, the */
+/* status bar, a view's header and a pane's toolbar. What is left is   */
+/* the library in the left sidebar and the page beside it, every first */
+/* line six units down. The tab bar, brought back, is a row of names   */
+/* over the note's column: grey, the one in front ink; no box, icon,   */
+/* close button or +: Cmd-W closes, Ctrl-Tab moves, a tab's menu does  */
+/* the rest. The look off puts it all back. Kept too: the              */
 /* note's own title (the note head needs it), set as a name on its     */
 /* path's line, in a column seventy units wide.                        */
 /*                                                                     */
@@ -20,6 +22,7 @@
 /*   .status-bar                        the foot of the window         */
 /*   .workspace-tab-header-container(-inner)  .workspace-tab-header-   */
 /*   new-tab  .workspace-tab-header-tab-list   the tabs' strip         */
+/*   .mod-root .workspace-tab-header-spacer  the room after the tabs   */
 /*   .mod-root .workspace-tab-header(-inner, -inner-title, -inner-icon, */
 /*   -inner-close-button, -status-container)   a tab in the main area */
 /*   .mod-left-split                    the sidebar, whose tab is hid  */
@@ -28,6 +31,7 @@
 /*   .sidebar-toggle-button             the sidebars' toggles          */
 /*   .workspace-leaf-content > .view-header   a view's header          */
 /*   .metadata-container                the properties block in a note */
+/*   .nav-header > .nav-buttons-container  a pane's toolbar            */
 /*   .inline-title                      a note's title, on its path's  */
 /*                                      line (the note head's)         */
 /*   .mod-left-split > .workspace-leaf-resize-handle  the sidebar's    */
@@ -40,26 +44,39 @@
 /*   .suggestion-item(.is-selected)  .suggestion-title  the palette's  */
 /*   and every suggester's items, and the one the keys are on          */
 /*   .menu-item.selected  .menu-item-title  a menu's                   */
+/*   .menu  .menu-separator  .menu-item(-icon)  .is-disabled  a menu   */
+/*   .workspace                         what a menu is open over       */
+/*   .markdown-source-view.mod-cm6 .cm-contentContainer  the text's box */
 /*   .checkbox-container  .checkbox-container.is-enabled  its ::after   */
 /*                                      Obsidian's toggle, everywhere  */
 /* ------------------------------------------------------------------ */
 
-body.dr-active.dr-region-workspace .workspace-ribbon.mod-left,
-body.dr-active.dr-region-workspace .side-dock-ribbon.mod-left,
-body.dr-active.dr-region-workspace .workspace-ribbon.mod-primary,
-body.dr-active.dr-region-workspace .workspace-ribbon.mod-secondary,
+/* Always gone with the look: the right sidebar, the sidebar's tab, a tab's glyph, close button and the strip's buttons,
+   the sidebars' toggles, Obsidian's properties block, the vault's name at the sidebar's foot. */
 body.dr-active.dr-region-workspace .workspace-split.mod-right-split,
-body.dr-active.dr-region-workspace .status-bar,
 body.dr-active.dr-region-workspace .workspace-split.mod-left-split .workspace-tab-header-container-inner,
 body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-inner-icon,
 body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-status-container,
 body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-inner-close-button,
 body.dr-active.dr-region-workspace .workspace-tab-header-new-tab,
+body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-spacer,
 body.dr-active.dr-region-workspace .workspace-tab-header-tab-list,
 body.dr-active.dr-region-workspace .sidebar-toggle-button,
-body.dr-active.dr-region-workspace .workspace-leaf-content > .view-header,
 body.dr-active.dr-region-workspace .workspace-leaf-content[data-type="markdown"] .metadata-container,
 body.dr-active.dr-region-workspace .workspace-split.mod-left-split .workspace-sidedock-vault-profile {
+  display: none;
+}
+
+/* Gone until a command brings it back, each on its own (dr-show-<part>): the ribbon, the tab bar, the status bar, a
+   view's header with its buttons, a pane's toolbar. */
+body.dr-active.dr-region-workspace:not(.dr-show-ribbon) .workspace-ribbon.mod-left,
+body.dr-active.dr-region-workspace:not(.dr-show-ribbon) .side-dock-ribbon.mod-left,
+body.dr-active.dr-region-workspace:not(.dr-show-ribbon) .workspace-ribbon.mod-primary,
+body.dr-active.dr-region-workspace:not(.dr-show-ribbon) .workspace-ribbon.mod-secondary,
+body.dr-active.dr-region-workspace:not(.dr-show-tabs) .mod-root .workspace-tab-header-container,
+body.dr-active.dr-region-workspace:not(.dr-show-status) .status-bar,
+body.dr-active.dr-region-workspace:not(.dr-show-header) .workspace-leaf-content > .view-header,
+body.dr-active.dr-region-workspace:not(.dr-show-toolbars) .workspace-leaf-content > .nav-header > .nav-buttons-container {
   display: none;
 }
 
@@ -70,11 +87,25 @@ body.dr-active.dr-region-workspace .workspace-tab-header-container {
 
 /* The main area's open notes: a row of words that scrolls, whole words, two units apart, on the page's gutter. */
 body.dr-active.dr-region-workspace .mod-root .workspace-tab-header-container-inner {
+  flex: 0 1 var(--file-line-width);
   align-items: center;
-  gap: var(--dr-gutter);
-  margin: 0;
-  padding: 0 var(--dr-gutter);
+  gap: calc(3 * var(--dr-u));
+  height: calc(3 * var(--dr-u));
+  margin: 0 auto;
+  padding: 0;
   overflow-x: auto;
+}
+
+/* Brought back, the tab bar is a line of words over the note's column, on the line of the sidebar's first row; the note
+   three units under it. */
+/* (.workspace-tabs: past Obsidian's frameless window's room for its buttons, five classes deep) */
+body.dr-active.dr-region-workspace .mod-root .workspace-tabs .workspace-tab-header-container {
+  height: calc(9 * var(--dr-u));
+  padding: calc(6 * var(--dr-u)) 0 0; /* the room Obsidian keeps beside it for the window's buttons is above its line */
+  align-items: flex-start;
+  /* The room a note keeps for its scrollbar, kept here too, so the words stand over the note's column. */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
 }
 
 /* Each as wide as its word: Obsidian sizes tabs alike and measures them as containers, which a word can't widen. Its
@@ -241,4 +272,90 @@ body.dr-active.dr-region-workspace .inline-title:not([data-level]) {
   line-height: var(--dr-line-loose);
   letter-spacing: 0;
   text-indent: var(--dr-path);
+}
+
+/* Every first line six units from the window's top, the sidebar's, a note's path and the library's page alike; with the
+   tab bar back, the note and the page three units under its line of words. */
+body.dr-active.dr-region-workspace:not(.dr-show-tabs) {
+  --file-margins-y: calc(6 * var(--dr-u));
+}
+
+body.dr-active.dr-region-workspace.dr-show-tabs {
+  --file-margins-y: calc(3 * var(--dr-u));
+}
+
+body.dr-active.dr-region-workspace:not(.dr-show-tabs) .dr-library > main.dr-pane > .dr-library-body {
+  padding-top: calc(5 * var(--dr-u));
+}
+
+body.dr-active.dr-region-workspace.dr-show-tabs .dr-library > main.dr-pane > .dr-library-body {
+  padding-top: calc(2 * var(--dr-u));
+}
+
+/* A menu: words on the ground, no frame, no shadow; its groups parted by a unit of space, its entries a row each,
+   without their glyphs (kept for the look off); one that can't be done grey. While it is open, everything but the thing
+   it is open on is grey (that thing takes back the ink the body holds: 00-tokens), so the menu and its subject are ink. */
+body.dr-active.dr-region-workspace .menu {
+  padding: 0 var(--dr-gutter) var(--dr-gutter);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  background-color: var(--dr-bg);
+}
+
+body.dr-active.dr-region-workspace .menu .menu-separator {
+  height: var(--dr-u);
+  margin: 0;
+  border: 0;
+}
+
+body.dr-active.dr-region-workspace .menu .menu-item {
+  min-height: calc(3 * var(--dr-u));
+  padding: 0;
+  border-radius: 0;
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+  line-height: var(--dr-line-loose);
+  color: var(--dr-ink);
+}
+
+body.dr-active.dr-region-workspace .menu .menu-item-icon:not(.mod-submenu) {
+  display: none;
+}
+
+body.dr-active.dr-region-workspace .menu .menu-item.is-disabled {
+  color: var(--dr-muted);
+}
+
+body.dr-active.dr-region-workspace.dr-menu-open .workspace {
+  color: var(--dr-muted);
+  --text-normal: var(--dr-muted);
+  --text-accent: var(--dr-muted);
+  --inline-title-color: var(--dr-muted);
+  --link-color: var(--dr-muted);
+  --link-external-color: var(--dr-muted);
+  --link-unresolved-color: var(--dr-muted);
+  --bold-color: var(--dr-muted);
+  --italic-color: var(--dr-muted);
+  --code-normal: var(--dr-muted);
+  --h1-color: var(--dr-muted);
+  --h2-color: var(--dr-muted);
+  --h3-color: var(--dr-muted);
+  --h4-color: var(--dr-muted);
+  --h5-color: var(--dr-muted);
+  --h6-color: var(--dr-muted);
+  --list-marker-color: var(--dr-muted);
+  --tag-color: var(--dr-muted);
+}
+
+body.dr-active.dr-region-workspace.dr-menu-open .workspace .dr-menu-subject {
+  --text-normal: var(--dr-ink-held);
+  color: var(--dr-ink-held);
+}
+
+/* The text's box in the editor as tall as the text and its room past the end, not the window: the note's foot (its
+   mentions) comes right under it, as in reading view. A press past the text still lands in that room, the editor's. */
+body.dr-active.dr-region-workspace .markdown-source-view.mod-cm6 .cm-contentContainer {
+  flex-grow: 0;
 }

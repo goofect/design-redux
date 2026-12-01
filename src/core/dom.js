@@ -105,3 +105,20 @@ export function nameRegion(node, text, holder = node) {
   node.setAttribute('aria-labelledby', label.id);
   return node;
 }
+
+/**
+ * While a menu is open, everything but its subject is grey: the body and the subject marked until it closes. `subjects`
+ * gives the elements that are it now (drawn again while the menu is open, they are found again); `closed` is told.
+ */
+export function menuSubject(menu, doc, subjects, closed) {
+  if (!doc || !doc.body || typeof menu.onHide !== 'function') return menu;
+  doc.body.classList.add('dr-menu-open');
+  subjects().forEach((node) => node.classList.add('dr-menu-subject'));
+  // A menu opened over another closes that one after this one is marked: the page stays grey while a subject is.
+  menu.onHide(() => {
+    subjects().forEach((node) => node.classList.remove('dr-menu-subject'));
+    if (closed) closed();
+    if (!doc.querySelector('.dr-menu-subject')) doc.body.classList.remove('dr-menu-open');
+  });
+  return menu;
+}

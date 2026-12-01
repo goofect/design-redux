@@ -25,9 +25,12 @@ export const DEFAULTS = {
   // The look
   look: 'redux', // 'theme' leaves the window to the person's theme
   lookScope: 'plugin', // 'window': Obsidian's own regions restyled too; 'plugin': the palette and the bare workspace only
+  lookShown: [], // the parts the look hides that were brought back: ribbon, tabs, status, header, toolbars
+  font: 'interface', // 'monospace': the plugin's words in the person's monospace font
 
   // The library
   library: true,
+  newTabIndex: false, // a new, empty tab shows the index
   defaultSort: 'name',
   albumSorts: {}, // by folder path: the order chosen there
   albumOrders: {}, // by folder path: { names: [...] }, the person's own order

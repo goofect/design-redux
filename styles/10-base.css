@@ -122,3 +122,10 @@
   margin: 0;
   font: inherit;
 }
+
+/* The thing a menu is open on: ink, whatever its list's colour, while the rest of the page is grey. */
+.dr-menu-subject,
+.dr-menu-subject > .dr-row-name,
+.dr-menu-subject .dr-prop-name {
+  color: var(--dr-ink);
+}

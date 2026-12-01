@@ -372,11 +372,66 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(seen.note).toContain('Move to…');
   });
 
-  it('shows the main area\'s tabs as words: each as wide as its name, as written, grey, the one in front ink and underlined; no close button, and no tab in the sidebar', async function () {
+  it('brings each hidden part back by its own command and hides it again: the ribbon, the status bar, a view\'s header, a pane\'s toolbar', async function () {
+    const seen = await browser.executeObsidian(async ({ app }) => {
+      const shown = (sel) => Array.from(document.querySelectorAll(sel)).some((n) => getComputedStyle(n).display !== 'none');
+      const parts = { ribbon: '.workspace-ribbon.mod-primary, .side-dock-ribbon.mod-left', 'status-bar': '.status-bar', 'header-buttons': '.workspace-leaf-content > .view-header' };
+      const out = {};
+      for (const [part, sel] of Object.entries(parts)) {
+        const before = shown(sel);
+        app.commands.executeCommandById(`design-redux:toggle-${part}`);
+        await new Promise((r) => setTimeout(r, 300));
+        const during = shown(sel);
+        app.commands.executeCommandById(`design-redux:toggle-${part}`);
+        await new Promise((r) => setTimeout(r, 300));
+        out[part] = [before, during, shown(sel)];
+      }
+      return out;
+    });
+    Object.values(seen).forEach((states) => expect(states).toEqual([false, true, false]));
+  });
+
+  it('greys the page but the thing a menu is open on, while it is open: the menu words on the ground, no frame, no glyph', async function () {
+    const seen = await browser.executeObsidian(async ({ app }) => {
+      app.commands.executeCommandById('design-redux:open-library');
+      const file = app.vault.getMarkdownFiles().find((f) => f.parent && f.parent.path !== '/');
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source', source: false } });
+      await new Promise((r) => setTimeout(r, 800));
+      const rows = Array.from(document.querySelectorAll('.mod-left-split .dr-tree-row[data-path$=".md"]'));
+      const row = rows.find((r) => !r.hasAttribute('aria-current')) || rows[0];
+      const box = row.getBoundingClientRect();
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 20, clientY: box.top + 10 }));
+      await new Promise((r) => setTimeout(r, 500));
+      const colour = (el) => (el ? getComputedStyle(el).color : null);
+      const subject = document.querySelector(`.mod-left-split .dr-tree-row[data-path="${row.dataset.path}"] .dr-row-name`);
+      const menu = document.querySelector('.menu');
+      const glyphs = menu ? Array.from(menu.querySelectorAll('.menu-item-icon:not(.mod-submenu)')).filter((i) => getComputedStyle(i).display !== 'none').length : null;
+      const during = { subject: colour(subject), text: colour(document.querySelector('.workspace-leaf.mod-active .cm-line')), frame: menu && getComputedStyle(menu).borderTopWidth, glyphs };
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (menu && menu.isConnected) app.workspace.trigger('design-redux:noop');
+      await new Promise((r) => setTimeout(r, 300));
+      const ink = getComputedStyle(document.body).getPropertyValue('--dr-ink').trim() === '#FFFFFF' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
+      return { during, ink, grey: getComputedStyle(document.body).getPropertyValue('--dr-muted').trim() };
+    });
+    expect(seen.during.subject).toBe(seen.ink);
+    expect(seen.during.text).not.toBe(seen.ink);
+    expect(seen.during.frame).toBe('0px');
+    expect(seen.during.glyphs).toBe(0);
+  });
+
+  it('hides the tab bar until its command brings it back: then the tabs are words over the note\'s column, each as wide as its name, as written, grey, the one in front ink and underlined; no close button, and no tab in the sidebar', async function () {
     const seen = await browser.executeObsidian(async ({ app }) => {
       const files = app.vault.getMarkdownFiles().slice(0, 3);
       for (const [i, f] of files.entries()) await app.workspace.getLeaf(i ? 'tab' : false).openFile(f);
       await new Promise((r) => setTimeout(r, 500));
+      const strip = () => getComputedStyle(document.querySelector('.mod-root .workspace-tab-header-container')).display;
+      const hidden = strip();
+      app.commands.executeCommandById('design-redux:toggle-tab-bar');
+      await new Promise((r) => setTimeout(r, 500));
+      const glyph = (node) => { const range = document.createRange(); range.setStart(node, 0); range.setEnd(node, 1); return range.getBoundingClientRect(); };
+      const first = document.querySelector('.mod-root .workspace-tab-header .workspace-tab-header-inner-title');
+      const path = document.querySelector('.workspace-leaf.mod-active .cm-sizer .dr-note-place, .workspace-leaf.mod-active .cm-sizer .inline-title');
+      const over = path ? Math.round(glyph(first.firstChild).left - glyph(path.querySelector('.dr-note-folder') ? path.querySelector('.dr-note-folder').firstChild : path.firstChild).left) : null;
       const all = (s) => Array.from(document.querySelectorAll(s));
       const ink = getComputedStyle(document.body).getPropertyValue('--dr-ink').trim();
       const tabs = all('.mod-root .workspace-tab-header').map((h) => {
@@ -388,13 +443,18 @@ suite('Design Redux in Obsidian: the app', function () {
       probe.style.color = ink;
       const inkRgb = getComputedStyle(probe).color;
       probe.remove();
+      app.commands.executeCommandById('design-redux:toggle-tab-bar');
       return {
+        hidden,
+        over,
         tabs,
         inkRgb,
         closes: all('.mod-root .workspace-tab-header-inner-close-button').filter((c) => getComputedStyle(c).display !== 'none').length,
         sidebar: all('.mod-left-split .workspace-tab-header-container-inner').filter((c) => getComputedStyle(c).display !== 'none').length,
       };
     });
+    expect(seen.hidden).toBe('none');
+    expect(seen.over).toBe(0);
     expect(seen.tabs.length).toBeGreaterThanOrEqual(3);
     seen.tabs.forEach((t) => {
       expect(t.width).toBeGreaterThan(0);

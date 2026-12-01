@@ -28,6 +28,9 @@ export class Library extends Feature {
     const ws = this.app.workspace;
     const redraw = () => this.screens().forEach((s) => s.refresh());
     this.redrawOn(ws, ['design-redux:vault', 'design-redux:pick', 'design-redux:settings', 'file-open'], redraw);
+    // A new, empty tab shows the index, where the person asked for it.
+    this.listen(ws, 'layout-change', () => this.indexInNewTabs());
+    this.listen(ws, 'active-leaf-change', () => this.indexInNewTabs());
     // The tree follows the tab in front in the page: a folder's page or a note brought forward draws it again.
     this.listen(ws, 'active-leaf-change', (leaf) => leaf && leaf.getRoot && leaf.getRoot() === ws.rootSplit && this.screens().filter((s) => !s.opts.wide).forEach((s) => s.refresh()));
     // A note's properties show only in search and a filter's list: the tree and a folder's page are left be while one is typed.
@@ -113,19 +116,26 @@ export class Library extends Feature {
     return (leaf.view && leaf.view.screen) || null;
   }
 
-  /** Asks which property a folder's lists show before each name: one of its form's, or none. */
+  /** Asks which property a folder's lists show before each name: one of its form's, or none (its codes, where it has them, unless told none). */
   async besideNames(folder) {
-    const now = (this.settings.besideNames || {})[folder.path];
+    const kept = (this.settings.besideNames || {})[folder.path];
+    const now = kept !== undefined ? kept : this.plugin.index.notes(folder).some((n) => valuesOf(this.plugin.notes.get(n, 'code')).length) ? 'code' : '';
     const keys = this.plugin.index.form(folder).map((f) => f.key);
     const offered = (now ? ['Nothing'] : []).concat(keys.filter((k) => k !== now));
     if (!offered.length) return void new Notice('No property is on most of this folder’s notes yet.');
     const picked = await choose(this.app, offered, { placeholder: `Beside the names in ${folder.path === '/' ? 'the vault' : folder.name}…` });
     if (!picked) return;
     const all = Object.assign({}, this.settings.besideNames);
-    if (picked === 'Nothing') delete all[folder.path];
-    else all[folder.path] = picked;
+    all[folder.path] = picked === 'Nothing' ? '' : picked;
     this.settings.besideNames = all;
     await this.plugin.saveSettings();
+  }
+
+  /** Every empty tab in the page made the index, where the setting says so. */
+  indexInNewTabs() {
+    if (!this.settings.newTabIndex) return;
+    const ws = this.app.workspace;
+    ws.getLeavesOfType('empty').filter((l) => !l.getRoot || l.getRoot() === ws.rootSplit).forEach((leaf) => leaf.setViewState({ type: BROWSE_VIEW, active: leaf === ws.activeLeaf, state: { at: '/' } }));
   }
 
   /** Steps to the note before or after the open one in its folder. */
@@ -142,7 +152,8 @@ export class Library extends Feature {
     return [
       { id: 'open-library', name: 'Open library', run: () => this.openSidebar() },
       { id: 'browse-vault', name: 'Open index', run: () => this.browse(null) },
-      { id: 'search-library', name: 'Search the library', run: async () => { const leaf = await this.browse(null); if (leaf.view.screen) leaf.view.screen.search(''); } },
+      // Search fills the sidebar, as the design has it; Escape gives the tree back.
+      { id: 'search-library', name: 'Search the library', run: async () => { const leaf = await this.openSidebar(); const screen = leaf && leaf.view && leaf.view.screen; if (screen) screen.search(''); } },
       { id: 'reset-layout', name: 'Put the library back in place', run: async () => {
         this.app.workspace.detachLeavesOfType(LIBRARY_VIEW);
         await this.openSidebar();

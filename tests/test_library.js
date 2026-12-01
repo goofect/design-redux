@@ -207,26 +207,40 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.strictEqual(w.plugin.index.build(), built, 'the vault was walked again for a draw');
   });
 
-  await check('search: folders and notes by name, notes by a heading or a property; the last searches kept; a command, its field the page\'s', async () => {
+  await check('search: in the sidebar, folders and notes by name at once, then the notes whose text has the words, each with its line; the last searches kept; Escape gives the tree back', async () => {
     const w = await world(VAULT);
     const found = dr.searchLibrary(w.plugin, 'tab');
     assert.deepStrictEqual(found.notes.map((f) => f.path), ['Logic/Truth tables.md']);
-    assert.deepStrictEqual(dr.searchLibrary(w.plugin, 'miracles').inside.map((h) => [h.file.path, h.subpath]), [['Reading/Hume.md', '#Of miracles']]);
-    assert.deepStrictEqual(dr.searchLibrary(w.plugin, 'epistem').inside.map((h) => h.where), ['domain'], 'a hit says where, not the person\'s words');
     assert.deepStrictEqual(dr.searchLibrary(w.plugin, 'log').folders.map((f) => f.path), ['Logic']);
+    assert.deepStrictEqual((await dr.searchText(w.plugin, 'miracles')).map((h) => [h.file.path, h.words]), [['Reading/Hume.md', 'Of miracles']]);
+    assert.deepStrictEqual((await dr.searchText(w.plugin, 'epistem')).map((h) => h.words), ['domain: epistemology']);
     w.app.commands.executeCommandById('design-redux:search-library');
     await settle();
-    const p = w.app.workspace.getLeavesOfType('design-redux-browse')[0].view.screen;
-    const input = p.host.querySelector('input.dr-input');
+    const s = sidebar(w);
+    const input = s.host.querySelector('input.dr-input');
+    assert.ok(input, 'the search is not in the sidebar');
     input.value = 'week';
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
-    assert.deepStrictEqual(paths(p.host, '.dr-search-results .dr-row'), ['Logic/Week 2.md', 'Logic/Week 10.md']);
+    assert.deepStrictEqual(paths(s.host, '.dr-search-results .dr-row'), ['Logic/Week 2.md', 'Logic/Week 10.md']);
+    input.value = 'miracles';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
+    await settle();
+    const hit = s.host.querySelector('.dr-search-results .dr-row[data-path="Reading/Hume.md"]');
+    assert.deepStrictEqual([hit.querySelector('.dr-row-line').textContent, hit.querySelector('.dr-row-line-mark').textContent], ['Of miracles', 'miracles']);
+    input.value = 'nothing like it';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
+    await settle();
+    assert.strictEqual(s.host.querySelector('.dr-search-results .dr-state').textContent, 'No matches found.');
+    input.value = 'week';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
     key(input, 'Enter');
     await settle();
     assert.strictEqual(w.app.workspace.getActiveFile().path, 'Logic/Week 2.md');
     assert.deepStrictEqual(w.plugin.settings.recentSearches, ['week']);
-    key(p.host.querySelector('input.dr-input'), 'Escape');
-    assert.ok(!p.host.querySelector('input.dr-input') && p.body.querySelector('.dr-index'), 'the index did not come back');
+    key(s.host.querySelector('input.dr-input'), 'Escape');
+    assert.ok(!s.host.querySelector('input.dr-input') && s.host.querySelector('.dr-tree'), 'the tree did not come back');
   });
 
   await check('a folder\'s menu and a note\'s: every entry sectioned, pin, sort, rename, move and delete do what they say', async () => {
@@ -264,32 +278,37 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.ok(note.titles().includes('Add a property') && !note.titles().includes('Properties'), 'a note\'s menu holds more than Add a property under Properties');
   });
 
-  await check('a property beside the names: chosen from the folder\'s form in its menu, its value before each note\'s name in the folder\'s page and the index, grey; Nothing takes it away', async () => {
-    const w = await world(Object.assign({}, VAULT, { 'Codes/One.md': '---\ncode: AR-01\n---\n', 'Codes/Two.md': '---\ncode: AR-02\n---\n', 'Codes/Three.md': '' }));
+  await check('a property beside the names: a folder\'s codes before its notes\' names in its page and the index, grey, by themselves; another of its form\'s chosen in its menu, or Nothing', async () => {
+    const w = await world(Object.assign({}, VAULT, { 'Codes/One.md': '---\ncode: AR-01\nstatus: done\n---\n', 'Codes/Two.md': '---\ncode: AR-02\nstatus: draft\n---\n', 'Codes/Three.md': '' }));
     const codes = w.file('Codes');
     const pick = async (what) => {
-      const asking = w.app.commands.commands['design-redux:show-beside-names'];
       w.plugin.selection.pick(codes);
-      asking.checkCallback(false);
+      w.app.commands.commands['design-redux:show-beside-names'].checkCallback(false);
       await settle();
       const m = front();
       m.pick(m.getItems().find((i) => m.getItemText(i) === what));
       await settle();
     };
-    await pick('code');
-    assert.deepStrictEqual(w.plugin.settings.besideNames, { Codes: 'code' });
     const p = await page(w, codes);
     await settle();
-    const list = p.host.querySelector('.dr-rows');
-    assert.ok(list.classList.contains('dr-beside'));
-    assert.deepStrictEqual(Array.from(list.querySelectorAll('.dr-row')).map((r) => [r.querySelector('.dr-row-beside').textContent, r.querySelector('.dr-row-name').textContent]), [['AR-01', 'One'], ['', 'Three'], ['AR-02', 'Two']]);
+    const shown = () => Array.from(p.host.querySelectorAll('.dr-rows .dr-row')).map((r) => [(r.querySelector('.dr-row-beside') || {}).textContent, r.querySelector('.dr-row-name').textContent]);
+    assert.ok(p.host.querySelector('.dr-rows').classList.contains('dr-beside'));
+    assert.deepStrictEqual(shown(), [['AR-01', 'One'], ['', 'Three'], ['AR-02', 'Two']]);
+    await pick('status');
+    assert.deepStrictEqual(w.plugin.settings.besideNames, { Codes: 'status' });
+    assert.deepStrictEqual(shown(), [['done', 'One'], ['', 'Three'], ['draft', 'Two']]);
+    await pick('Nothing');
+    assert.deepStrictEqual(w.plugin.settings.besideNames, { Codes: '' });
+    assert.deepStrictEqual(shown(), [[undefined, 'One'], [undefined, 'Three'], [undefined, 'Two']]);
+    // The index: coded notes first, by their code, then the rest by name, dates newest first; a folder's codes before them.
+    w.plugin.settings.besideNames = {};
     p.go(null);
     await settle();
     const section = Array.from(p.body.querySelectorAll('.dr-index > section')).find((sec) => sec.querySelector('h2').textContent === 'Codes/');
-    assert.deepStrictEqual(Array.from(section.querySelectorAll('.dr-row-beside')).map((b) => b.textContent), ['AR-01', '', 'AR-02']);
-    assert.ok(!p.body.querySelector('.dr-index > section:first-child .dr-row-beside'), 'a property beside the names in a folder that shows none');
-    await pick('Nothing');
-    assert.deepStrictEqual(w.plugin.settings.besideNames, {});
+    assert.deepStrictEqual(Array.from(section.querySelectorAll('.dr-row')).map((r) => [r.querySelector('.dr-row-beside').textContent, r.querySelector('.dr-row-name').textContent]), [['AR-01', 'One'], ['AR-02', 'Two'], ['', 'Three']]);
+    assert.ok(!p.body.querySelector('.dr-index > section:first-child .dr-row-beside'), 'a code column in a folder with no codes');
+    const j = await world({ 'J/2026-11-25.md': '', 'J/2026-11-30.md': '', 'J/Plan.md': '', 'J/Coded.md': '---\ncode: JN-02\n---\n', 'J/First.md': '---\ncode: JN-01\n---\n' });
+    assert.deepStrictEqual(dr.indexOrder(j.plugin, j.plugin.index.notes(j.file('J'))).map((f) => f.basename), ['First', 'Coded', '2026-11-30', '2026-11-25', 'Plan']);
   });
 
   await check('dropping a note on a folder moves it there, with an Undo', async () => {

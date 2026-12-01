@@ -54,6 +54,16 @@
   color: var(--dr-error);
 }
 
+/* A line under a row's name: what the row was found by, grey, the words it was found by ink. */
+.dr-row-line {
+  grid-column: 1 / -1;
+  color: var(--dr-muted);
+}
+
+.dr-row-line-mark {
+  color: var(--dr-ink);
+}
+
 /* ---- A property: its name grey, its value beside it. ---- */
 .dr-prop {
   display: grid;

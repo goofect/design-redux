@@ -92,10 +92,10 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     const w = await world({ 'Logic/A.md': '---\nstatus: draft\ndomain: [logic, proof]\n---\n', 'Loose.md': '' });
     const view = await open(w, 'Logic/A.md');
     await w.plugin.saveSettings();
-    const names = { 'dr-note-place': 'folder', 'inline-title': 'title', 'dr-note-head': 'head', 'metadata-container': 'properties', 'cm-contentContainer': 'text' };
+    const names = { 'dr-note-place': 'folder', 'inline-title': 'title', 'dr-note-head': 'head', 'metadata-container': 'properties', 'cm-contentContainer': 'text', 'dr-note-foot': 'foot' };
     const order = (sel) => Array.from(view.contentEl.querySelector(sel).children).map((c) => names[Array.from(c.classList).find((k) => names[k])] || '?');
     // Editing and reading alike, so it all scrolls with the text: folder, title, the head, then the text.
-    assert.deepStrictEqual(order('.cm-sizer'), ['folder', 'title', 'head', 'text']);
+    assert.deepStrictEqual(order('.cm-sizer'), ['folder', 'title', 'head', 'text', 'foot']);
     assert.deepStrictEqual(order('.mod-header'), ['folder', 'title', 'head']);
     assert.ok(!Array.from(view.contentEl.children).some((c) => c.classList.contains('dr-note-head')), 'a head left at the top of the pane');
     // Obsidian's own properties under the title come before the head, so the pages stay right over the text.
@@ -104,7 +104,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     props.className = 'metadata-container';
     sizer.insertBefore(props, sizer.querySelector('.inline-title').nextSibling);
     feature(w, 'NotePage').draw(view);
-    assert.deepStrictEqual(order('.cm-sizer'), ['folder', 'title', 'properties', 'head', 'text']);
+    assert.deepStrictEqual(order('.cm-sizer'), ['folder', 'title', 'properties', 'head', 'text', 'foot']);
     const head = view.contentEl.querySelector('.dr-note-head');
     // The note's header under its title: its properties a section, its pages a navigation, each named; the folder over the title a navigation.
     assert.deepStrictEqual([head.tagName, head.querySelector('.dr-note-props').tagName, head.querySelector('.dr-note-pages').tagName, view.contentEl.querySelector('.dr-note-place').tagName], ['HEADER', 'SECTION', 'NAV', 'NAV']);
@@ -143,26 +143,37 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.strictEqual(w.plugin.selection.folder.path, 'Logic');
   });
 
-  await check('the note\'s path, every folder down to it, before the title; at its foot the notes that link to it, folder and name, pressed they open; none, no foot', async () => {
-    const w = await world({ 'Logic/Sets/A.md': 'x', 'Reading/B.md': 'See [[A]].', 'C.md': '[[A]] too', 'Logic/D.md': '' });
+  await check('the note\'s path, every folder down to it, before the title; at its foot its linked mentions, each its name and the line that links, pressed it opens; the unlinked folded, found once unfolded', async () => {
+    const w = await world({ 'Logic/Sets/A.md': 'x', 'Reading/B.md': '# Notes\n- See [[A|the set]] for **more**.', 'C.md': '[[A]] too', 'Logic/D.md': 'Nothing here.', 'E.md': 'A second mention of A, unlinked.\n', 'F.md': 'Alpha and Aleph, no mention.' });
     const view = await open(w, 'Logic/Sets/A.md');
     await settle();
     const place = view.contentEl.querySelector('.cm-sizer > .dr-note-place');
     assert.deepStrictEqual(Array.from(place.children).filter((c) => !c.classList.contains('dr-unseen')).map((c) => c.textContent), ['Logic', '/', 'Sets', '/']);
-    // Under the text, in each place the note is laid out: a label, then each note that links here, by name.
+    // Under the text, in each place the note is laid out: a region, its label, then each note that links here, its line under it.
     const foot = view.contentEl.querySelector('.cm-sizer > .dr-note-foot');
     assert.ok(foot && foot.previousElementSibling.classList.contains('cm-contentContainer'), 'the foot is not after the text');
     assert.ok(view.contentEl.querySelector('.mod-footer > .dr-note-foot'), 'no foot in reading view');
-    assert.strictEqual(foot.querySelector('.dr-section').textContent, 'Linked from');
-    assert.strictEqual(w.doc.getElementById(foot.getAttribute('aria-labelledby')), foot.querySelector('.dr-section'), 'the foot is no region named by its heading');
-    assert.deepStrictEqual(Array.from(foot.querySelectorAll('.dr-row')).map((r) => [r.dataset.path, r.querySelector('.dr-row-name').textContent, (r.querySelector('.dr-row-end') || {}).textContent]), [['Reading/B.md', 'B', 'Reading/'], ['C.md', 'C', undefined]]);
-    foot.querySelector('.dr-row[data-path="Reading/B.md"]').click();
+    assert.strictEqual(w.doc.getElementById(foot.getAttribute('aria-labelledby')).textContent, 'Mentions');
+    assert.strictEqual(foot.querySelector('.dr-section').textContent, 'Linked mentions');
+    const lines = (host) => Array.from(host.querySelectorAll('.dr-row')).map((r) => [r.dataset.path, r.querySelector('.dr-row-name').textContent, (r.querySelector('.dr-row-line') || {}).textContent, (r.querySelector('.dr-row-line-mark') || {}).textContent]);
+    assert.deepStrictEqual(lines(foot), [['Reading/B.md', 'B', 'See the set for more.', 'the set'], ['C.md', 'C', 'A too', 'A']]);
+    // Unlinked mentions: folded; unfolded, the notes that name it without a link (a whole word, not part of one).
+    const toggle = foot.querySelector('.dr-mentions-toggle');
+    assert.deepStrictEqual([toggle.textContent, toggle.getAttribute('aria-expanded')], ['Unlinked mentions', 'false']);
+    toggle.click();
+    await settle();
+    const again = view.contentEl.querySelector('.cm-sizer > .dr-note-foot');
+    assert.strictEqual(again.querySelector('.dr-mentions-toggle').getAttribute('aria-expanded'), 'true');
+    assert.deepStrictEqual(lines(again.querySelector('.dr-mentions:last-of-type')), [['E.md', 'E', 'A second mention of A, unlinked.', 'A']], 'not E alone (D names none, F only words that start with A, B and C link)');
+    again.querySelector('.dr-row[data-path="Reading/B.md"]').click();
     await settle();
     assert.strictEqual(w.app.workspace.getActiveFile().path, 'Reading/B.md');
-    // A link taken away: the foot goes with the last of them.
+    // A note nothing links to: no label, no list; the unlinked still to unfold.
     const d = await open(w, 'Logic/D.md');
     await settle();
-    assert.ok(!d.contentEl.querySelector('.dr-note-foot'), 'a foot on a note nothing links to');
+    const none = d.contentEl.querySelector('.cm-sizer > .dr-note-foot');
+    assert.ok(!none.querySelector('.dr-section, .dr-rows') && none.querySelector('.dr-mentions-toggle'));
+    assert.deepStrictEqual([dr.lineWords('1. **Bold** [[X/Y]] and [t](u)'), dr.mentionIn('---\na: A\n---\n[[A]] only\nsee A here', ['A'])], ['Bold Y and t', { words: 'see A here', name: 'A' }]);
     w.plugin.settings.notePage = false;
     await w.plugin.saveSettings();
     assert.ok(!w.doc.querySelector('.dr-note-foot'), 'the foot was left behind');

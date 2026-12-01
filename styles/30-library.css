@@ -30,13 +30,17 @@
   min-height: 0;
 }
 
-/* Its first line on the line of a note's path beside it (under the tabs, as Obsidian sets a note's), its words three
-   units in. */
+/* Its words three units in; its first line on the line of a note's path beside it (under the tabs, as Obsidian sets a
+   note's; with the look, 42-workspace). In the sidebar, under its own head, six units down. */
 .dr-library-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: calc(3 * var(--dr-u)) var(--dr-u) var(--dr-gutter);
+}
+
+.dr-library > nav.dr-pane > .dr-library-body {
+  padding-top: 0;
 }
 
 /* Rows in a pane: names, one to a line, three units high. */
@@ -45,9 +49,24 @@
   padding: 0;
 }
 
-/* The search field, when the command asks for it. */
+/* The search field, when the command asks for it: three units over what it finds. */
 .dr-search {
-  padding: 0 0 var(--dr-u);
+  padding: 0 0 calc(3 * var(--dr-u));
+}
+
+/* What it finds: a grey list, as the tree, the open note ink; each match two units from the next, its line under it. */
+.dr-search-list {
+  row-gap: var(--dr-gutter);
+}
+
+.dr-search-list > .dr-row {
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--dr-muted);
+}
+
+.dr-search-list > .dr-row[aria-current] > .dr-row-name {
+  color: var(--dr-ink);
+  text-decoration: none;
 }
 
 /* ---- The tree: names, each level a unit in; a slash after one that holds more; grey but the one open, as a catalogue's sections. ---- */

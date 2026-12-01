@@ -10,7 +10,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Keymap, TFile, TFolder } from 'obsidian';
-import { clear, el, nameRegion } from '../core/dom.js';
+import { clear, el, menuSubject, nameRegion } from '../core/dom.js';
 import { headRow } from '../ui/head.js';
 import { rove } from '../ui/keys.js';
 import { drawFolderPage, drawIndex } from './contents.js';
@@ -155,7 +155,13 @@ export class LibraryScreen {
     });
     nameRegion(pane, side ? 'Library' : name);
     enableDrop(this, this.body);
+    if (this.menuOn) this.rowsOf(this.menuOn).forEach((node) => node.classList.add('dr-menu-subject'));
     this.keepPlace(hadFocus);
+  }
+
+  /** The rows drawn for a path. */
+  rowsOf(path) {
+    return Array.from(this.host.querySelectorAll('.dr-row[data-path]')).filter((node) => node.dataset.path === path);
   }
 
   /** One Tab stop a list in what was drawn; `selector` is what the arrows move among. */
@@ -180,6 +186,10 @@ export class LibraryScreen {
     if (!entry) return;
     event.preventDefault();
     this.pick(entry);
-    showMenu(entry instanceof TFolder ? folderMenu(this.plugin, entry, this) : noteMenu(this.plugin, entry), event);
+    const menu = entry instanceof TFolder ? folderMenu(this.plugin, entry, this) : noteMenu(this.plugin, entry);
+    // Its subject marked by its path: picking it draws the lists again, and every drawing marks it while the menu is open.
+    this.menuOn = entry.path;
+    menuSubject(menu, this.host.ownerDocument, () => this.rowsOf(entry.path), () => { if (this.menuOn === entry.path) this.menuOn = null; });
+    showMenu(menu, event);
   }
 }

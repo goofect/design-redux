@@ -106,14 +106,20 @@
   gap: var(--dr-u);
 }
 
-/* Under the text: the notes that link here, under their label, as the ledger's rows: the folder grey in the names'
-   column, the note's name ink beside it. */
+/* Under the text: the notes that mention it, under their label: each its name, ink, and under it the line that names
+   it, grey, the naming words ink. Then the unlinked ones' label, a word that unfolds them. */
 .dr-note-foot {
   display: grid;
+  justify-items: start;
   gap: 0;
-  margin: calc(3 * var(--dr-u)) 0;
+  margin: calc(3 * var(--dr-u)) 0 0; /* under it, the note's own margin: a short note never scrolls for it */
   padding-top: calc(3 * var(--dr-u));
+  line-height: var(--dr-line-loose);
   background: none;
+}
+
+.dr-note-foot > .dr-rows {
+  justify-self: stretch;
 }
 
 .dr-note-foot .dr-section {
@@ -123,20 +129,35 @@
 }
 
 .dr-note-foot .dr-row {
-  grid-template-columns: calc(14 * var(--dr-u)) minmax(0, 1fr);
-  column-gap: var(--dr-gutter);
+  grid-template-columns: minmax(0, 1fr);
   min-height: calc(3 * var(--dr-u));
   padding: 0;
   line-height: var(--dr-line-loose);
 }
 
-.dr-note-foot .dr-row-end {
-  grid-row: 1;
-  grid-column: 1;
+/* In the editor, lifted over the room it leaves past the text's end (--dr-past-end, measured by the script), so it
+   stands under the text as it does in reading view; drawn over that room, it takes the pointer there. */
+.dr-note-foot {
+  --dr-past-end: 0px; /* reading view leaves none */
+  position: relative;
+  margin-top: calc(3 * var(--dr-u) - var(--dr-past-end));
 }
 
-.dr-note-foot .dr-row-name {
-  grid-column: 2;
+/* The unlinked mentions' label: a label the plugin writes, grey, pressed it unfolds them. */
+.dr-mentions-toggle {
+  min-height: calc(3 * var(--dr-u));
+  margin-top: var(--dr-u);
+  color: var(--dr-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--dr-tracking);
+  cursor: pointer;
+}
+
+@media (any-hover: hover) {
+  .dr-mentions-toggle:hover {
+    text-decoration: underline;
+    text-underline-offset: var(--dr-ring);
+  }
 }
 
 /* A block of another page, in reading view. The class is the plugin's, put on the block as it is drawn. */

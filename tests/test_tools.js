@@ -90,6 +90,32 @@ const VAULT = {
     assert.deepStrictEqual(Object.keys(props(w, 'Logic/B.md')), ['Status'], 'a second spelling of the name written beside the note\'s own');
   });
 
+  await check('a code assigned: the next in its folder, as many figures, written to the note\'s code with an Undo; a folder with none asked its prefix; never one a note has: its menu entry grey, saying which', async () => {
+    const w = await world({ 'Arch/A.md': '---\ncode: AR-04\n---\n', 'Arch/B.md': '---\ncode: AR-1\n---\n', 'Arch/New.md': '', 'Journal/Day.md': '' });
+    const tools = feature(w, 'PropertyTools');
+    assert.deepStrictEqual([dr.readCode('ar-07'), dr.readCode('AR 7'), dr.nextCode([{ prefix: 'AR', n: 4, width: 2 }, { prefix: 'AR', n: 1, width: 1 }]), dr.prefixFor('Journal')], [{ prefix: 'AR', n: 7, width: 2 }, null, 'AR-05', 'JO']);
+    assert.strictEqual(await tools.assignCode(w.file('Arch/New.md')), 'AR-05');
+    assert.strictEqual(props(w, 'Arch/New.md').code, 'AR-05');
+    assert.ok(obsidian.Notice.log.some((m) => String(m).startsWith('AR-05 written to New.')), obsidian.Notice.log.slice(-1)[0]);
+    assert.strictEqual(await tools.assignCode(w.file('Arch/A.md')), null, 'a code written over one');
+    assert.strictEqual(props(w, 'Arch/A.md').code, 'AR-04');
+    // A folder with none: its prefix asked, the first code its.
+    const first = tools.assignCode(w.file('Journal/Day.md'));
+    await settle();
+    const m = front();
+    assert.strictEqual(m.contentEl.querySelector('input').value, 'JO');
+    m.contentEl.querySelector('input').value = 'jn';
+    m.contentEl.querySelector('.dr-sheet-actions > .dr-button:last-child').click();
+    assert.strictEqual(await first, 'JN-01');
+    // From the palette only where it can be done; in a coded note's menu, grey, with which code it has.
+    await w.app.workspace.getLeaf().openFile(w.file('Arch/A.md'));
+    assert.strictEqual(w.app.commands.commands['design-redux:assign-code'].checkCallback(true), false);
+    const menu = dr.noteMenu(w.plugin, w.file('Arch/A.md'));
+    const item = menu.items.find((i) => (i.title.textContent || i.title) && String(i.title.textContent || i.title).startsWith('Assign code'));
+    assert.ok(item && item.disabled, 'the entry is not grey on a coded note');
+    assert.strictEqual(item.title.textContent, 'Assign codeHas AR-04');
+  });
+
   await check('rename a tag everywhere: in properties and text, nested ones too, not in code or a longer tag; one Undo puts the text back', async () => {
     const w = await world(VAULT);
     const tools = feature(w, 'PropertyTools');

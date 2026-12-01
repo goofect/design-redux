@@ -126,3 +126,14 @@ export function codeLines(lines) {
   });
   return out;
 }
+
+/** A line of Markdown as its words read: links as their words, marks and a list's or heading's marker taken off. */
+export function lineWords(line) {
+  return String(line)
+    .replace(/^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+/, '')
+    .replace(/!?\[\[([^\]|#]+)(?:#[^\]|]*)?\|([^\]]*)\]\]/g, '$2')
+    .replace(/!?\[\[([^\]|#]+)(?:#[^\]|]*)?\]\]/g, (m, to) => to.split('/').pop())
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|\*|_|`|==|~~)/g, '')
+    .trim();
+}

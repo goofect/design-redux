@@ -2,7 +2,9 @@
 /* Actions: what can be done, written once                             */
 /*                                                                     */
 /* A feature lists what it can do as { id, name, on, when(ctx),        */
-/* run(ctx), menu, section }. `on` says what it acts on, and so where  */
+/* disabled(ctx), run(ctx), menu, section }. `disabled` says why it    */
+/* can't be done here: the palette leaves it out, a menu shows it grey */
+/* with the words why under it. `on` says what it acts on, and so where */
 /* it is offered:                                                      */
 /*   app     nothing in particular: ctx {}                             */
 /*   note    the note open: { file }                                   */
@@ -76,11 +78,21 @@ export function actionCommand(plugin, action) {
     ...(action.hotkeys ? { hotkeys: action.hotkeys } : {}),
     checkCallback: (checking) => {
       const ctx = actionContext(plugin, action);
-      if (!applies(action, ctx)) return false;
+      if (!applies(action, ctx) || (action.disabled && action.disabled(ctx))) return false;
       if (!checking) action.run(ctx);
       return true;
     },
   };
+}
+
+/** An entry's words over the words that say why it can't be done here, as one title. */
+function twoLines(title, why) {
+  const words = activeDocument.createDocumentFragment();
+  [title, why].forEach((text, i) => {
+    if (i) words.appendChild(activeDocument.createElement('br'));
+    words.appendChild(activeDocument.createTextNode(text));
+  });
+  return words;
 }
 
 /** A menu entry's own menu, where Obsidian gives one (not public, so behind a check); null where it doesn't. */
@@ -100,7 +112,10 @@ export const GROUP_ICONS = { Properties: 'list', 'Open as': 'layout-grid', Share
 export function addActionItems(menu, actions, on, ctx, section = 'action') {
   const apply = actions.filter((a) => (a.on || 'app') === on && a.menu !== false && !(a.feature && a.feature.on === false) && applies(a, ctx));
   const dress = (item, action, before = '') => {
-    item.setTitle(before + (typeof action.menu === 'string' ? action.menu : action.name)).setSection(action.section || section);
+    const title = before + (typeof action.menu === 'string' ? action.menu : action.name);
+    const why = action.disabled ? action.disabled(ctx) : null;
+    item.setTitle(why ? twoLines(title, why) : title).setSection(action.section || section);
+    if (why && typeof item.setDisabled === 'function') item.setDisabled(true);
     if (action.icon) item.setIcon(action.icon);
     if (action.danger && typeof item.setWarning === 'function') item.setWarning(true);
     if (action.checked && typeof item.setChecked === 'function') item.setChecked(!!action.checked(ctx));

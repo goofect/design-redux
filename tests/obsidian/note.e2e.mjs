@@ -78,6 +78,33 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(seen.map((r) => !!r && lined(r))).toEqual([true, true, true, true, true, true]);
   });
 
+  it('draws a note\'s mentions right under its text in the editor, as in reading view: each linking note with the line that links, the unlinked folded; a short note does not scroll for them', async function () {
+    const seen = await browser.executeObsidian(async ({ app }) => {
+      const at = `Mentioned ${Date.now()}`;
+      await app.vault.create(`Politics/${at}.md`, 'A short note.\n');
+      await app.vault.create(`Politics/${at} source.md`, `Read [[${at}]] first.\n`);
+      await new Promise((r) => setTimeout(r, 800));
+      await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(`Politics/${at}.md`), { state: { mode: 'source', source: false } });
+      await new Promise((r) => setTimeout(r, 1500));
+      const leaf = document.querySelector('.workspace-leaf.mod-active');
+      const foot = leaf.querySelector('.cm-sizer > .dr-note-foot');
+      const lines = Array.from(leaf.querySelectorAll('.cm-content > .cm-line')).filter((l) => l.textContent.trim());
+      const scroller = leaf.querySelector('.cm-scroller');
+      return {
+        gap: foot ? Math.round(foot.getBoundingClientRect().top - lines[lines.length - 1].getBoundingClientRect().bottom) : null,
+        rows: foot ? Array.from(foot.querySelectorAll('.dr-row')).map((r) => [r.querySelector('.dr-row-name').textContent, (r.querySelector('.dr-row-line') || {}).textContent, (r.querySelector('.dr-row-line-mark') || {}).textContent]) : null,
+        unlinked: foot ? (foot.querySelector('.dr-mentions-toggle') || {}).textContent : null,
+        scrolls: scroller.scrollHeight > scroller.clientHeight + 1,
+        at,
+      };
+    });
+    expect(seen.gap).toBeGreaterThanOrEqual(0);
+    expect(seen.gap).toBeLessThanOrEqual(72);
+    expect(seen.rows).toEqual([[`${seen.at} source`, `Read ${seen.at} first.`, seen.at]]);
+    expect(seen.unlinked).toBe('Unlinked mentions');
+    expect(seen.scrolls).toBe(false);
+  });
+
   it('shows many page tabs whole: one the edge would cut is not drawn, and an ellipsis stands there', async function () {
     const text = Array.from({ length: 12 }, (_, i) => `%%page: Exercises for week ${i + 1}%%\nText ${i + 1}.`).join('\n');
     await browser.executeObsidian(async ({ app }, text) => {

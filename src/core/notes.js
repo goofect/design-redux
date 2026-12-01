@@ -72,6 +72,12 @@ export function typeFault(type, value) {
   return fits ? null : `not ${KIND_WORDS[type]}`;
 }
 
+/** A code as a catalogue writes it, "AR-04": its prefix, its number and how many figures it has; null for anything else. */
+export function readCode(value) {
+  const m = /^\s*([A-Za-z]{1,6})-(\d{1,6})\s*$/.exec(valuesOf(value)[0] || '');
+  return m ? { prefix: m[1].toUpperCase(), n: Number(m[2]), width: m[2].length } : null;
+}
+
 /** A value as a list of plain strings: "a", ["a", "b"], "[[a]]" all read. */
 export function valuesOf(value) {
   if (blank(value)) return [];

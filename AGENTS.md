@@ -42,11 +42,15 @@ something away.
    front in the page (a folder's page, or the open note's folder)
    unfolded, its folders then its notes; nothing else.
    The vault's page is the index: its folders side by side, each its name
-   over its notes. A folder's page is its path, then only the notes
-   directly in it; its subfolders live in the tree. A note shows its path
-   and title on one line, under them its properties as a ledger (rows, name
-   grey, value ink, edited where they stand), its text, and at its foot the
-   notes that link to it. The ledger is the one place properties are shown:
+   over its notes, coded ones first by their code, dates newest first. A
+   folder's page is its path, then only the notes directly in it; its
+   subfolders live in the tree. Where notes have a code, it stands before
+   each name, grey, as a catalogue's. Search fills the sidebar, each
+   match with its line. A note shows its path and title on one line, under
+   them its properties as a ledger (rows, name grey, value ink, edited
+   where they stand), its text, headings at the body's size, and at its
+   foot its linked mentions, each with the line that links, the unlinked
+   folded under them. The ledger is the one place properties are shown:
    the note's own as written, then those of its folder's form it lacks,
    empty, to fill. A folder's form is what most of its notes have, learned
    from them, never set: no schema, default, rule or list to keep. All that
@@ -71,24 +75,28 @@ something away.
 7. **Say it with characters before glyphs.** A folder that holds more ends in
    a slash ("Politics/"). Where a word or a character will do, no icon. The
    plugin's few glyphs are for tools that have no plain word (a map's fit,
-   zoom, fold). One place has both: a menu. Each of the plugin's entries in
-   one has its words and an icon from Obsidian's own set, as Obsidian's
-   entries beside it do; kin go under one entry that opens them (HTML,
-   Table, Properties, Share), so a menu stays short.
+   zoom, fold). A menu is words on the ground, no frame, its groups parted
+   by space; each of the plugin's entries still carries an icon from
+   Obsidian's own set, as Obsidian's entries do, which the look hides; kin
+   go under one entry that opens them (HTML, Table, Properties, Share), so
+   a menu stays short. While a menu is open, everything but the thing it
+   is open on is grey.
 8. **No buttons at rest.** The library's panes show none, and the sidebar
    has no head; Obsidian's settings are Cmd-, and the palette's. Everything
    else is in the command palette and Obsidian's own menus. Search is a
    command, not a field.
 9. **One cue per state.** Hover underlines. Focus is a 2px ink outline. Open
    or picked is black where its list is grey (in the tree, the path, the
-   palette), or underlined where its list is black. Disabled is grey. No
-   fills.
+   palette), or underlined where its list is black. Disabled is grey, with
+   the words why under it. No fills.
 10. **The panes are the whole window.** With the look on, Obsidian's chrome
-    goes: ribbons, the right sidebar, the status bar, view headers, the
-    sidebar's tab. The main area's tabs stay, as a row of names like the
-    tree's: grey, the one in front ink and underlined, each as wide as its
-    name; no box, icon, close button or +. The look off puts it all back. Hide, never
-    move or remove Obsidian's own nodes.
+    goes: the right sidebar and the sidebar's tab for good; the ribbon,
+    the tab bar, the status bar, view headers and panes' toolbars until a
+    command brings each back. Every first line stands six units down. The
+    tab bar, brought back, is a row of names over the note's column: grey,
+    the one in front ink and underlined, each as wide as its name; no box,
+    icon, close button or +. The look off puts it all back; one command
+    turns it off and on. Hide, never move or remove Obsidian's own nodes.
 11. **Fast and still.** No motion, no transitions, no carousels; draw from
     the index, never walk the vault for a screen; one redraw for many
     changes.

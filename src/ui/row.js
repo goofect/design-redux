@@ -86,3 +86,13 @@ export function disclosure(parent, opts) {
   el(el(node, 'summary', 'dr-section'), 'span', 'dr-section-name dr-muted', opts.title);
   return node;
 }
+
+/** A line of words under a row's name, grey, the words `marked` ink where they first stand in it. */
+export function rowLine(host, words, marked) {
+  const line = el(host, 'span', 'dr-row-line dr-muted');
+  const at = marked ? words.toLowerCase().indexOf(marked.toLowerCase()) : -1;
+  if (at < 0) return void (line.textContent = words);
+  line.appendChild(line.ownerDocument.createTextNode(words.slice(0, at)));
+  el(line, 'span', 'dr-row-line-mark', words.slice(at, at + marked.length));
+  line.appendChild(line.ownerDocument.createTextNode(words.slice(at + marked.length)));
+}
