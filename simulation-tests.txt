@@ -1,0 +1,15 @@
+pass  test_backup.js         1.4s  backup: 13 passed
+pass  test_contract.js       1.0s  contract: 109 commands (37 of the old plugin's), 7 views, 22 settings, 30 features; budgets kept
+pass  test_core.js           1.0s  core: 14 passed
+pass  test_design.js         0.8s  design: 5 passed
+pass  test_folders.js        1.1s  folders: 4 passed
+pass  test_glyphs.js         0.3s  glyphs: 7 glyphs keep the grammar (5 checks)
+pass  test_html.js           2.4s  html: 39 passed
+pass  test_library.js        3.6s  library: 17 passed
+pass  test_note.js           3.7s  note: 27 passed
+pass  test_reset.js          1.0s  reset: 10 passed
+pass  test_tokens.js         0.1s  tokens: 14 parts keep the design's rules; the palette measures up (7 checks)
+pass  test_tools.js          2.4s  tools: 12 passed
+pass  test_ui.js             0.9s  ui: 11 passed
+
+13 of 13 suites passed in 5.4s
