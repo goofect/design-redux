@@ -80,11 +80,18 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.deepStrictEqual([words('.dr-side-before .dr-row-name'), words('.dr-side-open .dr-row-name'), words('.dr-side-after .dr-row-name')], [[], ['Logic/'], []]);
     assert.ok(s.host.querySelector('.dr-side-inside') && !s.host.querySelector('.dr-side-box'), 'not inside');
     assert.deepStrictEqual(paths(s.host, '.dr-side-inside .dr-row'), ['Logic/Sets', 'Logic/Truth tables.md', 'Logic/Validity.md', 'Logic/Week 2.md', 'Logic/Week 10.md']);
+    // A note of its own opened: still inside, the note marked.
+    s.host.querySelector('.dr-side-inside .dr-row[data-path="Logic/Validity.md"]').click();
+    await settle();
+    await new Promise((r) => setTimeout(r, 5));
+    await settle();
+    assert.ok(s.host.querySelector('.dr-side-inside'), 'a note opened inside a folder took the sidebar out of it');
+    assert.strictEqual(s.host.querySelector('.dr-row[data-path="Logic/Validity.md"]').getAttribute('aria-current'), 'page');
     // Its name pressed again: out to its level, it open there, the rest around it.
     s.host.querySelector('.dr-row.dr-side-open').click();
     await settle();
     assert.deepStrictEqual([words('.dr-side-before .dr-row-name'), words('.dr-side-open .dr-row-name'), words('.dr-side-after .dr-row-name')], [['Inbox/'], ['Logic/'], ['Reading/']]);
-    assert.strictEqual(s.host.querySelector('.dr-row[data-path="Reading"]').getAttribute('aria-current'), 'location');
+    assert.strictEqual(s.host.querySelector('.dr-side-box .dr-row[data-path="Logic/Validity.md"]').getAttribute('aria-current'), 'page');
     // A folder in its box: inside that; out, its level with ".." over it, back up to Logic.
     s.host.querySelector('.dr-side-box .dr-row[data-path="Logic/Sets"]').click();
     await settle();

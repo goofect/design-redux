@@ -50,8 +50,10 @@ export function drawTree(screen, host) {
   const frontKey = front.note ? front.note.path : front.folder ? `${front.folder.path}/` : '';
   if (screen.sideFront !== frontKey) {
     screen.sideFront = frontKey;
-    screen.sideAt = front.folder ? front.folder.path : '/';
-    screen.sideIn = false;
+    const at = front.folder ? front.folder.path : '/';
+    // Inside a folder, a note of its own opened keeps it inside; anything else comes out to its level.
+    screen.sideIn = !!screen.sideIn && at === screen.sideAt;
+    screen.sideAt = at;
     screen.sideFilter = null;
     screen.sideReveal = true;
   }
