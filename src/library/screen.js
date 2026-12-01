@@ -117,6 +117,17 @@ export class LibraryScreen {
   }
 
   /** Asks for a redraw; many asks in one turn are one redraw. */
+  /** Walks the sidebar to the level `entry` stands in, its row in focus. */
+  reveal(entry) {
+    const parent = entry.parent;
+    this.sideAt = parent && parent.path !== '/' ? parent.path : '/';
+    this.sideIn = false;
+    this.sideFilter = null;
+    this.sideReveal = true;
+    this.sideFocus = entry.path;
+    this.refresh();
+  }
+
   refresh() {
     if (this.pending) return;
     this.pending = true;

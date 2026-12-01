@@ -10,7 +10,7 @@
 /*   note    the note open: { file }                                   */
 /*   file    the file open, of any kind: { file }                      */
 /*   editor  the note being written in: { file, editor, view }         */
-/*   folder  the folder open or picked, or the open note's: { folder } */
+/*   folder  the folder open or picked, the open note's, or the top    */
 /*   property one of a note's properties, its row in the ledger (from  */
 /*           the palette, the row the keys are on): { file, key,       */
 /*           value, present (the note has it, not only its folder) }   */

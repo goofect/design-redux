@@ -81,13 +81,13 @@ export class DesignRedux extends Plugin {
     return screen;
   }
 
-  /** The folder an action on a folder means: the one picked, else the one open, else the open note's. */
+  /** The folder an action on a folder means: the one picked, else the one open, else the open note's, else the vault's top. */
   currentFolder() {
     const picked = this.selection.item;
     if (picked instanceof TFolder) return picked;
     if (this.selection.folder) return this.selection.folder;
     const file = this.app.workspace.getActiveFile();
-    return file && file.parent ? file.parent : null;
+    return file && file.parent ? file.parent : this.app.vault.getRoot();
   }
 
   /** Keeps the index, the pick and the path-keyed settings true to the vault. */

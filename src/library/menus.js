@@ -75,15 +75,19 @@ function reorganise(menu, plugin, target) {
   entry(menu, target instanceof TFolder ? 'Delete folder' : 'Delete note', 'trash-2', () => deleteEntry(plugin, target), 'danger', (item) => typeof item.setWarning === 'function' && item.setWarning(true));
 }
 
+/** Asks a new folder's name, makes it in `folder`, and shows it where it stands in the sidebar. */
+export async function makeFolder(plugin, folder) {
+  const name = await ask(plugin.app, { title: 'New folder', placeholder: 'Untitled', action: 'Make folder' });
+  const made = name ? await plugin.files.newFolder(folder, name) : null;
+  if (made) plugin.app.workspace.trigger('design-redux:reveal', made);
+  return made;
+}
+
 export function folderMenu(plugin, folder, screen) {
   const menu = new Menu();
   const top = folder.path === '/';
   if (screen && !top) entry(menu, 'Open', 'folder-open', () => screen.go(folder), 'open');
-  const newFolder = async () => {
-    const name = await ask(plugin.app, { title: 'New folder', placeholder: 'Untitled', action: 'Make folder' });
-    if (name) plugin.files.newFolder(folder, name);
-  };
-  fuse(menu, 'New', 'plus', 'new', [['Note', 'New note', 'square-pen', () => plugin.files.newNote(folder)], ['Folder', 'New folder', 'folder-plus', newFolder]]);
+  fuse(menu, 'New', 'plus', 'new', [['Note', 'New note', 'square-pen', () => plugin.files.newNote(folder)], ['Folder', 'New folder', 'folder-plus', () => makeFolder(plugin, folder)]]);
   if (!top) entry(menu, isPinned(plugin, folder) ? 'Unpin' : 'Pin', isPinned(plugin, folder) ? 'pin-off' : 'pin', () => togglePin(plugin, folder));
   if (screen) entry(menu, 'Filter…', 'filter', () => editFilter(plugin, screen), 'view');
   menu.addItem((item) => {

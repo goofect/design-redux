@@ -18,7 +18,8 @@ import { listedNotes, pins } from './order.js';
 /** The folders of `folder` that are shown: empty ones left out (but the one picked). */
 export function shownFolders(plugin, folder) {
   const all = plugin.index.subfolders(folder);
-  return all.filter((f) => plugin.index.count(f) > 0 || plugin.index.subfolders(f).length > 0 || plugin.selection.is(f));
+  // An empty one, just made, is there to be filled; one holding only other files (attachments) is not.
+  return all.filter((f) => plugin.index.count(f) > 0 || plugin.index.subfolders(f).length > 0 || !f.children.length || plugin.selection.is(f));
 }
 
 /**

@@ -11,6 +11,7 @@ import { Feature } from '../core/feature.js';
 import { iconId } from '../core/icons.js';
 import { valuesOf } from '../core/notes.js';
 import { choose } from '../ui/choose.js';
+import { makeFolder } from './menus.js';
 import { neighbours } from './order.js';
 import { NoteSwipe } from './swipe.js';
 import { BROWSE_VIEW, BrowseView, LIBRARY_VIEW, LibraryView, openScreens } from './views.js';
@@ -28,6 +29,8 @@ export class Library extends Feature {
     const ws = this.app.workspace;
     const redraw = () => this.screens().forEach((s) => s.refresh());
     this.redrawOn(ws, ['design-redux:vault', 'design-redux:pick', 'design-redux:settings', 'file-open'], redraw);
+    // A folder just made: the sidebar walks to where it stands, its row in focus.
+    this.listen(ws, 'design-redux:reveal', (entry) => this.screens().forEach((s) => !s.opts.wide && s.reveal(entry)));
     // A new, empty tab shows the index, where the person asked for it.
     this.listen(ws, 'layout-change', () => this.indexInNewTabs());
     this.listen(ws, 'active-leaf-change', () => this.indexInNewTabs());
@@ -161,7 +164,7 @@ export class Library extends Feature {
       { id: 'go-back', name: 'Go back', when: () => !!screen(), run: () => screen().back() },
       { id: 'go-forward', name: 'Go forward', when: () => !!screen() && screen().ahead.length > 0, run: () => screen().forward() },
       { id: 'new-note-here', name: 'New note in the current folder', on: 'folder', menu: false, run: (ctx) => this.plugin.files.newNote(ctx.folder) },
-      { id: 'new-folder-here', name: 'New folder in the current folder', on: 'folder', menu: false, run: (ctx) => this.plugin.files.newFolder(ctx.folder) },
+      { id: 'new-folder-here', name: 'New folder in the current folder', on: 'folder', menu: false, run: (ctx) => makeFolder(this.plugin, ctx.folder) },
       // On a property's row: the notes that share its value, or the notes beside it that lack it, in the page.
       { id: 'property-notes-with', icon: 'filter', name: 'Notes with this value', on: 'property', palette: false, section: 'view', when: (ctx) => ctx.present && valuesOf(ctx.value).length === 1, run: (ctx) => this.plugin.showFiltered({ prop: `${ctx.key}=${valuesOf(ctx.value)[0]}` }, `${ctx.key}: ${valuesOf(ctx.value)[0]}`) },
       { id: 'property-notes-without', icon: 'filter-x', name: 'Notes here without it', on: 'property', palette: false, section: 'view', run: (ctx) => this.plugin.showFiltered({ folder: ctx.file.parent && ctx.file.parent.path !== '/' ? ctx.file.parent.path : '', prop: `!${ctx.key}` }, `Without ${ctx.key}`) },

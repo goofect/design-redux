@@ -301,6 +301,34 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     assert.ok(note.titles().includes('Add a property') && !note.titles().includes('Properties'), 'a note\'s menu holds more than Add a property under Properties');
   });
 
+  await check('a new folder: its name asked, from a folder\'s menu or the command (at the vault\'s top with nothing open), made, and shown where it stands in the sidebar, its row in focus; one holding only other files left out', async () => {
+    const w = await world(VAULT);
+    const s = sidebar(w);
+    assert.ok(!paths(s.host, '.dr-row').includes('Empty'), 'a folder holding no notes, only other files, is listed');
+    const name = async (words) => {
+      await settle();
+      const input = front().contentEl.querySelector('input');
+      input.value = words;
+      front().contentEl.querySelector('.dr-sheet-actions > .dr-button:last-child').click();
+      await settle();
+      await new Promise((r) => setTimeout(r, 5));
+    };
+    // From the command, nothing open: in the vault's top.
+    w.app.commands.executeCommandById('design-redux:new-folder-here');
+    await name('Drafts');
+    assert.ok(w.file('Drafts'), 'the command made no folder at the vault\'s top');
+    assert.ok(paths(s.host, '.dr-side-list .dr-row').includes('Drafts'), 'a new, empty folder is not in the sidebar');
+    assert.strictEqual(w.doc.activeElement.dataset.path, 'Drafts');
+    // From a folder's menu: the sidebar goes to that folder, the new one in its list.
+    s.host.querySelector('[data-path="Logic"]').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    obsidian.Menu.shown.items.find((i) => i.title === 'New').submenu.click('Folder');
+    await name('Proofs');
+    assert.ok(w.file('Logic/Proofs'));
+    assert.deepStrictEqual(paths(s.host, '.dr-side-open'), ['Logic']);
+    assert.ok(paths(s.host, '.dr-side-box .dr-row').includes('Logic/Proofs'), 'the new folder is not in its folder\'s list');
+    assert.strictEqual(w.doc.activeElement.dataset.path, 'Logic/Proofs');
+  });
+
   await check('a property beside the names: a folder\'s codes before its notes\' names in its page and the index, grey, by themselves; another of its form\'s chosen in its menu, or Nothing', async () => {
     const w = await world(Object.assign({}, VAULT, { 'Codes/One.md': '---\ncode: AR-01\nstatus: done\n---\n', 'Codes/Two.md': '---\ncode: AR-02\nstatus: draft\n---\n', 'Codes/Three.md': '' }));
     const codes = w.file('Codes');
