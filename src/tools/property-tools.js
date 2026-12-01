@@ -67,7 +67,7 @@ export class PropertyTools extends Feature {
     const name = to || (await ask(this.app, { title: `Rename ${key} everywhere`, value: key, action: 'Rename' }));
     if (!name || name === key) return 0;
     const files = this.having(key);
-    if (!to && !(await this.bulk.ask(`Rename ${key} to ${name}`, files, `${key} becomes ${name}`))) return 0;
+    if (!to && !(await this.bulk.ask(`Rename ${key} to ${name}`, files, `${key} becomes ${name}`, 'Rename'))) return 0;
     const n = await this.bulk.run(files, `${key} renamed to ${name}`, (fm) => void renameKey(fm, key, name));
     return n;
   }
@@ -123,7 +123,7 @@ export class PropertyTools extends Feature {
     const k = key || (await this.chooseKey('Remove which property everywhere?'));
     if (!k) return 0;
     const files = this.having(k);
-    if (!(await this.bulk.ask(`Remove ${k} everywhere`, files, `${k} and its value go`))) return 0;
+    if (!(await this.bulk.ask(`Remove ${k} everywhere`, files, `${k} and its value go`, 'Remove'))) return 0;
     return this.bulk.run(files, `${k} removed`, (fm) => Object.keys(fm).filter((x) => x.toLowerCase() === k.toLowerCase()).forEach((x) => delete fm[x]));
   }
 

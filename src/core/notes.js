@@ -8,6 +8,7 @@
 /* ------------------------------------------------------------------ */
 
 import { Notice } from 'obsidian';
+import { listOf } from './text.js';
 
 export const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Whether a property holds nothing: no value, null, or empty words. */
@@ -54,6 +55,29 @@ export function propOf(props, key) {
 export function assignedType(app, key) {
   const types = app.metadataTypeManager;
   return types && typeof types.getAssignedWidget === 'function' ? types.getAssignedWidget(key) || null : null;
+}
+
+const LIST_TYPES = ['multitext', 'tags', 'aliases'];
+
+/**
+ * A value typed for a property with none yet in the note, written as its type has it: a list
+ * (split at commas) for a list's, a number or yes or no for theirs. Where the vault gives it no
+ * type, as the YAML would read it: a number, true or false, else the words.
+ */
+export function typedValue(app, key, text) {
+  const t = String(text).trim();
+  // Obsidian's type for one the vault uses, given or read from its values (not public, so behind a check).
+  const used = app.metadataTypeManager && app.metadataTypeManager.properties;
+  const known = used && typeof used === 'object' && Object.hasOwn(used, key.toLowerCase()) ? used[key.toLowerCase()] : null;
+  const type = assignedType(app, key) || (known && known.widget) || null;
+  if (!t) return LIST_TYPES.includes(type) ? [] : '';
+  if (LIST_TYPES.includes(type)) return listOf(t).map((v) => (type === 'tags' ? v.replace(/^#/, '') : v));
+  const number = /^-?(0|[1-9]\d*)(\.\d+)?$/.test(t) ? Number(t) : null;
+  const yes = /^(true|false|yes|no)$/i.test(t) ? /^(true|yes)$/i.test(t) : null;
+  if (type === 'number') return number === null ? t : number;
+  if (type === 'checkbox') return yes === null ? t : yes;
+  if (type) return t;
+  return number !== null ? number : /^(true|false)$/i.test(t) ? yes : t;
 }
 
 const KIND_WORDS = { number: 'a number', checkbox: 'yes or no', date: 'a date', datetime: 'a date and time' };

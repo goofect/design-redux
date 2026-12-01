@@ -135,9 +135,9 @@ export class Bulk {
     return true;
   }
 
-  /** Asks before a change to many notes. Resolves whether to go on. */
-  ask(title, files, what) {
+  /** Asks before a change to many notes, its button the change's own word. Resolves whether to go on. */
+  ask(title, files, what, action = 'Change') {
     if (!files.length) return void new Notice('No note would change.'), Promise.resolve(false);
-    return confirm(this.plugin.app, { title, text: `${what} in ${counted(files.length, 'note')}. One Undo takes it back.`, action: 'Change' });
+    return confirm(this.plugin.app, { title, text: `${what} in ${counted(files.length, 'note')}. One Undo takes it back.`, action });
   }
 }

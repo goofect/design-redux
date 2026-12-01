@@ -206,7 +206,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     assert.ok('course' in w.plugin.notes.props(file));
     dr.addProperty(w.plugin, file);
     await answer(w, 'year: 1879');
-    assert.strictEqual(w.plugin.notes.get(file, 'year'), '1879');
+    assert.strictEqual(w.plugin.notes.get(file, 'year'), 1879);
     // Copied and pasted as text is: "name: value" lines, no menu and no glyph.
     let board = '';
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { board = String(t); }, readText: async () => board } });
@@ -679,7 +679,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     typed(first.querySelector('input'), 'week: 3');
     key(first.querySelector('input'), 'Enter');
     await settle();
-    assert.strictEqual(w.plugin.notes.get(w.file('Logic/C.md'), 'week'), '3');
+    assert.strictEqual(w.plugin.notes.get(w.file('Logic/C.md'), 'week'), 3);
   });
 
   await check('a link in a property\'s value opens what it links to, and Alt+Enter on the value its first; the rest of the row still edits the value', async () => {
@@ -781,6 +781,13 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     // Obsidian's own type for a property decides, where it keeps one: typed as a number, "7" is written as 7.
     w.app.metadataTypeManager = { getAssignedWidget: (key) => (key === 'count' ? 'number' : null) };
     assert.deepStrictEqual([dr.valueKind(w.plugin, 'count', ''), dr.valueKind(w.plugin, 'other', 'x'), dr.parseValue('7', '', 'number')], ['number', 'text', 7]);
+    // A value added, or filled in where the note had none, is written as its type has it; one with no type, as YAML reads it.
+    w.app.metadataTypeManager = { getAssignedWidget: (key) => (key === 'count' ? 'number' : null), properties: { tags: { widget: 'tags' }, topics: { widget: 'multitext' }, zip: { widget: 'text' }, done: { widget: 'checkbox' } } };
+    const typed = (key, text) => dr.typedValue(w.app, key, text);
+    assert.deepStrictEqual(
+      [typed('count', '7'), typed('count', 'seven'), typed('tags', 'one, #two'), typed('topics', 'a, b'), typed('topics', ''), typed('zip', '1999'), typed('done', 'yes'), typed('new', '1999'), typed('new', '01234'), typed('new', 'true'), typed('new', 'words'), typed('new', '')],
+      [7, 'seven', ['one', 'two'], ['a', 'b'], [], '1999', true, 1999, '01234', true, 'words', '']
+    );
     delete w.app.metadataTypeManager;
   });
 

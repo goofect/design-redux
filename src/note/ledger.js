@@ -21,7 +21,7 @@
 import { Keymap, Menu, parseYaml, stringifyYaml } from 'obsidian';
 import { addActionItems, propertyContext } from '../core/actions.js';
 import { clear, clipboardText, copyText, el, menuSubject } from '../core/dom.js';
-import { copyValue, keyOf, linkOf, namesIn, setInOrder, valueShown, valuesOf } from '../core/notes.js';
+import { blank, copyValue, keyOf, linkOf, namesIn, setInOrder, typedValue, valueShown, valuesOf } from '../core/notes.js';
 import { counted, listOf } from '../core/text.js';
 import { link } from '../ui/button.js';
 import { suggestInto } from '../ui/choose.js';
@@ -147,7 +147,7 @@ export async function addProperty(plugin, file) {
   if (pasted) return pasteProps(plugin, file, pasted);
   if (!text) return null;
   const { key, value } = parseAdded(text);
-  return setValue(plugin, file, key, value, 'added');
+  return setValue(plugin, file, key, typedValue(plugin.app, key, value), 'added');
 }
 
 /**
@@ -177,30 +177,33 @@ export function addRow(plugin, host, file) {
     suggestInto(plugin.app, value, { words: () => valueWords(plugin, file, name.value.trim()) }),
   ];
   let done = false;
-  const close = () => {
+  // Done with the keys, the focus goes back where it was (the text, where "---" was typed).
+  const back = host.ownerDocument.activeElement;
+  const close = (giveBack = true) => {
     if (done) return;
     done = true;
     stops.forEach((stop) => stop());
     node.remove();
     if (!list.querySelector('.dr-prop')) list.remove();
+    if (giveBack && back && back !== host.ownerDocument.body && back.isConnected && typeof back.focus === 'function') back.focus();
   };
   // `leaving`: focus went elsewhere, so a name the note has already is dropped rather than asked again.
   const commit = async (leaving) => {
     const typed = name.value.includes(':') && !value.value.trim() ? parseAdded(name.value) : { key: name.value.trim(), value: value.value.trim() };
-    if (!typed.key) return close();
+    if (!typed.key) return close(!leaving);
     if (typed.key in has()) {
-      if (leaving) return close();
+      if (leaving) return close(false);
       name.setAttribute('aria-invalid', 'true');
       why.textContent = HAS_IT;
       return void name.focus();
     }
-    close();
-    await setValue(plugin, file, typed.key, typed.value, 'added');
+    close(!leaving);
+    await setValue(plugin, file, typed.key, typedValue(plugin.app, typed.key, typed.value), 'added');
   };
   [name, value].forEach((input) => {
     keepKeys(input, {
       enter: () => (input === name && name.value.trim() && !name.value.includes(':') ? value.focus() : commit(false)),
-      escape: close,
+      escape: () => close(),
     });
     input.addEventListener('input', () => {
       name.removeAttribute('aria-invalid');
@@ -350,7 +353,7 @@ function editValue(plugin, node, file, key, was, redraw) {
     if (done) return;
     done = true;
     stop();
-    if (write && input.value !== valueText(was)) await setValue(plugin, file, key, parseValue(input.value, was, kind));
+    if (write && input.value !== valueText(was)) await setValue(plugin, file, key, blank(was) ? typedValue(plugin.app, key, input.value) : parseValue(input.value, was, kind));
     redraw();
   };
   keepKeys(input, { enter: () => finish(true), escape: () => finish(false) });

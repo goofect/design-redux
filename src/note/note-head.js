@@ -139,7 +139,10 @@ export class NotePage extends Feature {
     // The editor's room past the text's end follows its height: the foot is lifted by it again.
     this.listen(ws, 'resize', () => setTimeout(() => noteViews(this.app).forEach(liftFeet), 50));
     this.redrawOn(ws, ['file-open', 'layout-change', 'design-redux:settings', 'design-redux:renamed', 'design-redux:page'], draw);
-    this.listen(ws, 'design-redux:props', (file) => viewsOf(this.app, file).forEach((view) => this.draw(view)));
+    // A note's properties changed: its ledger, and those of the notes beside it, whose folder's form may have changed
+    // with them (but one being typed in).
+    const typing = (view) => !!view.containerEl.querySelector('.dr-note-head input');
+    this.listen(ws, 'design-redux:props', (file) => noteViews(this.app).forEach((view) => (view.file === file || (view.file.parent === file.parent && !typing(view))) && this.draw(view)));
     // In the note itself: its text's menu and its tab's offer Add a property, which opens the row under its title.
     const offer = (menu, file) => file instanceof TFile && file.extension === 'md' && menu.addItem((i) => i.setTitle('Add a property').setIcon('circle-plus').setSection('action').onClick(() => this.addTo(file)));
     this.listen(ws, 'editor-menu', (menu, editor, info) => offer(menu, info && info.file));
@@ -156,7 +159,37 @@ export class NotePage extends Feature {
     this.drawAll();
   }
 
+  /**
+   * Obsidian's own ways to add a property (Add file property, its ⌘; and "---" typed at a note's top) open a row in
+   * its properties block, which the look hides: while it does, they open the ledger's row instead. Its editor of
+   * properties is not public: reached through a note's view, behind checks, and given back as it was.
+   */
+  takeAddProperty() {
+    if (this.taken) return;
+    const editor = noteViews(this.app).map((v) => v.metadataEditor).find((m) => m && typeof m.addProperty === 'function');
+    if (!editor) return;
+    const kind = Object.getPrototypeOf(editor);
+    const own = kind.addProperty;
+    const feature = this;
+    const hidden = (block) => {
+      const body = block && block.ownerDocument && block.ownerDocument.body;
+      return !!body && body.classList.contains('dr-active') && body.classList.contains('dr-region-workspace') && !!block.closest('.workspace-leaf-content[data-type="markdown"]');
+    };
+    const addProperty = function addProperty(key, ...rest) {
+      const file = this.owner && this.owner.file;
+      if (!key && feature.on && file instanceof TFile && hidden(this.containerEl)) return void feature.addTo(file);
+      return own.call(this, key, ...rest);
+    };
+    kind.addProperty = addProperty;
+    this.taken = true;
+    this.add(() => {
+      if (kind.addProperty === addProperty) kind.addProperty = own;
+      this.taken = false;
+    });
+  }
+
   drawAll() {
+    this.takeAddProperty();
     noteViews(this.app).forEach((view) => this.draw(view));
   }
 

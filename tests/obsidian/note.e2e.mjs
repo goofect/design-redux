@@ -1343,4 +1343,35 @@ suite('Design Redux in Obsidian: notes and graphs', function () {
     expect(written).toBe('IR');
     expect(await browser.execute(() => document.querySelectorAll('.dr-prop-new').length)).toBe(0);
   });
+
+  it('opens the ledger\'s row for Obsidian\'s own ways to add a property, its block hidden: "---" typed at a note\'s top and its Add file property; a list\'s value written as a list, the keys back in the text after', async function () {
+    await browser.executeObsidian(async ({ app }) => {
+      const file = app.vault.getAbstractFileByPath('Politics/Fresh start.md') || (await app.vault.create('Politics/Fresh start.md', ''));
+      await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source' }, active: true });
+    });
+    await (await $('.workspace-leaf.mod-active .cm-content')).waitForExist({ timeout: 8000 });
+    await browser.executeObsidian(({ app }) => {
+      const editor = app.workspace.activeLeaf.view.editor;
+      editor.focus();
+      editor.setCursor({ line: 0, ch: 0 });
+    });
+    await browser.keys(['-', '-', '-']);
+    const row = await $('.workspace-leaf.mod-active .dr-note-head .dr-prop-new');
+    await row.waitForExist({ timeout: 4000 });
+    const focused = () => browser.execute(() => document.activeElement.getAttribute('aria-label') || document.activeElement.className);
+    expect(await focused()).toBe('Property name');
+    // Escape takes it away, the keys back in the text; Add file property (⌘;) opens it again.
+    await browser.keys(['Escape']);
+    expect(await focused()).toContain('cm-content');
+    await browser.executeObsidian(({ app }) => app.commands.executeCommandById('markdown:add-metadata-property'));
+    await (await $('.workspace-leaf.mod-active .dr-note-head .dr-prop-new')).waitForExist({ timeout: 4000 });
+    expect(await focused()).toBe('Property name');
+    await browser.keys([...'tags: one, #two', 'Enter']);
+    const written = await readUntil(
+      () => browser.executeObsidian(({ app }) => (app.metadataCache.getFileCache(app.vault.getAbstractFileByPath('Politics/Fresh start.md')).frontmatter || {}).tags || null),
+      (v) => Array.isArray(v)
+    );
+    expect(written).toEqual(['one', 'two']);
+    expect(await browser.execute(() => document.activeElement.classList.contains('cm-content'))).toBe(true);
+  });
 });
