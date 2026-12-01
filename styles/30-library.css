@@ -86,6 +86,87 @@
   text-decoration: none;
 }
 
+/* ---- The sidebar, one folder at a time: "..", the folder before, its name ink, its list (which scrolls on its own,
+   the open note in its middle), the folder after; each a row, grey, the open one ink. A note's first letter in a
+   column of its own, two units wide, kept at the top while its notes scroll by. At the vault's top a folder's name in
+   nine units, its title beside it. ---- */
+.dr-library > nav.dr-pane > .dr-library-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.dr-side {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  color: var(--dr-muted);
+}
+
+.dr-side-step {
+  flex: none;
+}
+
+.dr-side-up {
+  margin-bottom: var(--dr-gutter);
+}
+
+.dr-side-next {
+  margin-top: var(--dr-u);
+}
+
+.dr-side-title {
+  flex: none;
+  margin-bottom: var(--dr-u);
+  line-height: var(--dr-line-loose);
+  color: var(--dr-ink);
+}
+
+.dr-side-filter {
+  flex: none;
+  margin-bottom: var(--dr-gutter);
+}
+
+.dr-side-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dr-side-group {
+  display: grid;
+  grid-template-columns: var(--dr-gutter) minmax(0, 1fr);
+  column-gap: var(--dr-u);
+}
+
+.dr-side-letter {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  line-height: var(--dr-line-loose);
+  color: var(--dr-muted);
+}
+
+.dr-library-body .dr-side-folder {
+  grid-template-columns: calc(9 * var(--dr-u)) minmax(0, 1fr);
+  column-gap: var(--dr-u);
+}
+
+.dr-library-body .dr-side-folder > .dr-row-end {
+  color: inherit;
+}
+
+.dr-library-body .dr-side-folder > .dr-row-name:only-child {
+  grid-column: 1 / -1;
+}
+
+.dr-library-body .dr-link-row > .dr-row-name {
+  color: var(--dr-ink);
+  text-decoration: underline;
+  text-underline-offset: var(--dr-ring);
+}
+
 /* ---- The path: words, a slash between; the folders above grey, this one black. ---- */
 /* Every property is set here, at the library's own weight, so a theme's rules for nav, spans or buttons can't reach them. */
 .dr-library .dr-crumbs {

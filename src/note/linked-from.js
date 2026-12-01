@@ -84,7 +84,7 @@ export function drawLinkedFrom(plugin, view) {
     }
     clear(foot);
     // A region, named by unseen words (no aria-label, over which Obsidian would draw a tooltip).
-    nameRegion(foot, 'Mentions');
+    nameRegion(foot, `Mentions of ${file.basename}`);
     if (from.length) {
       sectionTitle(foot, { title: 'Linked mentions' });
       const found = from.map((note) => ({ note, link: linkIn(app, note, file) }));

@@ -153,7 +153,7 @@ const open = async (w, path, ed) => { const leaf = w.app.workspace.getLeaf(); aw
     const foot = view.contentEl.querySelector('.cm-sizer > .dr-note-foot');
     assert.ok(foot && foot.previousElementSibling.classList.contains('cm-contentContainer'), 'the foot is not after the text');
     assert.ok(view.contentEl.querySelector('.mod-footer > .dr-note-foot'), 'no foot in reading view');
-    assert.strictEqual(w.doc.getElementById(foot.getAttribute('aria-labelledby')).textContent, 'Mentions');
+    assert.strictEqual(w.doc.getElementById(foot.getAttribute('aria-labelledby')).textContent, 'Mentions of A');
     assert.strictEqual(foot.querySelector('.dr-section').textContent, 'Linked mentions');
     const lines = (host) => Array.from(host.querySelectorAll('.dr-row')).map((r) => [r.dataset.path, r.querySelector('.dr-row-name').textContent, (r.querySelector('.dr-row-line') || {}).textContent, (r.querySelector('.dr-row-line-mark') || {}).textContent]);
     assert.deepStrictEqual(lines(foot), [['Reading/B.md', 'B', 'See the set for more.', 'the set'], ['C.md', 'C', 'A too', 'A']]);
