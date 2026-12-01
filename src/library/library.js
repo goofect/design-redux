@@ -35,6 +35,7 @@ export class Library extends Feature {
     // With the look on, Obsidian's tab strip and the sidebars' toggles are hidden, so nothing could bring the
     // library forward again: it is kept the tab the left sidebar shows, from the start and after any layout change.
     this.keepShown();
+    this.fitSidebarOnce();
     this.listen(ws, 'layout-change', () => this.keepShown());
     // Two fingers sideways over a note step to the next or the one before.
     new NoteSwipe(this).start();
@@ -53,6 +54,20 @@ export class Library extends Feature {
     this.keeping = true;
     const open = leaf ? Promise.resolve(leaf) : this.openSidebar(true);
     open.then((l) => (l && look ? ws.revealLeaf(l) : null)).finally(() => { this.keeping = false; });
+  }
+
+  /**
+   * The left sidebar made thirty units wide, as the library is drawn, once: for a vault new to the plugin, or one
+   * whose settings were written before it (113). After that its width is the person's, dragged where they like.
+   */
+  fitSidebarOnce() {
+    const from = this.plugin.settingsFrom;
+    if (from != null && from >= 113) return;
+    this.plugin.settingsFrom = 113;
+    const side = this.app.workspace.leftSplit;
+    if (this.settings.look === 'theme' || !side || typeof side.setSize !== 'function') return;
+    side.setSize(240);
+    this.app.workspace.requestSaveLayout();
   }
 
   screens() {

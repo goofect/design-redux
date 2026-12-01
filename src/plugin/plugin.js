@@ -125,8 +125,10 @@ export class DesignRedux extends Plugin {
 
   /** Reads data.json. One written by an older version is converted once and saved, so nothing unused stays in it. */
   async loadSettings() {
-    const { settings, converted } = migrateSettings(await this.loadData());
+    const { settings, converted, from } = migrateSettings(await this.loadData());
     this.settings = settings;
+    // The version the settings were written by (null: none yet), for a change made once on the way up.
+    this.settingsFrom = from;
     if (converted) await this.saveData(this.settings);
   }
 

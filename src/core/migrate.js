@@ -107,7 +107,7 @@ export const RETIRED = {
  */
 export function migrateSettings(saved) {
   const settings = copyValue(DEFAULTS);
-  if (!saved || typeof saved !== 'object') return { settings, converted: false };
+  if (!saved || typeof saved !== 'object') return { settings, converted: false, from: null };
   const version = saved.settingsVersion || 1;
   const old = version < REWRITE_VERSION;
   Object.keys(saved).forEach((key) => {
@@ -122,5 +122,5 @@ export function migrateSettings(saved) {
     settings.look = 'redux';
   }
   settings.settingsVersion = SETTINGS_VERSION;
-  return { settings, converted: version < SETTINGS_VERSION };
+  return { settings, converted: version < SETTINGS_VERSION, from: version };
 }

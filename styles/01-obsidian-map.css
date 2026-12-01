@@ -19,6 +19,8 @@ body.dr-active {
   --background-secondary: var(--dr-bg);
   --background-secondary-alt: var(--dr-bg);
   --background-modifier-hover: var(--dr-bg);
+  /* A translucent window (macOS) is the ground too: nothing shows through, nothing is blurred. */
+  --workspace-background-translucent: var(--dr-bg);
   --background-modifier-active-hover: var(--dr-bg);
   --background-modifier-border: transparent;
   --background-modifier-border-hover: var(--dr-ink);

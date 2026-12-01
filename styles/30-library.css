@@ -14,12 +14,12 @@
   flex-direction: column;
   min-width: 0;
   height: 100%;
-  padding: var(--dr-gutter);
+  padding: var(--dr-u) var(--dr-gutter) var(--dr-gutter);
 }
 
-/* Inside one of Obsidian's leaves, the same inset on every side: its own padding for a view (12, and 32 at the foot) gives way. */
+/* Inside one of Obsidian's leaves, the same inset: its own padding for a view (12, and 32 at the foot) gives way. */
 .dr-library.view-content {
-  padding: var(--dr-gutter);
+  padding: var(--dr-u) var(--dr-gutter) var(--dr-gutter);
 }
 
 /* The pane: no frame; space is what parts it from the rest. */
@@ -30,12 +30,13 @@
   min-height: 0;
 }
 
-/* Its first line on the line of a note's path beside it: the pane's inset and this, four units, as Obsidian sets a note's. */
+/* Its first line on the line of a note's path beside it (under the tabs, as Obsidian sets a note's), its words three
+   units in. */
 .dr-library-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--dr-gutter);
+  padding: calc(3 * var(--dr-u)) var(--dr-u) var(--dr-gutter);
 }
 
 /* Rows in a pane: names, one to a line, three units high. */

@@ -14,7 +14,7 @@ export const REGIONS = ['chrome', 'sidebars', 'editor', 'overlays', 'canvas', 'g
 export const OBSIDIAN_REGIONS = ['chrome', 'sidebars', 'editor', 'overlays', 'canvas', 'graph', 'icons'];
 
 /** Marks a data.json this plugin wrote; the old plugin's stopped at 34. Each step past 100 is one change of a default, made once (core/migrate.js). */
-export const SETTINGS_VERSION = 112;
+export const SETTINGS_VERSION = 113;
 
 /** A data.json marked lower is the old plugin's, converted once. */
 export const REWRITE_VERSION = 100;
