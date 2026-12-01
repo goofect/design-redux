@@ -1,13 +1,13 @@
 /* ------------------------------------------------------------------ */
-/* The sidebar: one folder at a time                                   */
+/* The sidebar: a level of folders, one of them open                   */
 /*                                                                     */
-/* It stands in a folder, the open note's unless it is walked: ".."    */
-/* over it goes up, the folder before it over its name and the one     */
-/* after under its list step along; its name, ink; then its folders,   */
-/* its pinned notes, and its notes under their first letter, which    */
-/* stays at the top while its notes scroll by. At the vault's top, its */
-/* folders, each with its first pinned note's name beside it as its    */
-/* title, then its own notes. Grey, the open note or folder ink. A     */
+/* The folders beside the open note's (or the one walked to): those    */
+/* before it, it open, ink, and under it its list in a box of its own  */
+/* that scrolls while they stay; then those after. ".." over them goes */
+/* up a level. In the box its folders, its pinned notes, then its notes */
+/* under their first letter, kept at the top as they scroll by, the    */
+/* open note in its middle. At the vault's top, its folders, each with */
+/* its first pinned note's name as its title, then its own notes. A    */
 /* letter typed filters the list; Enter opens the first; Escape ends   */
 /* it; none found offers the search. Read from the index alone.        */
 /* ------------------------------------------------------------------ */
@@ -76,32 +76,49 @@ export function drawTree(screen, host) {
     });
     screen.sideInput = input.drInput;
   }
-  const step = (folder, words, cls, label) => {
-    const list = rows(side);
-    list.classList.add('dr-side-step', cls);
-    const node = row(list, { name: words, path: folder ? folder.path : '/', run: () => walk(folder, folder ? folder.path : null) });
-    node.classList.add('dr-tree-row');
-    if (label) node.setAttribute('aria-label', label);
+  const pinned = pins(plugin);
+  const titleOf = (folder) => { const first = pinned.find((p) => p instanceof TFile && p.parent === folder); return first ? first.basename : ''; };
+  const folderRow = (parentList, folder, open) => {
+    const current = !open && front.folder && (front.folder === folder || front.folder.path.startsWith(`${folder.path}/`));
+    const node = row(parentList, { name: `${folder.name}/`, end: titleOf(folder), path: folder.path, run: () => walk(open ? (folder.parent && folder.parent.path !== '/' ? folder.parent : null) : folder, folder.path), current: current && 'location', selected: !current && plugin.selection.is(folder) });
+    node.classList.add('dr-tree-row', 'dr-side-folder');
+    if (open) {
+      node.classList.add('dr-side-open');
+      node.setAttribute('aria-expanded', 'true');
+    }
     return node;
   };
-  const parent = here.parent && here.parent.path !== '/' ? here.parent : null;
-  const siblings = top ? [] : pinnedFirst(plugin, here.parent || root, shownFolders(plugin, here.parent || root));
+  // Over the folders, ".." up a level, where the folder open is not one of the vault's own.
+  const level = top ? root : here.parent || root;
+  if (!top && level !== root && !filtering) {
+    const up = rows(side);
+    up.classList.add('dr-side-step', 'dr-side-up');
+    const node = row(up, { name: '..', path: level.path, run: () => walk(level, level.path) });
+    node.classList.add('dr-tree-row');
+    node.setAttribute('aria-label', `Up to ${level.name}`);
+  }
+  // The folders of its level: those before the one open, it open, its list in a box of its own, those after.
+  const siblings = top ? [] : pinnedFirst(plugin, level, shownFolders(plugin, level));
   const at = siblings.indexOf(here);
-  if (!top && !filtering) step(parent, '..', 'dr-side-up', `Up to ${parent ? parent.name : app.vault.getName()}`);
-  if (!filtering && at > 0) step(siblings[at - 1], `${siblings[at - 1].name}/`, 'dr-side-prev');
-  el(side, 'div', 'dr-side-title dr-clip', `${top ? app.vault.getName() : here.name}/`);
+  const levelRows = (folders, cls) => {
+    if (!folders.length) return;
+    const each = rows(side);
+    each.classList.add('dr-side-step', cls);
+    folders.forEach((f) => folderRow(each, f, false));
+  };
+  levelRows(siblings.slice(0, Math.max(0, at)), 'dr-side-before');
+  if (!top) {
+    const open = rows(side);
+    open.classList.add('dr-side-step');
+    folderRow(open, here, true);
+  }
 
   const list = rows(side, { outline: true });
   list.classList.add('dr-side-list');
-  // Its folders: at the top, each its name and its first pinned note's beside it, as a title.
-  const pinned = pins(plugin);
-  const titleOf = (folder) => { const first = pinned.find((p) => p instanceof TFile && p.parent === folder); return first ? first.basename : ''; };
+  if (!top) list.classList.add('dr-side-box');
+  // In it, its folders; at the vault's top, each with its first pinned note's name beside it, as a title.
   const folders = pinnedFirst(plugin, here, shownFolders(plugin, here)).filter((f) => hit(`${f.name} ${titleOf(f)}`));
-  folders.forEach((folder) => {
-    const current = front.folder && (front.folder === folder || front.folder.path.startsWith(`${folder.path}/`));
-    const node = row(list, { name: `${folder.name}/`, end: top ? titleOf(folder) : '', path: folder.path, run: () => walk(folder, front.note && front.note.parent === folder ? front.note.path : null), current: current && 'location', selected: !current && plugin.selection.is(folder) });
-    node.classList.add('dr-tree-row', 'dr-side-folder');
-  });
+  folders.forEach((folder) => folderRow(list, folder, false));
   // Its notes: those pinned first, no letter; the rest under their first letter, but where they go by their codes.
   const notes = listedNotes(plugin, here).filter((n) => hit(n.basename));
   const isPinned = (n) => pinned.includes(n);
@@ -124,12 +141,13 @@ export function drawTree(screen, host) {
     noteRow(group.rows, note);
   });
   if (filtering && !folders.length && !notes.length) {
-    const none = el(side, 'div', 'dr-side-none');
+    const none = el(list, 'li', 'dr-side-none');
+    none.setAttribute('role', 'listitem');
     el(none, 'div', 'dr-muted', 'No matches.');
     const all = rows(none);
     row(all, { name: 'Search all notes', run: () => screen.search(query) }).classList.add('dr-link-row');
   }
-  if (!filtering && at >= 0 && at < siblings.length - 1) step(siblings[at + 1], `${siblings[at + 1].name}/`, 'dr-side-next');
+  levelRows(at >= 0 ? siblings.slice(at + 1) : [], 'dr-side-after');
 
   // The arrows move through all of it; a letter typed starts the filter, and goes on into it.
   screen.roving(side, '.dr-row', () => 1);

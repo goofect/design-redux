@@ -37,13 +37,14 @@ something away.
 2. **An inventory, not a showcase.** A collection is one list, like a
    stock sheet: names in rows, parted by space. No grid of cards, no
    images, no counts, no numbers, no decoration that carries nothing.
-3. **One job per pane.** The sidebar is one folder at a time, the one in
-   front in the page (a folder's page, or the open note's folder) until it
-   is walked: ".." over it goes up, the folder before over its name and the
-   one after under its list step along; its folders, its pinned notes, then
-   its notes under their first letter, kept at the top as they scroll. At
-   the vault's top, its folders, each with its first pinned note's name as
-   its title. A letter typed filters the list; nothing else.
+3. **One job per pane.** The sidebar is a level of folders with one open:
+   the one in front in the page (a folder's page, or the open note's
+   folder) until another is opened there. The folders before it, it in
+   ink, its list in a box of its own that scrolls while they stay (its
+   folders, its pinned notes, then its notes under their first letter,
+   kept at the top as they scroll), the folders after; ".." over them up a
+   level. A folder's title is its first pinned note's name. A letter typed
+   filters the list; nothing else.
    Notes stand in a catalogue's order (unless another is chosen): coded
    ones first by their code, the rest by name, dates newest first. The
    vault's page is the index: its folders side by side, each its name

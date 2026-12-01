@@ -99,14 +99,14 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(type).toBe('design-redux-browse');
   });
 
-  it('draws the sidebar as the design has it: thirty units wide from the first run, its first row level with a note\'s path, its words three units in, a note\'s name three units more past its letter; a translucent window the ground', async function () {
+  it('draws the sidebar as the design has it: thirty units wide from the first run, its first row level with a note\'s path, its words three units in, the open folder\'s list a unit more, a note\'s name three units more past its letter; a translucent window the ground', async function () {
     const seen = await browser.executeObsidian(async ({ app }) => {
       const file = app.vault.getMarkdownFiles().find((f) => f.parent && f.parent.parent && f.parent.parent.path !== '/' && f.parent.path !== '/') || app.vault.getMarkdownFiles().find((f) => f.parent && f.parent.path !== '/');
       await app.workspace.getLeaf(false).openFile(file, { state: { mode: 'source', source: false } });
       await new Promise((r) => setTimeout(r, 1000));
       const glyph = (node) => { const range = document.createRange(); range.setStart(node, 0); range.setEnd(node, 1); return range.getBoundingClientRect(); };
       const side = document.querySelector('.mod-left-split');
-      const rows = Array.from(side.querySelectorAll('.dr-tree-row')).map((r) => ({ level: r.classList.contains('dr-side-note') ? 1 : 0, at: glyph(r.querySelector('.dr-row-name').firstChild) }));
+      const rows = Array.from(side.querySelectorAll('.dr-tree-row')).map((r) => ({ level: (r.closest('.dr-side-box') ? 8 : 0) + (r.classList.contains('dr-side-note') ? 24 : 0), at: glyph(r.querySelector('.dr-row-name').firstChild) }));
       const path = glyph(document.querySelector('.workspace-leaf.mod-active .cm-sizer .dr-note-place .dr-note-folder').firstChild);
       document.body.classList.add('is-translucent');
       const behind = getComputedStyle(document.querySelector('.app-container')).backgroundColor;
@@ -120,7 +120,7 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(seen.rows.length).toBeGreaterThan(1);
     // The first row on the line of the note's path.
     expect(Math.abs(seen.rows[0][2] - seen.path)).toBeLessThanOrEqual(1);
-    seen.rows.forEach(([level, left]) => expect(left - seen.rows[0][1]).toBe(level * 24));
+    seen.rows.forEach(([level, left]) => expect(left - seen.rows[0][1]).toBe(level));
     expect(seen.rows[0][1]).toBeGreaterThanOrEqual(24);
     expect(seen.rows[0][1]).toBeLessThanOrEqual(25);
     expect(seen.behind).toBe(seen.ground === '#000000' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)');

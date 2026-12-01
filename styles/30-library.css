@@ -86,10 +86,10 @@
   text-decoration: none;
 }
 
-/* ---- The sidebar, one folder at a time: "..", the folder before, its name ink, its list (which scrolls on its own,
-   the open note in its middle), the folder after; each a row, grey, the open one ink. A note's first letter in a
-   column of its own, two units wide, kept at the top while its notes scroll by. At the vault's top a folder's name in
-   nine units, its title beside it. ---- */
+/* ---- The sidebar, a level of folders with one open: "..", the folders before it, it, ink, its list in a box a unit
+   in that scrolls on its own (six rows at the least, the open note in its middle), the folders after; each a row,
+   grey, the open one ink. A note's first letter in a column of its own, two units wide, kept at the top while its
+   notes scroll by. A folder's name in nine units, its title beside it. ---- */
 .dr-library > nav.dr-pane > .dr-library-body {
   display: flex;
   flex-direction: column;
@@ -100,6 +100,7 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
   color: var(--dr-muted);
 }
 
@@ -111,14 +112,8 @@
   margin-bottom: var(--dr-gutter);
 }
 
-.dr-side-next {
-  margin-top: var(--dr-u);
-}
-
-.dr-side-title {
-  flex: none;
-  margin-bottom: var(--dr-u);
-  line-height: var(--dr-line-loose);
+.dr-library-body .dr-side-folder.dr-side-open > .dr-row-name,
+.dr-library-body .dr-side-folder.dr-side-open > .dr-row-end {
   color: var(--dr-ink);
 }
 
@@ -132,6 +127,11 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.dr-side-box {
+  min-height: calc(18 * var(--dr-u));
+  padding-left: var(--dr-u);
 }
 
 .dr-side-group {
