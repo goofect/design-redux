@@ -41,8 +41,10 @@ something away.
    folders, then its own notes; every folder on the way down to what is in
    front in the page (a folder's page, or the open note's folder)
    unfolded, its folders then its notes; nothing else.
-   The vault's page is the index: its folders side by side, each its name
-   over its notes, coded ones first by their code, dates newest first. A
+   Notes stand in a catalogue's order (unless another is chosen): coded
+   ones first by their code, the rest by name, dates newest first. The
+   vault's page is the index: its folders side by side, each its name
+   over its notes. A
    folder's page is its path, then only the notes directly in it; its
    subfolders live in the tree. Where notes have a code, it stands before
    each name, grey, as a catalogue's. Search fills the sidebar, each
@@ -72,6 +74,8 @@ something away.
    head, no rule between rows, no box round a word. Panes, heads and rows are
    parted by space alone. Nothing has a border (but a field's line), a
    radius, a shadow or a blur. A folder's page has no head: its path is it.
+   The palette and a sheet are a page of their own on the bare ground; a
+   scrollbar shows only under the pointer.
 7. **Say it with characters before glyphs.** A folder that holds more ends in
    a slash ("Politics/"). Where a word or a character will do, no icon. The
    plugin's few glyphs are for tools that have no plain word (a map's fit,

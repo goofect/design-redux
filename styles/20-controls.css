@@ -150,7 +150,13 @@ button.dr-button {
   outline-offset: var(--dr-ring);
 }
 
-/* The input is bare inside its line. */
+/* The input is bare inside its line: the focus outline is its box's, never a ring of Obsidian's inside it too. */
+input.dr-input:focus,
+input.dr-input:focus-visible {
+  box-shadow: none;
+  outline: 0;
+}
+
 input.dr-input {
   flex: 1;
   min-width: 0;

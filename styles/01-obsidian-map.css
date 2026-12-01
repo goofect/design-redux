@@ -143,9 +143,9 @@ body.dr-active {
   --anim-duration-moderate: 0s;
   --anim-duration-slow: 0s;
 
-  /* Scrollbars: a grey thumb on the ground, what is not here; ink while it is dragged. */
+  /* Scrollbars: none to see at rest; a grey thumb on the ground where the pointer is (42-workspace), ink while dragged. */
   --scrollbar-bg: var(--dr-bg);
-  --scrollbar-thumb-bg: var(--dr-muted);
+  --scrollbar-thumb-bg: transparent;
   --scrollbar-active-thumb-bg: var(--dr-ink);
 }
 

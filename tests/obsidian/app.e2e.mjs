@@ -238,7 +238,7 @@ suite('Design Redux in Obsidian: the app', function () {
     expect(said.signedIn).toBe(false);
   });
 
-  it('opens a sheet as the browser\'s own modal dialog: named by its title, its groups disclosures, Obsidian\'s hotkeys held; Escape closes it', async function () {
+  it('opens a sheet as the browser\'s own modal dialog, a page of its own with no frame: named by its title, its groups disclosures, Obsidian\'s hotkeys held; Escape closes it', async function () {
     const seen = await browser.executeObsidian(async ({ app }) => {
       if (!app.vault.getAbstractFileByPath('Empty')) await app.vault.createFolder('Empty');
       // Obsidian keeps a stack of scopes for each window: the sheet's is pushed on it, through the public pushScope.
@@ -264,7 +264,8 @@ suite('Design Redux in Obsidian: the app', function () {
     expect([seen.open, seen.modal, seen.title, seen.held]).toEqual([true, true, 'The library, looked over', true]);
     expect(seen.parts).toEqual(['HEADER', 'DIV', 'FOOTER']);
     expect(seen.group).toEqual([true, 'none']);
-    expect(seen.look).toEqual(['solid', '0px', 'none']);
+    // A page of its own: no frame, no radius, no shadow.
+    expect(seen.look).toEqual(['none', '0px', 'none']);
     await shot('sheet-dialog');
     await browser.keys(['Escape']);
     const gone = await readUntil(() => browser.execute(() => document.querySelectorAll('dialog.dr-sheet').length), (n) => n === 0);

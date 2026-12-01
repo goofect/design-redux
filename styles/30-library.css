@@ -40,7 +40,8 @@
 }
 
 .dr-library > nav.dr-pane > .dr-library-body {
-  padding-top: 0;
+  margin-top: calc(-1 * var(--dr-ring) * 2);
+  padding-top: calc(var(--dr-ring) * 2); /* room for a field's focus outline at the top, the first line where it was */
 }
 
 /* Rows in a pane: names, one to a line, three units high. */
@@ -61,6 +62,7 @@
 
 .dr-search-list > .dr-row {
   grid-template-columns: minmax(0, 1fr);
+  line-height: var(--dr-line-loose);
   color: var(--dr-muted);
 }
 
@@ -170,10 +172,11 @@
   }
 }
 
-/* A folder's notes with a property beside the names: its values a column of their own before the names, grey, as wide
-   as the widest up to twenty units, a unit from the names; each row on the list's columns. */
+/* A folder's notes with a property beside the names: its values a column of their own before the names, grey, six units
+   at the least (every column of the index alike) or as wide as the widest, a unit from the names; each row on the list's
+   columns. */
 .dr-rows.dr-beside {
-  grid-template-columns: fit-content(calc(20 * var(--dr-u))) minmax(0, 1fr);
+  grid-template-columns: minmax(calc(6 * var(--dr-u)), max-content) minmax(0, 1fr);
   column-gap: var(--dr-u);
 }
 

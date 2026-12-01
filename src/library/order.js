@@ -7,6 +7,7 @@
 /* folder is remembered for it.                                        */
 /* ------------------------------------------------------------------ */
 
+import { readCode } from '../core/notes.js';
 import { byName } from '../core/text.js';
 import { featuredNotes } from './featured.js';
 
@@ -29,6 +30,16 @@ export async function setSort(plugin, folder, by) {
 }
 
 /** A folder's notes in the order it shows them. */
+/** Notes in a catalogue's order, a folder's own unless another is chosen: those with a code by it, then the rest by name, dates newest first. */
+export function catalogueOrder(plugin, notes) {
+  const code = (n) => readCode(plugin.notes.get(n, 'code'));
+  const date = (n) => (/^\d{4}-\d{2}-\d{2}/.test(n.basename) ? n.basename : null);
+  const coded = notes.filter(code).sort((a, b) => code(a).prefix.localeCompare(code(b).prefix) || code(a).n - code(b).n);
+  const rest = notes.filter((n) => !code(n));
+  const dated = rest.filter(date).sort((a, b) => date(b).localeCompare(date(a)));
+  return coded.concat(dated, rest.filter((n) => !date(n)).sort((a, b) => byName(a.basename, b.basename)));
+}
+
 export function sortedNotes(plugin, folder) {
   const notes = plugin.index.notes(folder).slice();
   const by = sortOf(plugin, folder);
@@ -40,7 +51,7 @@ export function sortedNotes(plugin, folder) {
     const place = (f) => { const i = names.indexOf(f.name); return i < 0 ? names.length : i; };
     return notes.sort((a, b) => place(a) - place(b) || byName(a.basename, b.basename));
   }
-  return notes;
+  return catalogueOrder(plugin, notes);
 }
 
 /** The pinned files and folders that still exist, in the person's order. */

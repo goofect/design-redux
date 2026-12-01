@@ -69,10 +69,10 @@
   color: var(--dr-error);
 }
 
-/* ---- A sheet: the browser's own modal dialog, framed as an overlay is (Obsidian's modal size and
-   cover; the one hair of ink round it, no radius, no shadow). Its header the title, a label like a
-   pane's, with what it asks under it (a heading group); the matter; a footer of buttons, right. No
-   close glyph: Escape and Cancel close it. ---- */
+/* ---- A sheet: the browser's own modal dialog, a page of its own on the bare ground (no frame, no
+   veil but the ground, no radius, no shadow). Its header the title, a label like a pane's, with what
+   it asks under it (a heading group); the matter, each field its label beside it; then its buttons,
+   words, at the start. No close glyph: Escape and Cancel close it. ---- */
 .dr-sheet {
   box-sizing: border-box;
   width: var(--dialog-width, 560px);
@@ -81,7 +81,7 @@
   margin: auto;
   padding: var(--dr-gutter);
   overflow: auto;
-  border: var(--dr-hair) solid var(--dr-ink);
+  border: 0;
   border-radius: 0;
   background: var(--dr-bg);
   color: var(--dr-ink);
@@ -94,7 +94,22 @@
 }
 
 .dr-sheet::backdrop {
-  background-color: var(--background-modifier-cover, transparent);
+  background-color: var(--dr-bg);
+}
+
+.dr-sheet .dr-field {
+  grid-template-columns: minmax(calc(8 * var(--dr-u)), max-content) minmax(0, 1fr);
+  column-gap: var(--dr-gutter);
+  align-items: center;
+}
+
+.dr-sheet .dr-field > .dr-muted:first-child {
+  text-transform: uppercase;
+  letter-spacing: var(--dr-tracking);
+}
+
+.dr-sheet .dr-field > .dr-field-note {
+  grid-column: 1 / -1;
 }
 
 .dr-sheet-head,
@@ -109,11 +124,17 @@
   font: inherit;
   text-transform: uppercase;
   letter-spacing: var(--dr-tracking);
+  color: var(--dr-muted);
 }
 
 .dr-sheet-head p,
 .dr-sheet-matter > p {
   margin: 0;
+}
+
+/* What it asks, under its title: grey, as a catalogue's note; the matter and the person's words ink. */
+.dr-sheet-head p {
+  color: var(--dr-muted);
 }
 
 .dr-sheet-matter {
@@ -127,7 +148,7 @@
 
 .dr-sheet-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: var(--dr-gutter);
   padding-top: var(--dr-u);

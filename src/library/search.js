@@ -81,11 +81,16 @@ export function drawSearch(screen, host) {
     found.folders.forEach((f) => row(list, { name: `${f.path}/`, path: f.path, run: () => { done(); screen.go(f); } }));
     found.notes.forEach((f) => note(f));
     screen.roving(list, '.dr-row', () => 1);
-    // What the notes say, once the typing pauses: each under its name, the words ink in its line.
+    // What the notes say, once the typing pauses: each under its name, the words ink in its line; a note found by its
+    // name too, its line under it where it has one.
     wait = setTimeout(async () => {
-      const inside = await searchText(plugin, query, new Set(found.notes));
+      const inside = await searchText(plugin, query);
       if (now !== asked || !results.isConnected) return;
-      inside.forEach(({ file, words }) => note(file, words));
+      inside.forEach(({ file, words }) => {
+        const named = Array.from(list.children).find((node) => node.dataset.path === file.path);
+        if (named) rowLine(named, words, query.trim());
+        else note(file, words);
+      });
       if (!list.childElementCount) sayso(results, { label: 'No matches found.' });
     }, 150);
   };

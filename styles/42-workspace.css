@@ -46,6 +46,13 @@
 /*   .menu-item.selected  .menu-item-title  a menu's                   */
 /*   .menu  .menu-separator  .menu-item(-icon)  .is-disabled  a menu   */
 /*   .workspace                         what a menu is open over       */
+/*   .workspace-leaf  .prompt  .menu  .modal  what scrolls             */
+/*   .modal-container .modal-bg  .prompt  .prompt-input  .prompt-results */
+/*   .search-input-clear-button  .prompt-instructions                  */
+/*   .suggestion-hotkey                 the palette, the switcher      */
+/*   .mod-settings .vertical-tab-nav-item(.is-active)                  */
+/*   .vertical-tab-header-group-title  .setting-item(-name, -description, -heading) */
+/*                                      Obsidian's settings            */
 /*   .markdown-source-view.mod-cm6 .cm-contentContainer  the text's box */
 /*   .checkbox-container  .checkbox-container.is-enabled  its ::after   */
 /*                                      Obsidian's toggle, everywhere  */
@@ -358,4 +365,128 @@ body.dr-active.dr-region-workspace.dr-menu-open .workspace .dr-menu-subject {
    mentions) comes right under it, as in reading view. A press past the text still lands in that room, the editor's. */
 body.dr-active.dr-region-workspace .markdown-source-view.mod-cm6 .cm-contentContainer {
   flex-grow: 0;
+}
+
+/* A scrollbar shows where the pointer is: a grey thumb in the pane, the palette, a menu or a sheet under it. */
+@media (any-hover: hover) {
+  body.dr-active.dr-region-workspace .workspace-leaf:hover,
+  body.dr-active.dr-region-workspace .prompt:hover,
+  body.dr-active.dr-region-workspace .menu:hover,
+  body.dr-active.dr-region-workspace .modal:hover {
+    --scrollbar-thumb-bg: var(--dr-muted);
+  }
+}
+
+/* The palette and the switcher: words on the bare ground, as a page of its own. Its field a line under the words typed,
+   no clear button (its line is every field's: above); then, three units under it, the list: a row each, grey, the one the keys are on ink, a key's words
+   at the end, grey; seventy units wide, eighteen down. No frame, no shadow, no veil but the ground. */
+/* (Obsidian sets its veil's opacity on the element itself: the container under it is the ground instead.) */
+body.dr-active.dr-region-workspace .modal-container:has(> .prompt) {
+  background-color: var(--dr-bg);
+}
+
+body.dr-active.dr-region-workspace .modal-container:has(> .prompt) > .modal-bg {
+  background-color: var(--dr-bg);
+}
+
+body.dr-active.dr-region-workspace .prompt input.prompt-input::placeholder {
+  color: var(--dr-muted);
+}
+
+body.dr-active.dr-region-workspace .prompt {
+  top: calc(18 * var(--dr-u));
+  width: calc(70 * var(--dr-u));
+  max-width: calc(100vw - 6 * var(--dr-u));
+  max-height: calc(100vh - 24 * var(--dr-u));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  background-color: var(--dr-bg);
+}
+
+body.dr-active.dr-region-workspace .prompt input.prompt-input {
+  height: calc(4 * var(--dr-u));
+  padding: 0;
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+}
+
+body.dr-active.dr-region-workspace .prompt .search-input-clear-button,
+body.dr-active.dr-region-workspace .prompt .prompt-instructions {
+  display: none;
+}
+
+body.dr-active.dr-region-workspace .prompt .prompt-results {
+  padding: calc(3 * var(--dr-u)) 0 0;
+}
+
+body.dr-active.dr-region-workspace .prompt .suggestion-item {
+  min-height: calc(3 * var(--dr-u));
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+  line-height: var(--dr-line-loose);
+}
+
+body.dr-active.dr-region-workspace .prompt .suggestion-hotkey {
+  margin: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: var(--dr-muted);
+}
+
+/* Obsidian's settings: its sections a grey list, the one open ink, its groups' names labels; each setting its name, ink,
+   over what it does, grey, a line each at the plugin's size, parted by space; no fills, no lines. */
+body.dr-active.dr-region-workspace .mod-settings .vertical-tab-nav-item {
+  min-height: calc(3 * var(--dr-u));
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+  line-height: var(--dr-line-loose);
+  color: var(--dr-muted);
+}
+
+body.dr-active.dr-region-workspace .mod-settings .vertical-tab-nav-item.is-active {
+  background: none;
+  color: var(--dr-ink);
+}
+
+body.dr-active.dr-region-workspace .mod-settings .vertical-tab-header-group-title {
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: var(--dr-tracking);
+  color: var(--dr-muted);
+}
+
+body.dr-active.dr-region-workspace .mod-settings .setting-item {
+  padding: calc(1.5 * var(--dr-u)) 0;
+  border-top: 0;
+  font-size: var(--dr-size);
+}
+
+body.dr-active.dr-region-workspace .mod-settings .setting-item-name,
+body.dr-active.dr-region-workspace .mod-settings .setting-item-description {
+  padding: 0;
+  font-family: var(--dr-font);
+  font-size: var(--dr-size);
+  line-height: var(--dr-line-loose);
+}
+
+body.dr-active.dr-region-workspace .mod-settings .setting-item-description {
+  color: var(--dr-muted);
+}
+
+body.dr-active.dr-region-workspace .mod-settings .setting-item-heading .setting-item-name {
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: var(--dr-tracking);
+  color: var(--dr-muted);
 }

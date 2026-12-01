@@ -293,22 +293,24 @@ const controls = (root) => Array.from(root.querySelectorAll('.dr-icon-button, .d
     await settle();
     const shown = () => Array.from(p.host.querySelectorAll('.dr-rows .dr-row')).map((r) => [(r.querySelector('.dr-row-beside') || {}).textContent, r.querySelector('.dr-row-name').textContent]);
     assert.ok(p.host.querySelector('.dr-rows').classList.contains('dr-beside'));
-    assert.deepStrictEqual(shown(), [['AR-01', 'One'], ['', 'Three'], ['AR-02', 'Two']]);
+    assert.deepStrictEqual(shown(), [['AR-01', 'One'], ['AR-02', 'Two'], ['', 'Three']], 'not coded notes first, by their code');
     await pick('status');
     assert.deepStrictEqual(w.plugin.settings.besideNames, { Codes: 'status' });
-    assert.deepStrictEqual(shown(), [['done', 'One'], ['', 'Three'], ['draft', 'Two']]);
+    assert.deepStrictEqual(shown(), [['done', 'One'], ['draft', 'Two'], ['', 'Three']]);
     await pick('Nothing');
     assert.deepStrictEqual(w.plugin.settings.besideNames, { Codes: '' });
-    assert.deepStrictEqual(shown(), [[undefined, 'One'], [undefined, 'Three'], [undefined, 'Two']]);
+    assert.deepStrictEqual(shown(), [[undefined, 'One'], [undefined, 'Two'], [undefined, 'Three']]);
     // The index: coded notes first, by their code, then the rest by name, dates newest first; a folder's codes before them.
     w.plugin.settings.besideNames = {};
     p.go(null);
     await settle();
     const section = Array.from(p.body.querySelectorAll('.dr-index > section')).find((sec) => sec.querySelector('h2').textContent === 'Codes/');
     assert.deepStrictEqual(Array.from(section.querySelectorAll('.dr-row')).map((r) => [r.querySelector('.dr-row-beside').textContent, r.querySelector('.dr-row-name').textContent]), [['AR-01', 'One'], ['AR-02', 'Two'], ['', 'Three']]);
-    assert.ok(!p.body.querySelector('.dr-index > section:first-child .dr-row-beside'), 'a code column in a folder with no codes');
+    // Every column keeps the code's room once any folder has codes: one with none, its room empty.
+    assert.ok(Array.from(p.body.querySelectorAll('.dr-index > section .dr-rows')).every((list) => list.classList.contains('dr-beside')), 'a column without the code\'s room');
+    assert.deepStrictEqual(Array.from(p.body.querySelectorAll('.dr-index > section:first-child .dr-row-beside')).map((b) => b.textContent).filter(Boolean), []);
     const j = await world({ 'J/2026-11-25.md': '', 'J/2026-11-30.md': '', 'J/Plan.md': '', 'J/Coded.md': '---\ncode: JN-02\n---\n', 'J/First.md': '---\ncode: JN-01\n---\n' });
-    assert.deepStrictEqual(dr.indexOrder(j.plugin, j.plugin.index.notes(j.file('J'))).map((f) => f.basename), ['First', 'Coded', '2026-11-30', '2026-11-25', 'Plan']);
+    assert.deepStrictEqual(dr.listedNotes(j.plugin, j.file('J')).map((f) => f.basename), ['First', 'Coded', '2026-11-30', '2026-11-25', 'Plan']);
   });
 
   await check('dropping a note on a folder moves it there, with an Undo', async () => {

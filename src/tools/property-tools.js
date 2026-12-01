@@ -178,7 +178,7 @@ export class PropertyTools extends Feature {
     let code = nextCode(codes);
     if (!code) {
       const name = folder && folder.path !== '/' ? `${folder.name}/` : 'the vault';
-      const prefix = await ask(this.app, { title: `No codes in ${name} yet.`, label: 'Prefix', value: prefixFor(folder && folder.path !== '/' ? folder.name : this.app.vault.getName()), action: 'Assign', check: (v) => (/^\s*[A-Za-z]{1,6}\s*$/.test(v) ? null : 'Letters only, six at the most.') });
+      const prefix = await ask(this.app, { title: 'Assign code', text: `No codes in ${name} yet.`, label: 'Prefix', value: prefixFor(folder && folder.path !== '/' ? folder.name : this.app.vault.getName()), action: 'Assign', check: (v) => (/^\s*[A-Za-z]{1,6}\s*$/.test(v) ? null : 'Letters only, six at the most.') });
       if (!prefix) return null;
       code = `${prefix.trim().toUpperCase()}-01`;
     }
